@@ -167,7 +167,56 @@ onMounted(() => {
         description: `教练 ${msg.coachName} 已确认预约`,
         type: "success"
       });
+    } else if (msg.type === "BOOKING_REJECTED") {
+      ElNotification({
+        title: "预约被拒绝",
+        message: "教练拒绝了您的预约",
+        type: "warning",
+        duration: 5000
+      });
+      emitter.emit("websocketMessage", {
+        title: "预约被拒绝",
+        description: "教练拒绝了您的预约",
+        type: "warning"
+      });
+    } else if (msg.type === "LEAVE_NEW") {
+      ElNotification({
+        title: "学生请假申请",
+        message: `学生 ${msg.studentName} 申请请假`,
+        type: "warning",
+        duration: 5000
+      });
+      emitter.emit("websocketMessage", {
+        title: "请假申请",
+        description: `学生 ${msg.studentName} 申请请假`,
+        type: "warning"
+      });
+    } else if (msg.type === "LEAVE_APPROVED") {
+      ElNotification({
+        title: "请假已批准",
+        message: "您的请假已通过",
+        type: "success",
+        duration: 5000
+      });
+      emitter.emit("websocketMessage", {
+        title: "请假已批准",
+        description: "您的请假已通过",
+        type: "success"
+      });
+    } else if (msg.type === "LEAVE_REJECTED") {
+      ElNotification({
+        title: "请假被拒绝",
+        message: "您的请假被拒绝",
+        type: "warning",
+        duration: 5000
+      });
+      emitter.emit("websocketMessage", {
+        title: "请假被拒绝",
+        description: "您的请假被拒绝",
+        type: "warning"
+      });
     }
+    emitter.emit("websocketDataRefresh", msg.type);
   }).then(sub => {
     wsSubscription = sub;
   });

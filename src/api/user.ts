@@ -48,3 +48,38 @@ export const setOnlineApi = () => {
 export const setOfflineApi = () => {
   return http.request<null>("post", "/user/offline");
 };
+
+/** 通知记录 */
+export type NotificationItem = {
+  id: number;
+  userId: number;
+  type: string;
+  title: string;
+  content: string;
+  bookingId: number;
+  isRead: number;
+  createTime: string;
+};
+
+/** 获取通知列表 */
+export const getNotificationsApi = () => {
+  return http.request<NotificationItem[]>("get", "/notifications");
+};
+
+/** 全部标为已读 */
+export const readAllNotificationsApi = () => {
+  return http.request<null>("put", "/notifications/read-all");
+};
+
+/** 清空通知 */
+export const clearNotificationsApi = () => {
+  return http.request<null>("delete", "/notifications");
+};
+
+/** 修改昵称 */
+export const updateNicknameApi = (nickname: string) => {
+  return http.request<null>(
+    "post",
+    "/auth/profile?nickname=" + encodeURIComponent(nickname)
+  );
+};

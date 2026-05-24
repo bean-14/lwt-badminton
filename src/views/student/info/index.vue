@@ -46,7 +46,10 @@
           {{ userInfo.username || "--" }}
         </el-descriptions-item>
         <el-descriptions-item label="昵称">
-          {{ userInfo.nickname || "--" }}
+          <span class="mr-2">{{ userInfo.nickname || "--" }}</span>
+          <el-button text size="small" type="primary" @click="editNickname"
+            >修改</el-button
+          >
         </el-descriptions-item>
         <el-descriptions-item label="手机号">
           {{ userInfo.phone || "--" }}
@@ -70,11 +73,19 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from "vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { User, Camera } from "@element-plus/icons-vue";
 import { getMyInfoApi } from "@/api/student";
+import { updateNicknameApi } from "@/api/user";
 import { useUserStoreHook } from "@/store/modules/user";
-import { setAvatar, getAvatar, removeAvatar } from "@/utils/auth";
+import { storageLocal } from "@pureadmin/utils";
+import {
+  setAvatar,
+  getAvatar,
+  removeAvatar,
+  userKey,
+  type DataInfo
+} from "@/utils/auth";
 
 defineOptions({ name: "StudentInfo" });
 
@@ -126,6 +137,22 @@ function handleFileChange(e: Event) {
   };
   reader.readAsDataURL(file);
   input.value = "";
+}
+
+async function editNickname() {
+  const { value } = await ElMessageBox.prompt("请输入新昵称", "修改昵称", {
+    inputPlaceholder: "昵称",
+    inputValue: userInfo.nickname || ""
+  });
+  if (value) {
+    await updateNicknameApi(value);
+    userInfo.nickname = value;
+    useUserStoreHook().SET_NICKNAME(value);
+    const stored = (storageLocal().getItem(userKey) || {}) as DataInfo<number>;
+    stored.nickname = value;
+    storageLocal().setItem(userKey, stored);
+    ElMessage.success("昵称已更新");
+  }
 }
 
 onMounted(() => {

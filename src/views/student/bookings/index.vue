@@ -54,6 +54,27 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="请假原因" min-width="130">
+          <template #default="{ row }">
+            <span
+              v-if="row.status === 'leave_pending' || row.status === 'leave'"
+            >
+              <el-tooltip
+                v-if="row.leaveReason"
+                :content="row.leaveReason"
+                placement="top"
+              >
+                <span
+                  class="text-gray-500 text-sm cursor-pointer truncate inline-block max-w-[100px]"
+                >
+                  {{ row.leaveReason }}
+                </span>
+              </el-tooltip>
+              <span v-else class="text-gray-400 text-sm">--</span>
+            </span>
+            <span v-else class="text-gray-400 text-sm">--</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="createTime" label="预约时间" min-width="160">
           <template #default="{ row }">
             {{ row.createTime?.replace("T", " ") }}
@@ -179,11 +200,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from "vue";
 import { ElMessage } from "element-plus";
 import { WarningFilled } from "@element-plus/icons-vue";
 import { getMyBookingsApi, cancelBookingApi, leaveApi } from "@/api/student";
 import type { BookingVO } from "@/api/student";
+import { emitter } from "@/utils/mitt";
 
 defineOptions({ name: "StudentBookings" });
 
@@ -274,7 +296,25 @@ async function confirmLeave() {
   }
 }
 
+function onDataRefresh(type: string) {
+  if (
+    [
+      "BOOKING_CONFIRMED",
+      "BOOKING_REJECTED",
+      "LEAVE_APPROVED",
+      "LEAVE_REJECTED"
+    ].includes(type)
+  ) {
+    fetchBookings();
+  }
+}
+
 onMounted(() => {
   fetchBookings();
+  emitter.on("websocketDataRefresh", onDataRefresh);
+});
+
+onBeforeUnmount(() => {
+  emitter.off("websocketDataRefresh", onDataRefresh);
 });
 </script>

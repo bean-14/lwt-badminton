@@ -9,6 +9,7 @@ type Events = {
   logoChange: boolean;
   changLayoutRoute: string;
   websocketMessage: { title: string; description: string; type: string };
+  websocketDataRefresh: string;
 };
 
 export const emitter: Emitter<Events> = mitt<Events>();

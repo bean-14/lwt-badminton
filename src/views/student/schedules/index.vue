@@ -114,11 +114,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from "vue";
+import { ref, reactive, onMounted, onBeforeUnmount } from "vue";
 import { ElMessage } from "element-plus";
 import { WarningFilled } from "@element-plus/icons-vue";
 import { getSchedulesApi, bookApi, getCoachesApi } from "@/api/student";
 import type { ScheduleVO, CoachInfo } from "@/api/student";
+import { emitter } from "@/utils/mitt";
 
 defineOptions({ name: "StudentSchedules" });
 
@@ -193,8 +194,19 @@ async function confirmBook() {
   }
 }
 
+function onDataRefresh(type: string) {
+  if (["BOOKING_CONFIRMED", "BOOKING_REJECTED"].includes(type)) {
+    fetchSchedules();
+  }
+}
+
 onMounted(() => {
   fetchCoaches();
   fetchSchedules();
+  emitter.on("websocketDataRefresh", onDataRefresh);
+});
+
+onBeforeUnmount(() => {
+  emitter.off("websocketDataRefresh", onDataRefresh);
 });
 </script>

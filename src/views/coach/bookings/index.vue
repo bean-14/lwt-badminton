@@ -130,7 +130,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onBeforeUnmount } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   getCoachBookingsApi,
@@ -139,6 +139,7 @@ import {
   handleLeaveApi
 } from "@/api/coach";
 import type { BookingVO } from "@/api/coach";
+import { emitter } from "@/utils/mitt";
 
 defineOptions({ name: "CoachBookings" });
 
@@ -236,7 +237,22 @@ async function handleLeave(bookingId: number, action: "approve" | "reject") {
   }
 }
 
+function onDataRefresh(type: string) {
+  if (
+    ["BOOKING_NEW", "LEAVE_NEW", "LEAVE_APPROVED", "LEAVE_REJECTED"].includes(
+      type
+    )
+  ) {
+    fetchBookings();
+  }
+}
+
 onMounted(() => {
   fetchBookings();
+  emitter.on("websocketDataRefresh", onDataRefresh);
+});
+
+onBeforeUnmount(() => {
+  emitter.off("websocketDataRefresh", onDataRefresh);
 });
 </script>

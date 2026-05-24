@@ -54,12 +54,17 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      * setAllowedOriginPatterns("*")：允许跨域（开发环境）。
      * withSockJS()：启用 SockJS 回退，如果浏览器不支持原生 WebSocket，
      *               自动降级为 HTTP 轮询等方式，保证兼容性。
+     *
+     * 另外注册 /ws-native 用于微信小程序（不支持 SockJS），
+     * 小程序通过 wx.connectSocket 直接连接原生 WebSocket。
      */
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")
                 .setAllowedOriginPatterns("*")
                 .withSockJS();
+        registry.addEndpoint("/ws-native")
+                .setAllowedOriginPatterns("*");
     }
 
     @Override

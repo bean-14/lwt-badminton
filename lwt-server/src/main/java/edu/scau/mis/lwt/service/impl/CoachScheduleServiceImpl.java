@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -71,8 +72,13 @@ public class CoachScheduleServiceImpl extends ServiceImpl<CoachScheduleMapper, C
      */
     @Override
     public List<ScheduleVO> getAvailableSchedules(LocalDate date, Long coachId) {
+        LocalDate today = LocalDate.now();
+        LocalTime now = LocalTime.now();
+
         LambdaQueryWrapper<CoachSchedule> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(CoachSchedule::getStatus, 1);
+        // 过滤掉已过期的排课：日期在今天之前，或日期在今天且结束时间已过
+        wrapper.apply("(schedule_date > {0} OR (schedule_date = {0} AND end_time > {1}))", today, now);
         if (coachId != null) {
             wrapper.eq(CoachSchedule::getCoachId, coachId);
         }
@@ -185,6 +191,8 @@ public class CoachScheduleServiceImpl extends ServiceImpl<CoachScheduleMapper, C
             LambdaQueryWrapper<Booking> wrapper = new LambdaQueryWrapper<>();
             wrapper.eq(Booking::getCoachId, schedule.getCoachId())
                    .eq(Booking::getScheduleDate, schedule.getScheduleDate())
+                   .eq(Booking::getStartTime, schedule.getStartTime())
+                   .eq(Booking::getEndTime, schedule.getEndTime())
                    .in(Booking::getStatus, "pending", "confirmed");
             vo.setBookedCount(Math.toIntExact(bookingMapper.selectCount(wrapper)));
 

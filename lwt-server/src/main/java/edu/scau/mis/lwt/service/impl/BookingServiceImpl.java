@@ -67,7 +67,7 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
     @Transactional
     public Long book(Long studentId, Long scheduleId) {
         String lockKey = "booking_lock:" + studentId;
-        Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(60));
+        Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(3));
         if (Boolean.FALSE.equals(locked)) {
             throw new BusinessException(400, "操作太频繁，请稍后再试");
         }
@@ -100,16 +100,6 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
                 throw new BusinessException(400, "您已预约该教练该时段的课程");
             }
 
-            wrapper = new LambdaQueryWrapper<>();
-            wrapper.eq(Booking::getVenueId, schedule.getVenueId())
-                   .eq(Booking::getScheduleDate, schedule.getScheduleDate())
-                   .in(Booking::getStatus, "pending", "confirmed")
-                   .lt(Booking::getStartTime, schedule.getEndTime())
-                   .gt(Booking::getEndTime, schedule.getStartTime());
-            if (count(wrapper) > 0) {
-                throw new BusinessException(400, "该场地该时段已被预约");
-            }
-
             Booking booking = new Booking();
             booking.setStudentId(studentId);
             booking.setCoachId(schedule.getCoachId());
@@ -128,11 +118,9 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
                         @Override
                         public void afterCommit() {
                             try {
-                                if (notificationService.isUserOnline(coachId)) {
-                                    SysUser student = sysUserMapper.selectById(studentId);
-                                    String studentName = student != null ? student.getNickname() : "未知";
-                                    notificationService.notifyCoachNewBooking(coachId, bookingId, studentName);
-                                }
+                                SysUser student = sysUserMapper.selectById(studentId);
+                                String studentName = student != null ? student.getNickname() : "未知";
+                                notificationService.notifyCoachNewBooking(coachId, bookingId, studentName);
                             } catch (Exception e) {
                                 log.warn("WebSocket push to coach {} failed, MQ will handle", coachId, e);
                             }
@@ -156,6 +144,8 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
         } catch (Exception e) {
             redisTemplate.delete(lockKey);
             throw e;
+        } finally {
+            redisTemplate.delete(lockKey);
         }
     }
 
@@ -234,6 +224,20 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
 
         booking.setStatus("rejected");
         updateById(booking);
+
+        Long studentId = booking.getStudentId();
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            notificationService.notifyStudentRejected(studentId, bookingId);
+                            log.info("Rejection pushed to student {} via WebSocket", studentId);
+                        } catch (Exception e) {
+                            log.warn("WebSocket push for reject failed", e);
+                        }
+                    }
+                });
     }
 
     @Override
@@ -281,6 +285,14 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
             booking.setStatus("cancelled");
         } else {
             booking.setStatus("leave_pending");
+            // 通知教练有请假申请
+            try {
+                SysUser student = sysUserMapper.selectById(studentId);
+                String studentName = student != null ? student.getNickname() : "未知";
+                notificationService.notifyCoachLeaveRequest(booking.getCoachId(), bookingId, studentName);
+            } catch (Exception e) {
+                log.warn("WebSocket push for leave request failed", e);
+            }
         }
 
         updateById(booking);
@@ -307,8 +319,20 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
                 sysUserMapper.updateById(student);
             }
             booking.setStatus("cancelled");
+            // 通知学生请假已批准
+            try {
+                notificationService.notifyStudentLeaveApproved(booking.getStudentId(), bookingId);
+            } catch (Exception e) {
+                log.warn("WebSocket push for leave approved failed", e);
+            }
         } else if ("reject".equals(action)) {
             booking.setStatus("confirmed");
+            // 通知学生请假被拒绝
+            try {
+                notificationService.notifyStudentLeaveRejected(booking.getStudentId(), bookingId);
+            } catch (Exception e) {
+                log.warn("WebSocket push for leave rejected failed", e);
+            }
         } else {
             throw new BusinessException(400, "无效操作，仅支持 approve/reject");
         }
@@ -372,7 +396,14 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
             wrapper.eq(Booking::getScheduleDate, date);
         }
         wrapper.orderByDesc(Booking::getCreateTime);
-        return buildBookingVOs(list(wrapper));
+        List<BookingVO> vos = buildBookingVOs(list(wrapper));
+        vos.sort((a, b) -> {
+            int wa = weight(a.getStatus());
+            int wb = weight(b.getStatus());
+            if (wa != wb) return Integer.compare(wa, wb);
+            return b.getCreateTime().compareTo(a.getCreateTime());
+        });
+        return vos;
     }
 
     @Override
@@ -383,8 +414,22 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
         if (date != null) {
             wrapper.eq(Booking::getScheduleDate, date);
         }
-        wrapper.orderByAsc(Booking::getScheduleDate);
-        return buildBookingVOs(list(wrapper));
+        wrapper.orderByDesc(Booking::getCreateTime);
+        List<BookingVO> vos = buildBookingVOs(list(wrapper));
+        vos.sort((a, b) -> {
+            int wa = weight(a.getStatus());
+            int wb = weight(b.getStatus());
+            if (wa != wb) return Integer.compare(wa, wb);
+            return b.getCreateTime().compareTo(a.getCreateTime());
+        });
+        return vos;
+    }
+
+    private int weight(String status) {
+        if ("leave_pending".equals(status)) return 0;
+        if ("pending".equals(status)) return 1;
+        if ("confirmed".equals(status)) return 2;
+        return 3;
     }
 
     @Override

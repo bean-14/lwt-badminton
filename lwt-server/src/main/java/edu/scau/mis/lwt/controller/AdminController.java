@@ -80,6 +80,17 @@ public class AdminController extends BaseController {
     }
 
     /**
+     * 删除场地
+     * @param id 场地ID
+     * @return 成功响应
+     */
+    @DeleteMapping("/venue/{id}")
+    public Result<Void> deleteVenue(@PathVariable Long id) {
+        venueService.removeById(id);
+        return Result.ok();
+    }
+
+    /**
      * 查看所有教练列表
      * @return 教练用户列表
      */

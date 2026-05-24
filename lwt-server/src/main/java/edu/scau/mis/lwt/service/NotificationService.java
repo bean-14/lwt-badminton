@@ -1,5 +1,8 @@
 package edu.scau.mis.lwt.service;
 
+import edu.scau.mis.lwt.pojo.entity.Notification;
+import java.util.List;
+
 /**
  * 通知服务接口
  * <p>
@@ -50,4 +53,43 @@ public interface NotificationService {
      * 学员前端收到后可以自动刷新页面，显示"教练已确认"。
      */
     void notifyStudentConfirmed(Long studentId, Long bookingId, String coachName);
+
+    /**
+     * 推送请假申请通知给教练（WebSocket）
+     * 学生发起当天请假时调用。
+     */
+    void notifyCoachLeaveRequest(Long coachId, Long bookingId, String studentName);
+
+    /**
+     * 推送请假批准通知给学员（WebSocket）
+     * 教练同意请假时调用。
+     */
+    void notifyStudentLeaveApproved(Long studentId, Long bookingId);
+
+    /**
+     * 推送请假拒绝通知给学员（WebSocket）
+     * 教练拒绝请假时调用。
+     */
+    void notifyStudentLeaveRejected(Long studentId, Long bookingId);
+
+    /**
+     * 推送拒绝预约通知给学员（WebSocket）
+     * 教练拒绝预约时调用。
+     */
+    void notifyStudentRejected(Long studentId, Long bookingId);
+
+    /**
+     * 获取用户的通知列表（按时间倒序）
+     */
+    List<Notification> getNotifications(Long userId);
+
+    /**
+     * 标记通知为已读
+     */
+    void markAsRead(Long notificationId);
+
+    /**
+     * 清空用户所有通知
+     */
+    void clearNotifications(Long userId);
 }

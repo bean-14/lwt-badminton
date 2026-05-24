@@ -1,5 +1,8 @@
 package edu.scau.mis.lwt.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import edu.scau.mis.lwt.mapper.NotificationMapper;
+import edu.scau.mis.lwt.pojo.entity.Notification;
 import edu.scau.mis.lwt.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,29 +12,14 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-/**
- * 通知服务实现
- * <p>
- * 核心组件说明：
- * 1. StringRedisTemplate — 与 Redis 交互，存取字符串类型数据。
- *    这里用 Redis 记录用户在线状态（user_online:{userId}），
- *    以及 MQ 消费的幂等标识（notify_record:{bookingId}）。
- * 2. SimpMessagingTemplate — Spring 提供的 WebSocket 消息发送工具。
- *    向指定 STOMP 频道（如 /topic/coach/5）发送消息，
- *    所有订阅该频道的 WebSocket 客户端都会实时收到。
- * <p>
- * STOMP 订阅地址约定：
- *   - 教练端：/topic/coach/{coachId}    → 接收新预约通知
- *   - 学员端：/topic/student/{studentId} → 接收确认成功通知
- */
 @Service
 public class NotificationServiceImpl implements NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationServiceImpl.class);
-
     private static final String ONLINE_PREFIX = "user_online:";
 
     @Autowired
@@ -40,34 +28,36 @@ public class NotificationServiceImpl implements NotificationService {
     @Autowired
     private StringRedisTemplate redisTemplate;
 
+    @Autowired
+    private NotificationMapper notificationMapper;
+
+    private void saveNotification(Long userId, String type, String title, String content, Long bookingId) {
+        Notification n = new Notification();
+        n.setUserId(userId);
+        n.setType(type);
+        n.setTitle(title);
+        n.setContent(content);
+        n.setBookingId(bookingId);
+        n.setIsRead(0);
+        notificationMapper.insert(n);
+    }
+
     @Override
     public boolean isUserOnline(Long userId) {
-        // Redis GET user_online:5 → 返回 "1" 表示在线，null 表示不在线
         String val = redisTemplate.opsForValue().get(ONLINE_PREFIX + userId);
         return "1".equals(val);
     }
 
     @Override
     public void setUserOnline(Long userId) {
-        // Redis SET user_online:5 "1" EX 86400 → 写入在线标记，24小时后自动过期
         redisTemplate.opsForValue().set(ONLINE_PREFIX + userId, "1", 1, TimeUnit.DAYS);
     }
 
     @Override
     public void setUserOffline(Long userId) {
-        // Redis DEL user_online:5 → 删除在线标记
         redisTemplate.delete(ONLINE_PREFIX + userId);
     }
 
-    /**
-     * 向教练推送新预约通知
-     * convertAndSend 的作用：
-     *   将消息（HashMap）自动转为 JSON，发送到指定 STOMP 频道。
-     * 频道 /topic/coach/{coachId}：
-     *   教练前端需订阅此频道，例如 Stomp.subscribe("/topic/coach/5", callback)。
-     * 消息格式（前端收到的 JSON）：
-     *   {"type":"BOOKING_NEW", "bookingId":1001, "studentName":"张三", "timestamp":...}
-     */
     @Override
     public void notifyCoachNewBooking(Long coachId, Long bookingId, String studentName) {
         Map<String, Object> message = new HashMap<>();
@@ -76,14 +66,10 @@ public class NotificationServiceImpl implements NotificationService {
         message.put("studentName", studentName);
         message.put("timestamp", System.currentTimeMillis());
         messagingTemplate.convertAndSend("/topic/coach/" + coachId, message);
+        saveNotification(coachId, "BOOKING_NEW", "新预约通知", "学生 " + studentName + " 预约了课程", bookingId);
         log.info("WebSocket pushed to coach {}: new booking {}", coachId, bookingId);
     }
 
-    /**
-     * 向学员推送确认通知
-     * 教练确认预约后调用此方法，通知学员端"教练已确认，预约成功！"。
-     * 学员前端收到后可以自动刷新页面数据。
-     */
     @Override
     public void notifyStudentConfirmed(Long studentId, Long bookingId, String coachName) {
         Map<String, Object> message = new HashMap<>();
@@ -93,6 +79,78 @@ public class NotificationServiceImpl implements NotificationService {
         message.put("message", "教练已确认，预约成功！");
         message.put("timestamp", System.currentTimeMillis());
         messagingTemplate.convertAndSend("/topic/student/" + studentId, message);
+        saveNotification(studentId, "BOOKING_CONFIRMED", "预约已确认", "教练 " + coachName + " 已确认预约", bookingId);
         log.info("WebSocket pushed to student {}: booking confirmed {}", studentId, bookingId);
+    }
+
+    @Override
+    public void notifyCoachLeaveRequest(Long coachId, Long bookingId, String studentName) {
+        Map<String, Object> message = new HashMap<>();
+        message.put("type", "LEAVE_NEW");
+        message.put("bookingId", bookingId);
+        message.put("studentName", studentName);
+        message.put("timestamp", System.currentTimeMillis());
+        messagingTemplate.convertAndSend("/topic/coach/" + coachId, message);
+        saveNotification(coachId, "LEAVE_NEW", "学生请假申请", "学生 " + studentName + " 申请请假", bookingId);
+        log.info("WebSocket pushed to coach {}: leave request booking {}", coachId, bookingId);
+    }
+
+    @Override
+    public void notifyStudentLeaveApproved(Long studentId, Long bookingId) {
+        Map<String, Object> message = new HashMap<>();
+        message.put("type", "LEAVE_APPROVED");
+        message.put("bookingId", bookingId);
+        message.put("message", "请假已批准");
+        message.put("timestamp", System.currentTimeMillis());
+        messagingTemplate.convertAndSend("/topic/student/" + studentId, message);
+        saveNotification(studentId, "LEAVE_APPROVED", "请假已批准", "您的请假已通过", bookingId);
+        log.info("WebSocket pushed to student {}: leave approved {}", studentId, bookingId);
+    }
+
+    @Override
+    public void notifyStudentLeaveRejected(Long studentId, Long bookingId) {
+        Map<String, Object> message = new HashMap<>();
+        message.put("type", "LEAVE_REJECTED");
+        message.put("bookingId", bookingId);
+        message.put("message", "请假被拒绝");
+        message.put("timestamp", System.currentTimeMillis());
+        messagingTemplate.convertAndSend("/topic/student/" + studentId, message);
+        saveNotification(studentId, "LEAVE_REJECTED", "请假被拒绝", "您的请假被拒绝", bookingId);
+        log.info("WebSocket pushed to student {}: leave rejected {}", studentId, bookingId);
+    }
+
+    @Override
+    public void notifyStudentRejected(Long studentId, Long bookingId) {
+        Map<String, Object> message = new HashMap<>();
+        message.put("type", "BOOKING_REJECTED");
+        message.put("bookingId", bookingId);
+        message.put("message", "教练已拒绝预约");
+        message.put("timestamp", System.currentTimeMillis());
+        messagingTemplate.convertAndSend("/topic/student/" + studentId, message);
+        saveNotification(studentId, "BOOKING_REJECTED", "预约被拒绝", "教练拒绝了您的预约", bookingId);
+        log.info("WebSocket pushed to student {}: booking rejected {}", studentId, bookingId);
+    }
+
+    @Override
+    public List<Notification> getNotifications(Long userId) {
+        LambdaQueryWrapper<Notification> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Notification::getUserId, userId)
+               .orderByDesc(Notification::getCreateTime);
+        return notificationMapper.selectList(wrapper);
+    }
+
+    @Override
+    public void markAsRead(Long notificationId) {
+        Notification n = new Notification();
+        n.setId(notificationId);
+        n.setIsRead(1);
+        notificationMapper.updateById(n);
+    }
+
+    @Override
+    public void clearNotifications(Long userId) {
+        LambdaQueryWrapper<Notification> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Notification::getUserId, userId);
+        notificationMapper.delete(wrapper);
     }
 }

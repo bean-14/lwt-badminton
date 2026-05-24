@@ -71,4 +71,27 @@ public class AuthController extends BaseController {
     public Result<SysUser> getUserInfo(@RequestAttribute("userId") Long userId) {
         return Result.ok(sysUserService.getUserInfo(userId));
     }
+
+    /**
+     * 修改用户资料（昵称、手机号）
+     * @param userId 从JWT解析出的用户ID
+     * @param nickname 新昵称（可选）
+     * @param phone 新手机号（可选）
+     * @return 成功响应
+     */
+    @PostMapping("/profile")
+    public Result<Void> updateProfile(@RequestAttribute("userId") Long userId,
+                                      @RequestParam(required = false) String nickname,
+                                      @RequestParam(required = false) String phone) {
+        SysUser user = new SysUser();
+        user.setId(userId);
+        if (nickname != null) {
+            user.setNickname(nickname);
+        }
+        if (phone != null) {
+            user.setPhone(phone);
+        }
+        sysUserService.updateById(user);
+        return Result.ok();
+    }
 }

@@ -1,0 +1,228 @@
+<view class="page">
+
+  <!-- ======== 预约 ======== -->
+  <view wx:if="{{activeTab === 'booking'}}" class="content">
+    <view class="top-section">
+      <view class="date-row">
+        <picker mode="date" value="{{currentDate}}" bindchange="onDateChange">
+          <view class="date-box">
+            <text class="date-icon">📅</text>
+            <text class="date-text">{{currentDate}}</text>
+            <text class="date-arrow">▼</text>
+          </view>
+        </picker>
+        <view class="refresh-btn" bindtap="loadSchedules">
+          <text class="refresh-icon">↻</text>
+        </view>
+      </view>
+      <scroll-view scroll-x enable-flex class="coach-scroll" show-scrollbar="{{false}}">
+        <view class="coach-pill {{selectedCoachId === 0 ? 'active' : ''}}" data-id="0" bindtap="selectCoach">全部教练</view>
+        <view class="coach-pill {{selectedCoachId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="selectCoach" wx:for="{{coaches}}" wx:key="id">
+          <text class="pill-avatar">{{item.nickname ? item.nickname[0] : '?'}}</text>
+          <text>{{item.nickname}}</text>
+        </view>
+      </scroll-view>
+    </view>
+    <view wx:if="{{loading}}" class="state-box">
+      <view class="loading-dot">加载中...</view>
+    </view>
+    <view wx:elif="{{schedules.length === 0}}" class="state-box">
+      <text class="state-icon">📭</text>
+      <text class="state-text">暂无可用时段</text>
+      <text class="state-hint">试试换个日期或教练</text>
+    </view>
+    <view wx:else class="schedule-list">
+      <view class="section-title">可用时段（{{schedules.length}}）</view>
+      <view class="schedule-card" wx:for="{{schedules}}" wx:key="id">
+        <view class="card-left">
+          <view class="time-badge">
+            <text class="time-start">{{item.startTime}}</text>
+            <text class="time-sep">—</text>
+            <text class="time-end">{{item.endTime}}</text>
+          </view>
+          <view class="card-meta">
+            <view class="meta-tag coach-tag">
+              <text>🏋️</text>
+              <text>{{item.coachName}}</text>
+            </view>
+            <view class="meta-tag venue-tag">
+              <text>📍</text>
+              <text>{{item.venueName}}</text>
+            </view>
+          </view>
+        </view>
+        <button class="btn-book {{item._bookingStatus ? 'booked' : ''}}" size="mini" bindtap="handleBook" data-id="{{item.id}}" loading="{{bookingId === item.id}}" disabled="{{item._bookingStatus !== ''}}">
+          {{item._bookingStatus === 'confirmed' ? '已确认' : item._bookingStatus === 'pending' ? '待教练确认' : '预约'}}
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- ======== 我的预约 ======== -->
+  <view wx:elif="{{activeTab === 'my-bookings'}}" class="content">
+    <view class="top-bar">
+      <picker mode="date" value="{{currentDate}}" bindchange="onMyBookingsDateChange">
+        <view class="date-box">
+          <text>📅</text>
+          <text class="date-text">{{currentDate}}</text>
+          <text class="arrow">▼</text>
+        </view>
+      </picker>
+    </view>
+    <view wx:if="{{loading}}" class="state-box">
+      <text>加载中...</text>
+    </view>
+    <view wx:elif="{{bookings.length === 0}}" class="state-box">
+      <text class="empty-icon">📋</text>
+      <text class="empty-text">暂无预约记录</text>
+    </view>
+    <view wx:else class="booking-list">
+      <view class="booking-card" wx:for="{{bookings}}" wx:key="id">
+        <view class="card-top">
+          <view class="top-left">
+            <text class="card-icon">🏸</text>
+            <view>
+              <text class="coach-name">{{item.coachName}}</text>
+              <text class="venue-name">{{item.venueName}} · {{item.scheduleDate}}</text>
+            </view>
+          </view>
+          <text class="status-tag status-{{item.status}}">{{statusMap[item.status]}}</text>
+        </view>
+        <view class="card-time">
+          <view class="time-block start">
+            <text class="time-label">开始</text>
+            <text class="time-value">{{item.startTime}}</text>
+          </view>
+          <view class="time-line"></view>
+          <view class="time-block end">
+            <text class="time-label">结束</text>
+            <text class="time-value">{{item.endTime}}</text>
+          </view>
+        </view>
+        <view wx:if="{{item.leaveReason}}" class="leave-reason">
+          <text class="leave-label">📝 请假：</text>
+          <text class="leave-text">{{item.leaveReason}}</text>
+        </view>
+        <view class="card-actions">
+          <button wx:if="{{item.status === 'pending'}}" class="action-btn cancel" size="mini" bindtap="handleCancel" data-id="{{item.id}}">取消预约</button>
+          <button wx:if="{{item.status === 'confirmed'}}" class="action-btn leave" size="mini" bindtap="handleLeave" data-id="{{item.id}}">申请请假</button>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ======== 通知 ======== -->
+  <view wx:elif="{{activeTab === 'notification'}}" class="content">
+    <view wx:if="{{notificationList.length === 0}}" class="state-box">
+      <text class="empty-icon">🔔</text>
+      <text class="empty-text">暂无通知</text>
+    </view>
+    <view wx:else class="notify-list">
+      <view class="notify-card" wx:for="{{notificationList}}" wx:key="index">
+        <view class="notify-dot"></view>
+        <view class="notify-body">
+          <text class="notify-title">{{item.title}}</text>
+          <text wx:if="{{item.content}}" class="notify-content">{{item.content}}</text>
+          <text class="notify-time">{{item.time}}</text>
+        </view>
+      </view>
+    </view>
+    <button wx:if="{{notificationList.length > 0}}" class="clear-btn" bindtap="handleClear">清空通知</button>
+  </view>
+
+  <!-- ======== 我的 ======== -->
+  <view wx:elif="{{activeTab === 'profile'}}" class="content">
+    <view wx:if="{{profileLoading}}" class="state-box">加载中...</view>
+    <view wx:else>
+      <view class="user-card">
+        <view class="user-avatar">{{userInfo.nickname ? userInfo.nickname[0] : '?'}}</view>
+        <view class="user-info">
+          <text class="user-name">{{userInfo.nickname || '未知用户'}}</text>
+          <text class="user-phone">{{userInfo.phone || '未绑定手机'}}</text>
+        </view>
+      </view>
+      <view class="hours-card">
+        <view class="hours-content">
+          <text class="hours-number">{{hoursDisplay}}</text>
+          <text class="hours-unit">剩余课时</text>
+        </view>
+        <view class="hours-ring">
+          <view class="ring-inner"></view>
+        </view>
+      </view>
+      <view class="menu-card">
+        <view class="menu-item" bindtap="switchToNotification">
+          <view class="menu-left">
+            <text class="menu-icon">🔔</text>
+            <text class="menu-text">通知中心</text>
+          </view>
+          <view class="menu-right">
+            <text class="menu-arrow">›</text>
+          </view>
+        </view>
+        <view class="menu-item" bindtap="editNickname">
+          <view class="menu-left">
+            <text class="menu-icon">✏️</text>
+            <text class="menu-text">修改昵称</text>
+          </view>
+          <view class="menu-right">
+            <text class="menu-arrow">›</text>
+          </view>
+        </view>
+        <view class="menu-item" bindtap="switchToMyBookings">
+          <view class="menu-left">
+            <text class="menu-icon">📋</text>
+            <text class="menu-text">我的预约</text>
+          </view>
+          <view class="menu-right">
+            <text class="menu-arrow">›</text>
+          </view>
+        </view>
+        <view class="menu-item" bindtap="goToHistory">
+          <view class="menu-left">
+            <text class="menu-icon">🏸</text>
+            <text class="menu-text">上课历史</text>
+          </view>
+          <view class="menu-right">
+            <text class="menu-arrow">›</text>
+          </view>
+        </view>
+      </view>
+      <button class="logout-btn" bindtap="handleLogout">退出登录</button>
+    </view>
+  </view>
+
+  <!-- ======== 底部导航 ======== -->
+  <view class="bottom-tab">
+    <view class="tab-item {{activeTab === 'booking' ? 'active' : ''}}" data-tab="booking" bindtap="switchTab">
+      <view class="tab-icon">
+        <image wx:if="{{activeTab === 'booking'}}" src="/images/tab/booking_selected.png" class="tab-img" />
+        <image wx:else src="/images/tab/booking.png" class="tab-img" />
+      </view>
+      <text class="tab-label">预约</text>
+    </view>
+    <view class="tab-item {{activeTab === 'my-bookings' ? 'active' : ''}}" data-tab="my-bookings" bindtap="switchTab">
+      <view class="tab-icon">
+        <image wx:if="{{activeTab === 'my-bookings'}}" src="/images/tab/list_selected.png" class="tab-img" />
+        <image wx:else src="/images/tab/list.png" class="tab-img" />
+      </view>
+      <text class="tab-label">我的预约</text>
+    </view>
+    <view class="tab-item {{activeTab === 'notification' ? 'active' : ''}}" data-tab="notification" bindtap="switchTab">
+      <view class="tab-icon">
+        <image wx:if="{{activeTab === 'notification'}}" src="/images/tab/bell_selected.png" class="tab-img" />
+        <image wx:else src="/images/tab/bell.png" class="tab-img" />
+        <view wx:if="{{hasUnread}}" class="badge-dot"></view>
+      </view>
+      <text class="tab-label">通知</text>
+    </view>
+    <view class="tab-item {{activeTab === 'profile' ? 'active' : ''}}" data-tab="profile" bindtap="switchTab">
+      <view class="tab-icon">
+        <image wx:if="{{activeTab === 'profile'}}" src="/images/tab/profile_selected.png" class="tab-img" />
+        <image wx:else src="/images/tab/profile.png" class="tab-img" />
+      </view>
+      <text class="tab-label">我的</text>
+    </view>
+  </view>
+
+</view>

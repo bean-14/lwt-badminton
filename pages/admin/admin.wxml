@@ -1,0 +1,263 @@
+<view class="page">
+  <view class="top-bar" wx:if="{{activeTab !== 'notification' && activeTab !== 'profile'}}">
+    <text class="page-title">管理后台</text>
+  </view>
+
+  <view wx:if="{{activeTab === 'dashboard'}}" class="content">
+    <view wx:if="{{!dashboard}}" class="state-box">加载中...</view>
+    <view wx:else>
+      <view class="stat-grid">
+        <view class="stat-card">
+          <text class="stat-num">{{dashboard.totalBookings || 0}}</text>
+          <text class="stat-label">总预约数</text>
+        </view>
+        <view class="stat-card">
+          <text class="stat-num">{{venueCount}}</text>
+          <text class="stat-label">场地数</text>
+        </view>
+        <view class="stat-card">
+          <text class="stat-num">{{coachCount}}</text>
+          <text class="stat-label">教练数</text>
+        </view>
+      </view>
+      <view class="section-title">场地预约统计</view>
+      <view class="simple-list">
+        <view class="simple-item" wx:for="{{venueStatsList}}" wx:key="name">
+          <text>{{item.name}}</text>
+          <text class="simple-count">{{item.count}} 次</text>
+        </view>
+      </view>
+      <view class="section-title">教练预约统计</view>
+      <view class="simple-list">
+        <view class="simple-item" wx:for="{{coachStatsList}}" wx:key="name">
+          <text>{{item.name}}</text>
+          <text class="simple-count">{{item.count}} 次</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:elif="{{activeTab === 'venues'}}" class="content">
+    <view class="add-btn" bindtap="toggleVenueForm">+ {{editingVenue ? '编辑' : '新增'}}场地</view>
+    <view wx:if="{{showVenueForm}}" class="form-card">
+      <view class="form-row">
+        <text class="form-label">名称</text>
+        <input class="form-input" placeholder="如：1号场" value="{{venueName}}" bindinput="onVenueName" />
+      </view>
+      <view class="form-row">
+        <text class="form-label">位置</text>
+        <input class="form-input" placeholder="选填" value="{{venueLocation}}" bindinput="onVenueLocation" />
+      </view>
+      <button class="submit-btn" bindtap="saveVenue" loading="{{loading}}">保存</button>
+      <button wx:if="{{editingVenue}}" class="del-btn-in-form" bindtap="deleteVenue" data-id="{{editingVenue.id}}">删除此场地</button>
+    </view>
+    <view class="venue-list">
+      <view class="venue-card" wx:for="{{venues}}" wx:key="id">
+        <view class="venue-left">
+          <text class="venue-name">{{item.name}}</text>
+          <text class="venue-loc">{{item.location || '未填写位置'}}</text>
+        </view>
+        <view class="venue-edit" data-id="{{item.id}}" bindtap="editVenue">编辑</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:elif="{{activeTab === 'users'}}" class="content">
+    <view class="add-btn" bindtap="toggleUserForm">+ 新增用户</view>
+    <view wx:if="{{showUserForm}}" class="form-card">
+      <view class="form-row">
+        <text class="form-label">用户名</text>
+        <input class="form-input" placeholder="必填" value="{{addUserForm.username}}" bindinput="onUserField" data-field="username" />
+      </view>
+      <view class="form-row">
+        <text class="form-label">密码</text>
+        <input class="form-input" placeholder="必填" password value="{{addUserForm.password}}" bindinput="onUserField" data-field="password" />
+      </view>
+      <view class="form-row">
+        <text class="form-label">昵称</text>
+        <input class="form-input" placeholder="选填" value="{{addUserForm.nickname}}" bindinput="onUserField" data-field="nickname" />
+      </view>
+      <view class="form-row">
+        <text class="form-label">手机</text>
+        <input class="form-input" placeholder="选填" type="number" value="{{addUserForm.phone}}" bindinput="onUserField" data-field="phone" />
+      </view>
+      <view class="form-row">
+        <text class="form-label">角色</text>
+        <picker mode="selector" range="{{['教练','学生','管理员']}}" bindchange="onUserTypePick">
+          <view class="form-input">{{addUserForm.userType === 'coach' ? '教练' : addUserForm.userType === 'student' ? '学生' : '管理员'}}</view>
+        </picker>
+      </view>
+      <button class="submit-btn" bindtap="submitUser" loading="{{loading}}">添加</button>
+    </view>
+    <view class="sub-seg">
+      <view class="sub-item {{userType === 'coach' ? 'active' : ''}}" data-type="coach" bindtap="switchUserType">教练</view>
+      <view class="sub-item {{userType === 'student' ? 'active' : ''}}" data-type="student" bindtap="switchUserType">学生</view>
+    </view>
+    <view wx:if="{{userType === 'coach'}}" class="user-list">
+      <view class="user-card" wx:for="{{coaches}}" wx:key="id">
+        <view class="u-avatar">{{item.nickname ? item.nickname[0] : '?'}}</view>
+        <view class="u-info">
+          <text class="u-name">{{item.nickname || item.username}}</text>
+          <text class="u-detail">{{item.phone || '未绑定手机'}}</text>
+        </view>
+      </view>
+      <view wx:if="{{coaches.length === 0}}" class="state-box">暂无教练</view>
+    </view>
+    <view wx:if="{{userType === 'student'}}" class="user-list">
+      <view class="user-card" wx:for="{{students}}" wx:key="id">
+        <view class="u-avatar">{{item.nickname ? item.nickname[0] : '?'}}</view>
+        <view class="u-info">
+          <text class="u-name">{{item.nickname || item.username}}</text>
+          <text class="u-detail">剩余 {{item.remainingHours || 0}} 课时</text>
+        </view>
+        <view class="recharge-btn" data-id="{{item.id}}" bindtap="showRechargeModal">充值</view>
+      </view>
+      <view wx:if="{{students.length === 0}}" class="state-box">暂无学生</view>
+    </view>
+  </view>
+
+  <view wx:elif="{{activeTab === 'stats'}}" class="content">
+    <view class="date-range">
+      <picker mode="date" value="{{statsDateRange.start}}" bindchange="onStatsStart">
+        <view class="date-input">{{statsDateRange.start}}</view>
+      </picker>
+      <text class="date-sep">至</text>
+      <picker mode="date" value="{{statsDateRange.end}}" bindchange="onStatsEnd">
+        <view class="date-input">{{statsDateRange.end}}</view>
+      </picker>
+    </view>
+    <view class="sub-seg">
+      <view class="sub-item {{statsType === 'venue' ? 'active' : ''}}" data-type="venue" bindtap="switchStatsType">场地</view>
+      <view class="sub-item {{statsType === 'coach' ? 'active' : ''}}" data-type="coach" bindtap="switchStatsType">教练</view>
+      <view class="sub-item {{statsType === 'student' ? 'active' : ''}}" data-type="student" bindtap="switchStatsType">学生</view>
+    </view>
+    <view wx:if="{{loading}}" class="state-box">加载中...</view>
+    <view wx:elif="{{statsType === 'venue' && venueStats.length === 0}}" class="state-box">暂无数据</view>
+    <view wx:elif="{{statsType === 'coach' && coachStats.length === 0}}" class="state-box">暂无数据</view>
+    <view wx:elif="{{statsType === 'student' && studentStats.length === 0}}" class="state-box">暂无数据</view>
+    <view wx:else class="simple-list">
+      <view class="simple-item rank-item" wx:for="{{venueStats}}" wx:key="venueName" wx:if="{{statsType === 'venue'}}">
+        <view class="rank-left">
+          <text class="rank-num">{{index+1}}</text>
+          <text>{{item.venueName}}</text>
+        </view>
+        <text class="simple-count">{{item.usageCount}} 次</text>
+      </view>
+      <view class="simple-item rank-item" wx:for="{{coachStats}}" wx:key="coachName" wx:if="{{statsType === 'coach'}}">
+        <view class="rank-left">
+          <text class="rank-num">{{index+1}}</text>
+          <text>{{item.coachName}}</text>
+        </view>
+        <text class="simple-count">{{item.classCount}} 次</text>
+      </view>
+      <view class="simple-item rank-item" wx:for="{{studentStats}}" wx:key="studentName" wx:if="{{statsType === 'student'}}">
+        <view class="rank-left">
+          <text class="rank-num">{{index+1}}</text>
+          <text>{{item.studentName}}</text>
+        </view>
+        <text class="simple-count">{{item.classCount}} 次</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:elif="{{activeTab === 'profile'}}" class="content">
+    <view class="profile-card">
+      <view class="profile-avatar">{{userInfo.nickname ? userInfo.nickname[0] : '?'}}</view>
+      <view class="profile-info">
+        <text class="profile-name">{{userInfo.nickname || '未知用户'}}</text>
+        <text class="profile-username">{{userInfo.username}}</text>
+      </view>
+    </view>
+    <view class="menu-list" style="margin-bottom: 30rpx;">
+      <view class="menu-item" bindtap="goToNotifications">
+        <view class="menu-left">
+          <text class="menu-icon" style="font-size:28rpx;">🔔</text>
+          <text class="menu-text">通知中心</text>
+        </view>
+        <text class="menu-arrow">›</text>
+      </view>
+      <view class="menu-item" bindtap="editNickname">
+        <view class="menu-left">
+          <text class="menu-icon" style="font-size:28rpx;">✏️</text>
+          <text class="menu-text">修改昵称</text>
+        </view>
+        <text class="menu-arrow">›</text>
+      </view>
+    </view>
+    <button class="logout-btn" bindtap="handleLogout">退出登录</button>
+  </view>
+
+  <view wx:elif="{{activeTab === 'notification'}}" class="content">
+    <view class="state-box" wx:if="{{notificationList.length === 0}}">
+      <text class="state-icon">🔔</text>
+      <text class="state-text">暂无通知</text>
+    </view>
+    <view wx:else>
+      <view class="notify-card" wx:for="{{notificationList}}" wx:key="index">
+        <view class="notify-dot"></view>
+        <view class="notify-body">
+          <text class="notify-title">{{item.title}}</text>
+          <text wx:if="{{item.content}}" class="notify-content">{{item.content}}</text>
+          <text class="notify-time">{{item.time}}</text>
+        </view>
+      </view>
+      <button class="clear-btn" bindtap="clearNotifications">清空通知</button>
+    </view>
+  </view>
+
+  <view class="bottom-tab">
+    <view class="tab-item {{activeTab === 'dashboard' ? 'active' : ''}}" data-tab="dashboard" bindtap="switchTab">
+      <view class="tab-icon">
+        <image wx:if="{{activeTab === 'dashboard'}}" src="/images/tab/booking_selected.png" class="tab-img" />
+        <image wx:else src="/images/tab/booking.png" class="tab-img" />
+      </view>
+      <text class="tab-label">看板</text>
+    </view>
+    <view class="tab-item {{activeTab === 'venues' ? 'active' : ''}}" data-tab="venues" bindtap="switchTab">
+      <view class="tab-icon">
+        <image wx:if="{{activeTab === 'venues'}}" src="/images/tab/list_selected.png" class="tab-img" />
+        <image wx:else src="/images/tab/list.png" class="tab-img" />
+      </view>
+      <text class="tab-label">场地</text>
+    </view>
+    <view class="tab-item {{activeTab === 'users' ? 'active' : ''}}" data-tab="users" bindtap="switchTab">
+      <view class="tab-icon">
+        <image wx:if="{{activeTab === 'users'}}" src="/images/tab/profile_selected.png" class="tab-img" />
+        <image wx:else src="/images/tab/profile.png" class="tab-img" />
+      </view>
+      <text class="tab-label">用户</text>
+    </view>
+    <view class="tab-item {{activeTab === 'stats' ? 'active' : ''}}" data-tab="stats" bindtap="switchTab">
+      <view class="tab-icon">
+        <image src="/images/tab/list.png" class="tab-img" />
+      </view>
+      <text class="tab-label">统计</text>
+    </view>
+    <view class="tab-item {{activeTab === 'notification' ? 'active' : ''}}" data-tab="notification" bindtap="switchTab">
+      <view class="tab-icon">
+        <image wx:if="{{activeTab === 'notification'}}" src="/images/tab/bell_selected.png" class="tab-img" />
+        <image wx:else src="/images/tab/bell.png" class="tab-img" />
+        <view wx:if="{{hasUnread}}" class="badge-dot"></view>
+      </view>
+      <text class="tab-label">通知</text>
+    </view>
+    <view class="tab-item {{activeTab === 'profile' ? 'active' : ''}}" data-tab="profile" bindtap="switchTab">
+      <view class="tab-icon">
+        <image wx:if="{{activeTab === 'profile'}}" src="/images/tab/profile_selected.png" class="tab-img" />
+        <image wx:else src="/images/tab/profile.png" class="tab-img" />
+      </view>
+      <text class="tab-label">我的</text>
+    </view>
+  </view>
+
+  <view wx:if="{{showRecharge}}" class="overlay" bindtap="hideRecharge">
+    <view class="modal" catchtap>
+      <text class="modal-title">课时充值</text>
+      <input class="modal-input" placeholder="输入课时数" type="number" value="{{rechargeHours}}" bindinput="onRechargeHours" />
+      <view class="modal-actions">
+        <button class="modal-btn cancel" bindtap="hideRecharge">取消</button>
+        <button class="modal-btn ok" bindtap="submitRecharge" loading="{{loading}}">确认充值</button>
+      </view>
+    </view>
+  </view>
+</view>

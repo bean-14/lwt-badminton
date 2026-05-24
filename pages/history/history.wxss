@@ -1,0 +1,95 @@
+.page {
+  min-height: 100vh;
+  background: #f5f6fa;
+}
+.content {
+  padding: 20rpx 32rpx;
+}
+.state-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 200rpx 0;
+  font-size: 28rpx;
+  color: #999;
+}
+.empty-icon { font-size: 80rpx; margin-bottom: 24rpx; }
+.empty-text { font-size: 30rpx; color: #666; margin-bottom: 12rpx; }
+.empty-hint { font-size: 26rpx; color: #bbb; }
+
+.section-title {
+  font-size: 26rpx;
+  color: #999;
+  margin-bottom: 16rpx;
+  font-weight: 500;
+}
+
+/* 记录卡片 */
+.record-card {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border-radius: 20rpx;
+  padding: 28rpx 32rpx;
+  margin-bottom: 16rpx;
+  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04);
+}
+.record-left {
+  margin-right: 28rpx;
+}
+.date-badge {
+  width: 100rpx;
+  height: 100rpx;
+  background: linear-gradient(135deg, #e8faf0 0%, #d1fae5 100%);
+  border-radius: 16rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.date-day {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #10b981;
+  line-height: 1.1;
+}
+.date-month {
+  font-size: 22rpx;
+  color: #34d399;
+}
+.record-right {
+  flex: 1;
+}
+.record-top {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 6rpx;
+}
+.record-coach {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #1a1a2e;
+}
+.record-venue {
+  font-size: 24rpx;
+  color: #999;
+  background: #f5f6fa;
+  padding: 4rpx 14rpx;
+  border-radius: 10rpx;
+}
+.record-time {
+  font-size: 26rpx;
+  color: #888;
+}
+.record-status {
+  font-size: 22rpx;
+  color: #10b981;
+  background: #e8faf0;
+  padding: 6rpx 18rpx;
+  border-radius: 20rpx;
+  font-weight: 500;
+  flex-shrink: 0;
+  margin-left: 16rpx;
+}

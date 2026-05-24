@@ -1,0 +1,167 @@
+.page {
+  min-height: 100vh;
+  background: #f5f6fa;
+}
+.state-box {
+  text-align: center;
+  padding: 200rpx 0;
+  color: #999;
+  font-size: 28rpx;
+}
+.content {
+  padding: 30rpx 32rpx;
+}
+
+/* 用户卡片 */
+.user-card {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 40rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 16rpx rgba(0,0,0,0.04);
+}
+.user-avatar {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #fff;
+  font-size: 52rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6rpx 24rpx rgba(102,126,234,0.3);
+}
+.user-info {
+  margin-left: 28rpx;
+}
+.user-name {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #1a1a2e;
+  display: block;
+  margin-bottom: 6rpx;
+}
+.user-phone {
+  font-size: 26rpx;
+  color: #aaa;
+}
+
+/* 课时卡片 */
+.hours-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 24rpx;
+  padding: 48rpx;
+  margin-bottom: 20rpx;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 8rpx 32rpx rgba(102,126,234,0.3);
+}
+.hours-content {
+  position: relative;
+  z-index: 2;
+}
+.hours-number {
+  font-size: 96rpx;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1;
+  display: block;
+  margin-bottom: 8rpx;
+}
+.hours-unit {
+  font-size: 28rpx;
+  color: rgba(255,255,255,0.8);
+  font-weight: 400;
+}
+.hours-ring {
+  position: absolute;
+  right: -40rpx;
+  top: -40rpx;
+  width: 280rpx;
+  height: 280rpx;
+  border-radius: 50%;
+  border: 30rpx solid rgba(255,255,255,0.08);
+  box-sizing: border-box;
+}
+.ring-inner {
+  position: absolute;
+  width: 180rpx;
+  height: 180rpx;
+  border-radius: 50%;
+  border: 20rpx solid rgba(255,255,255,0.06);
+  top: 30rpx;
+  right: 30rpx;
+}
+
+/* 菜单 */
+.menu-card {
+  background: #fff;
+  border-radius: 24rpx;
+  overflow: hidden;
+  box-shadow: 0 2rpx 16rpx rgba(0,0,0,0.04);
+  margin-bottom: 40rpx;
+}
+.menu-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 32rpx 36rpx;
+  border-bottom: 2rpx solid #f5f6fa;
+}
+.menu-item:last-child {
+  border-bottom: none;
+}
+.menu-left {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+.menu-icon {
+  font-size: 36rpx;
+  width: 56rpx;
+  height: 56rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.menu-text {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #333;
+}
+.menu-right {
+  display: flex;
+  align-items: center;
+}
+.menu-arrow {
+  font-size: 40rpx;
+  color: #ccc;
+  font-weight: 300;
+}
+
+/* 退出按钮 */
+.logout-btn {
+  width: 100%;
+  height: 96rpx;
+  line-height: 96rpx;
+  background: #fff;
+  color: #ef4444;
+  border-radius: 20rpx;
+  font-size: 30rpx;
+  font-weight: 500;
+  border: none;
+  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04);
+  text-align: center;
+  padding: 0;
+}
+.logout-btn::after {
+  border: none;
+}
+.logout-btn:active {
+  background: #fef2f2;
+}

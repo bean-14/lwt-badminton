@@ -1,0 +1,25 @@
+<view class="page">
+  <view class="top-bar">
+    <text class="page-title">通知中心</text>
+  </view>
+
+  <view class="content">
+    <view wx:if="{{list.length === 0}}" class="state-box">
+      <text class="empty-icon">🔔</text>
+      <text class="empty-text">暂无通知</text>
+    </view>
+
+    <view wx:else class="notify-list">
+      <view class="notify-card" wx:for="{{list}}" wx:key="index">
+        <view class="notify-dot"></view>
+        <view class="notify-body">
+          <text class="notify-title">{{item.title}}</text>
+          <text wx:if="{{item.content}}" class="notify-content">{{item.content}}</text>
+          <text class="notify-time">{{item.time}}</text>
+        </view>
+      </view>
+    </view>
+
+    <button wx:if="{{list.length > 0}}" class="clear-btn" bindtap="handleClear">清空通知</button>
+  </view>
+</view>

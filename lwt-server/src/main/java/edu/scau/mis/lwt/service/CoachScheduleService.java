@@ -1,6 +1,7 @@
 package edu.scau.mis.lwt.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.pojo.dto.ScheduleDTO;
 import edu.scau.mis.lwt.pojo.entity.CoachSchedule;
 import edu.scau.mis.lwt.pojo.vo.ScheduleVO;
@@ -29,6 +30,8 @@ public interface CoachScheduleService extends IService<CoachSchedule> {
      */
     List<ScheduleVO> getAvailableSchedules(LocalDate date, Long coachId);
 
+    PageHelper<ScheduleVO> getAvailableSchedules(LocalDate date, Long coachId, Integer pageNum, Integer pageSize);
+
     /**
      * 获取教练自己的排课列表
      * @param coachId 教练ID
@@ -36,6 +39,8 @@ public interface CoachScheduleService extends IService<CoachSchedule> {
      * @return 排课VO列表
      */
     List<ScheduleVO> getCoachSchedules(Long coachId, LocalDate date);
+
+    PageHelper<ScheduleVO> getCoachSchedules(Long coachId, LocalDate date, Integer pageNum, Integer pageSize);
 
     /**
      * 删除排课时间段

@@ -36,15 +36,29 @@ public class JwtUtils {
     }
 
     /**
-     * 生成JWT令牌
+     * 生成JWT令牌（不含角色信息，向后兼容）
      * @param userId 用户ID
      * @param username 用户名
      * @return String 生成的JWT令牌
      */
     public static String generateToken(Long userId, String username) {
+        return generateToken(userId, username, null);
+    }
+
+    /**
+     * 生成JWT令牌（含角色信息）
+     * @param userId 用户ID
+     * @param username 用户名
+     * @param userType 用户角色（student/coach/admin）
+     * @return String 生成的JWT令牌
+     */
+    public static String generateToken(Long userId, String username, String userType) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", userId);
         claims.put("username", username);
+        if (userType != null) {
+            claims.put("userType", userType);
+        }
 
         return Jwts.builder()
                 .claims(claims)
@@ -86,6 +100,16 @@ public class JwtUtils {
     public static String getUsername(String token) {
         Claims claims = parseToken(token);
         return claims.getSubject();
+    }
+
+    /**
+     * 从令牌中获取用户角色
+     * @param token JWT令牌
+     * @return String 用户角色（student/coach/admin），旧令牌可能返回null
+     */
+    public static String getUserType(String token) {
+        Claims claims = parseToken(token);
+        return claims.get("userType", String.class);
     }
 
     /**

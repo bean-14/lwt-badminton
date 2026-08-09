@@ -1,7 +1,9 @@
 package edu.scau.mis.lwt.controller;
 
+import edu.scau.mis.lwt.common.annotation.RequireRole;
 import edu.scau.mis.lwt.common.base.BaseController;
 import edu.scau.mis.lwt.common.result.Result;
+import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.pojo.dto.ScheduleDTO;
 import edu.scau.mis.lwt.pojo.vo.BookingVO;
 import edu.scau.mis.lwt.pojo.vo.ScheduleVO;
@@ -21,6 +23,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/coach")
+@RequireRole("coach")
 public class CoachController extends BaseController {
 
     @Autowired
@@ -35,7 +38,9 @@ public class CoachController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/schedule")
-    public Result<Void> addSchedule(@RequestBody ScheduleDTO scheduleDTO) {
+    public Result<Void> addSchedule(@RequestAttribute("userId") Long coachId,
+                                    @RequestBody ScheduleDTO scheduleDTO) {
+        scheduleDTO.setCoachId(coachId);
         coachScheduleService.addSchedule(scheduleDTO);
         return Result.ok();
     }
@@ -47,10 +52,12 @@ public class CoachController extends BaseController {
      * @return 排课安排列表
      */
     @GetMapping("/schedules")
-    public Result<List<ScheduleVO>> getMySchedules(
+    public Result<PageHelper<ScheduleVO>> getMySchedules(
             @RequestAttribute("userId") Long coachId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return Result.ok(coachScheduleService.getCoachSchedules(coachId, date));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        return Result.ok(coachScheduleService.getCoachSchedules(coachId, date, pageNum, pageSize));
     }
 
     /**
@@ -87,10 +94,12 @@ public class CoachController extends BaseController {
      * @return 预约记录列表
      */
     @GetMapping("/bookings")
-    public Result<List<BookingVO>> getBookings(
+    public Result<PageHelper<BookingVO>> getBookings(
             @RequestAttribute("userId") Long coachId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return Result.ok(bookingService.getCoachBookings(coachId, date));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        return Result.ok(bookingService.getCoachBookings(coachId, date, pageNum, pageSize));
     }
 
     /**

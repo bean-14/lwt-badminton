@@ -1,7 +1,9 @@
 package edu.scau.mis.lwt.controller;
 
+import edu.scau.mis.lwt.common.annotation.RequireRole;
 import edu.scau.mis.lwt.common.base.BaseController;
 import edu.scau.mis.lwt.common.result.Result;
+import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.pojo.entity.SysUser;
 import edu.scau.mis.lwt.pojo.vo.BookingVO;
 import edu.scau.mis.lwt.pojo.vo.ScheduleVO;
@@ -22,6 +24,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/student")
+@RequireRole("student")
 public class StudentController extends BaseController {
 
     @Autowired
@@ -40,10 +43,12 @@ public class StudentController extends BaseController {
      * @return 可用的课程安排列表（包含教练、场地、时间等信息）
      */
     @GetMapping("/schedules")
-    public Result<List<ScheduleVO>> getAvailableSchedules(
+    public Result<PageHelper<ScheduleVO>> getAvailableSchedules(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam(required = false) Long coachId) {
-        return Result.ok(coachScheduleService.getAvailableSchedules(date, coachId));
+            @RequestParam(required = false) Long coachId,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        return Result.ok(coachScheduleService.getAvailableSchedules(date, coachId, pageNum, pageSize));
     }
 
     /**
@@ -76,10 +81,12 @@ public class StudentController extends BaseController {
      * @return 预约记录列表（包含教练、场地、状态等信息）
      */
     @GetMapping("/bookings")
-    public Result<List<BookingVO>> getMyBookings(
+    public Result<PageHelper<BookingVO>> getMyBookings(
             @RequestAttribute("userId") Long studentId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return Result.ok(bookingService.getStudentBookings(studentId, date));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        return Result.ok(bookingService.getStudentBookings(studentId, date, pageNum, pageSize));
     }
 
     /**
@@ -88,8 +95,11 @@ public class StudentController extends BaseController {
      * @return 历史预约记录列表
      */
     @GetMapping("/history")
-    public Result<List<BookingVO>> getHistory(@RequestAttribute("userId") Long studentId) {
-        return Result.ok(bookingService.getHistory(studentId));
+    public Result<PageHelper<BookingVO>> getHistory(
+            @RequestAttribute("userId") Long studentId,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        return Result.ok(bookingService.getHistory(studentId, pageNum, pageSize));
     }
 
     /**

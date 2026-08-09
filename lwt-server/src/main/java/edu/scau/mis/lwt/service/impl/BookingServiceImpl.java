@@ -1,9 +1,11 @@
 package edu.scau.mis.lwt.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import edu.scau.mis.lwt.common.config.RabbitMQConfig;
 import edu.scau.mis.lwt.common.exception.BusinessException;
+import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.mapper.BookingMapper;
 import edu.scau.mis.lwt.mapper.CoachScheduleMapper;
 import edu.scau.mis.lwt.mapper.SysUserMapper;
@@ -440,6 +442,42 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
                .eq(Booking::getStatus, "completed")
                .orderByDesc(Booking::getCreateTime);
         return buildBookingVOs(list(wrapper));
+    }
+
+    @Override
+    public PageHelper<BookingVO> getStudentBookings(Long studentId, LocalDate date, Integer pageNum, Integer pageSize) {
+        processExpiredBookings();
+        LambdaQueryWrapper<Booking> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Booking::getStudentId, studentId);
+        if (date != null) {
+            wrapper.eq(Booking::getScheduleDate, date);
+        }
+        wrapper.last("ORDER BY CASE status WHEN 'leave_pending' THEN 0 WHEN 'pending' THEN 1 WHEN 'confirmed' THEN 2 ELSE 3 END ASC, create_time DESC");
+        Page<Booking> page = page(new Page<>(pageNum, pageSize), wrapper);
+        return new PageHelper<>(pageNum, pageSize, page.getTotal(), buildBookingVOs(page.getRecords()));
+    }
+
+    @Override
+    public PageHelper<BookingVO> getCoachBookings(Long coachId, LocalDate date, Integer pageNum, Integer pageSize) {
+        processExpiredBookings();
+        LambdaQueryWrapper<Booking> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Booking::getCoachId, coachId);
+        if (date != null) {
+            wrapper.eq(Booking::getScheduleDate, date);
+        }
+        wrapper.last("ORDER BY CASE status WHEN 'leave_pending' THEN 0 WHEN 'pending' THEN 1 WHEN 'confirmed' THEN 2 ELSE 3 END ASC, create_time DESC");
+        Page<Booking> page = page(new Page<>(pageNum, pageSize), wrapper);
+        return new PageHelper<>(pageNum, pageSize, page.getTotal(), buildBookingVOs(page.getRecords()));
+    }
+
+    @Override
+    public PageHelper<BookingVO> getHistory(Long studentId, Integer pageNum, Integer pageSize) {
+        processExpiredBookings();
+        LambdaQueryWrapper<Booking> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Booking::getStudentId, studentId)
+               .eq(Booking::getStatus, "completed");
+        Page<Booking> page = page(new Page<>(pageNum, pageSize), wrapper);
+        return new PageHelper<>(pageNum, pageSize, page.getTotal(), buildBookingVOs(page.getRecords()));
     }
 
     private List<BookingVO> buildBookingVOs(List<Booking> bookings) {

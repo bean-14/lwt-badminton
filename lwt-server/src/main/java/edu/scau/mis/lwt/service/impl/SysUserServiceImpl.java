@@ -48,7 +48,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             throw new BusinessException(ErrorCode.PASSWORD_ERROR);
         }
 
-        String token = JwtUtils.generateToken(user.getId(), user.getUsername());
+        String token = JwtUtils.generateToken(user.getId(), user.getUsername(), user.getUserType());
         stringRedisTemplate.opsForValue().set("user:token:" + user.getId(), token, 1, TimeUnit.DAYS);
 
         return Map.of("token", token, "userId", user.getId(), "userType", user.getUserType());

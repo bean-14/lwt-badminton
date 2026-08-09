@@ -1,6 +1,7 @@
 package edu.scau.mis.lwt.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.pojo.entity.Booking;
 import edu.scau.mis.lwt.pojo.vo.BookingVO;
 import edu.scau.mis.lwt.pojo.vo.CoachStatsVO;
@@ -70,6 +71,8 @@ public interface BookingService extends IService<Booking> {
      */
     List<BookingVO> getStudentBookings(Long studentId, LocalDate date);
 
+    PageHelper<BookingVO> getStudentBookings(Long studentId, LocalDate date, Integer pageNum, Integer pageSize);
+
     /**
      * 获取教练的课程预约记录
      * @param coachId 教练ID
@@ -78,12 +81,16 @@ public interface BookingService extends IService<Booking> {
      */
     List<BookingVO> getCoachBookings(Long coachId, LocalDate date);
 
+    PageHelper<BookingVO> getCoachBookings(Long coachId, LocalDate date, Integer pageNum, Integer pageSize);
+
     /**
      * 获取学生的历史预约（已完成的课程）
      * @param studentId 学生ID
      * @return 已确认的预约记录VO列表
      */
     List<BookingVO> getHistory(Long studentId);
+
+    PageHelper<BookingVO> getHistory(Long studentId, Integer pageNum, Integer pageSize);
 
     /**
      * 统计各场地使用次数

@@ -1,8 +1,11 @@
 package edu.scau.mis.lwt.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import edu.scau.mis.lwt.common.annotation.RequireRole;
 import edu.scau.mis.lwt.common.base.BaseController;
 import edu.scau.mis.lwt.common.result.Result;
+import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.mapper.BookingMapper;
 import edu.scau.mis.lwt.pojo.dto.RechargeDTO;
 import edu.scau.mis.lwt.pojo.entity.Booking;
@@ -33,6 +36,7 @@ import java.util.stream.Collectors;
  */
 @RestController
 @RequestMapping("/admin")
+@RequireRole("admin")
 public class AdminController extends BaseController {
 
     @Autowired
@@ -52,8 +56,11 @@ public class AdminController extends BaseController {
      * @return 场地列表
      */
     @GetMapping("/venues")
-    public Result<List<Venue>> listVenues() {
-        return Result.ok(venueService.list());
+    public Result<PageHelper<Venue>> listVenues(
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        Page<Venue> page = venueService.page(new Page<Venue>(pageNum, pageSize));
+        return Result.ok(new PageHelper<>(pageNum, pageSize, page.getTotal(), page.getRecords()));
     }
 
     /**
@@ -95,8 +102,13 @@ public class AdminController extends BaseController {
      * @return 教练用户列表
      */
     @GetMapping("/coaches")
-    public Result<List<SysUser>> listCoaches() {
-        return Result.ok(sysUserService.getCoaches());
+    public Result<PageHelper<SysUser>> listCoaches(
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(SysUser::getUserType, "coach").eq(SysUser::getStatus, 1);
+        Page<SysUser> page = sysUserService.page(new Page<SysUser>(pageNum, pageSize), wrapper);
+        return Result.ok(new PageHelper<>(pageNum, pageSize, page.getTotal(), page.getRecords()));
     }
 
     /**
@@ -104,8 +116,13 @@ public class AdminController extends BaseController {
      * @return 学生用户列表
      */
     @GetMapping("/students")
-    public Result<List<SysUser>> listStudents() {
-        return Result.ok(sysUserService.getStudents());
+    public Result<PageHelper<SysUser>> listStudents(
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(SysUser::getUserType, "student").eq(SysUser::getStatus, 1);
+        Page<SysUser> page = sysUserService.page(new Page<SysUser>(pageNum, pageSize), wrapper);
+        return Result.ok(new PageHelper<>(pageNum, pageSize, page.getTotal(), page.getRecords()));
     }
 
     /**

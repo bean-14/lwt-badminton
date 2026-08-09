@@ -1,8 +1,10 @@
 package edu.scau.mis.lwt.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import edu.scau.mis.lwt.common.exception.BusinessException;
+import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.mapper.BookingMapper;
 import edu.scau.mis.lwt.mapper.CoachScheduleMapper;
 import edu.scau.mis.lwt.mapper.SysUserMapper;
@@ -108,6 +110,40 @@ public class CoachScheduleServiceImpl extends ServiceImpl<CoachScheduleMapper, C
                .orderByAsc(CoachSchedule::getStartTime);
 
         return buildScheduleVOs(list(wrapper));
+    }
+
+    @Override
+    public PageHelper<ScheduleVO> getAvailableSchedules(LocalDate date, Long coachId, Integer pageNum, Integer pageSize) {
+        LocalDate today = LocalDate.now();
+        LocalTime now = LocalTime.now();
+
+        LambdaQueryWrapper<CoachSchedule> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(CoachSchedule::getStatus, 1);
+        wrapper.apply("(schedule_date > {0} OR (schedule_date = {0} AND end_time > {1}))", today, now);
+        if (coachId != null) {
+            wrapper.eq(CoachSchedule::getCoachId, coachId);
+        }
+        if (date != null) {
+            wrapper.eq(CoachSchedule::getScheduleDate, date);
+        }
+        wrapper.orderByAsc(CoachSchedule::getStartTime);
+
+        Page<CoachSchedule> page = page(new Page<>(pageNum, pageSize), wrapper);
+        return new PageHelper<>(pageNum, pageSize, page.getTotal(), buildScheduleVOs(page.getRecords()));
+    }
+
+    @Override
+    public PageHelper<ScheduleVO> getCoachSchedules(Long coachId, LocalDate date, Integer pageNum, Integer pageSize) {
+        LambdaQueryWrapper<CoachSchedule> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(CoachSchedule::getCoachId, coachId);
+        if (date != null) {
+            wrapper.eq(CoachSchedule::getScheduleDate, date);
+        }
+        wrapper.orderByAsc(CoachSchedule::getScheduleDate)
+               .orderByAsc(CoachSchedule::getStartTime);
+
+        Page<CoachSchedule> page = page(new Page<>(pageNum, pageSize), wrapper);
+        return new PageHelper<>(pageNum, pageSize, page.getTotal(), buildScheduleVOs(page.getRecords()));
     }
 
     /**

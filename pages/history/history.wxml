@@ -1,22 +1,53 @@
 <view class="page">
+  <!-- Stats Header -->
+  <view class="header">
+    <view class="header-bg"></view>
+    <view class="header-stats">
+      <view class="stat-item">
+        <text class="stat-num">{{stats.total}}</text>
+        <text class="stat-label">已上课时</text>
+      </view>
+      <view class="stat-divider"></view>
+      <view class="stat-item">
+        <text class="stat-num">{{stats.coaches}}</text>
+        <text class="stat-label">教练数</text>
+      </view>
+      <view class="stat-divider"></view>
+      <view class="stat-item">
+        <text class="stat-num">{{stats.hours}}</text>
+        <text class="stat-label">总时长(时)</text>
+      </view>
+    </view>
+  </view>
+
   <view class="content">
-    <view wx:if="{{loading}}" class="state-box">
-      <text>加载中...</text>
+    <!-- Loading Skeleton -->
+    <view wx:if="{{loading}}" class="skeleton-list">
+      <view class="skel-card" wx:for="{{[1,2,3]}}" wx:key="*this">
+        <view class="skel-badge shimmer"></view>
+        <view class="skel-body">
+          <view class="skel-line shimmer" style="width:60%"></view>
+          <view class="skel-line shimmer" style="width:40%"></view>
+        </view>
+        <view class="skel-tag shimmer"></view>
+      </view>
     </view>
 
+    <!-- Empty State -->
     <view wx:elif="{{records.length === 0}}" class="state-box">
       <text class="empty-icon">🏸</text>
       <text class="empty-text">还没有上课记录</text>
       <text class="empty-hint">预约课程后，完成的课程会显示在这里</text>
     </view>
 
-    <view wx:else class="list">
+    <!-- History List -->
+    <view wx:else class="list fade-in">
       <view class="section-title">上课记录（{{records.length}}）</view>
       <view class="record-card" wx:for="{{records}}" wx:key="id">
         <view class="record-left">
           <view class="date-badge">
-            <text class="date-day">{{item.scheduleDate.split('-')[2]}}</text>
-            <text class="date-month">{{item.scheduleDate.split('-')[1]}}月</text>
+            <text class="date-day">{{item.dateDay}}</text>
+            <text class="date-month">{{item.dateMonth}}月</text>
           </view>
         </view>
         <view class="record-right">
@@ -27,6 +58,9 @@
           <text class="record-time">{{item.startTime}}-{{item.endTime}}</text>
         </view>
         <view class="record-status">已完成</view>
+      </view>
+      <view wx:if="{{hasMore}}" class="load-more" bindtap="loadMore">
+        <text>{{loadingMore ? '加载中...' : '加载更多'}}</text>
       </view>
     </view>
   </view>

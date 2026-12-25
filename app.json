@@ -3,12 +3,9 @@
     "pages/login/login",
     "pages/register/register",
     "pages/index/index",
-    "pages/my-bookings/my-bookings",
     "pages/history/history",
-    "pages/profile/profile",
     "pages/coach/coach",
-    "pages/admin/admin",
-    "pages/notifications/notifications"
+    "pages/admin/admin"
   ],
   "window": {
     "navigationBarTextStyle": "black",

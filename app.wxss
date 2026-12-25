@@ -1,5 +1,68 @@
 page {
   box-sizing: border-box;
-  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'PingFang SC', sans-serif;
+  --primary: #667eea;
+  --primary-dark: #764ba2;
+  --primary-light: #4a6cf7;
+  --bg: #f5f6fa;
+  --card-bg: #ffffff;
+  --text-main: #1a1a2e;
+  --text-sub: #666666;
+  --text-hint: #999999;
+  --shadow-card: 0 4rpx 20rpx rgba(102, 126, 234, 0.06);
+  --shadow-hover: 0 8rpx 32rpx rgba(102, 126, 234, 0.12);
+  background: var(--bg);
+  color: var(--text-main);
 }
 
+view, text { box-sizing: border-box; }
+
+button {
+  font-family: inherit;
+}
+
+button::after { border: none; }
+
+.card {
+  background: var(--card-bg);
+  border-radius: 24rpx;
+  box-shadow: var(--shadow-card);
+}
+
+.fade-in {
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(16rpx); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 8rpx;
+}
+
+/* 列表“加载更多”按钮（各页面共用） */
+.load-more {
+  text-align: center;
+  padding: 24rpx 0 32rpx;
+  font-size: 26rpx;
+  color: #667eea;
+  font-weight: 500;
+}
+.load-more:active {
+  opacity: 0.7;
+}

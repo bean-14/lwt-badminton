@@ -23,8 +23,14 @@
         </view>
       </scroll-view>
     </view>
-    <view wx:if="{{loading}}" class="state-box">
-      <view class="loading-dot">加载中...</view>
+    <view wx:if="{{loading}}" class="skel-list">
+      <view class="schedule-card" wx:for="{{[1,2,3]}}" wx:key="*this">
+        <view style="flex:1">
+          <view class="skel-line shimmer" style="width:50%;height:32rpx;margin-bottom:14rpx"></view>
+          <view class="skel-line shimmer" style="width:40%;height:24rpx"></view>
+        </view>
+        <view class="skel-line shimmer" style="width:120rpx;height:64rpx;border-radius:32rpx;flex-shrink:0;margin-left:20rpx"></view>
+      </view>
     </view>
     <view wx:elif="{{schedules.length === 0}}" class="state-box">
       <text class="state-icon">📭</text>
@@ -51,9 +57,12 @@
             </view>
           </view>
         </view>
-        <button class="btn-book {{item._bookingStatus ? 'booked' : ''}}" size="mini" bindtap="handleBook" data-id="{{item.id}}" loading="{{bookingId === item.id}}" disabled="{{item._bookingStatus !== ''}}">
-          {{item._bookingStatus === 'confirmed' ? '已确认' : item._bookingStatus === 'pending' ? '待教练确认' : '预约'}}
+        <button class="btn-book {{item._bookingStatus ? 'booked' : ''}}" size="mini" bindtap="handleBook" data-id="{{item.id}}" loading="{{bookingId === item.id}}" disabled="{{!!item._bookingStatus}}">
+          {{item._bookingStatus === 'confirmed' ? '已确认' : item._bookingStatus === 'pending' ? '待教练确认' : item._bookingStatus === 'leave_pending' ? '请假待审批' : item._bookingStatus === 'time_conflict' ? '时段冲突' : '预约'}}
         </button>
+      </view>
+      <view wx:if="{{schedulesHasMore}}" class="load-more" bindtap="loadMoreSchedules">
+        <text>{{schedulesLoadingMore ? '加载中...' : '加载更多'}}</text>
       </view>
     </view>
   </view>
@@ -64,20 +73,24 @@
       <picker mode="date" value="{{currentDate}}" bindchange="onMyBookingsDateChange">
         <view class="date-box">
           <text>📅</text>
-          <text class="date-text">{{currentDate}}</text>
+          <text class="date-text">{{myBookingsAll ? '全部日期' : currentDate}}</text>
           <text class="arrow">▼</text>
         </view>
       </picker>
+      <view class="all-dates-btn {{myBookingsAll ? 'active' : ''}}" bindtap="showAllBookings">全部日期</view>
     </view>
-    <view wx:if="{{loading}}" class="state-box">
-      <text>加载中...</text>
+    <view wx:if="{{loading}}" class="skel-list">
+      <view class="skel-card" wx:for="{{[1,2,3]}}" wx:key="*this">
+        <view class="skel-line shimmer" style="width:60%;height:32rpx"></view>
+        <view class="skel-line shimmer" style="width:40%;height:24rpx;margin-top:16rpx"></view>
+      </view>
     </view>
     <view wx:elif="{{bookings.length === 0}}" class="state-box">
       <text class="empty-icon">📋</text>
       <text class="empty-text">暂无预约记录</text>
     </view>
     <view wx:else class="booking-list">
-      <view class="booking-card" wx:for="{{bookings}}" wx:key="id">
+      <view class="booking-card status-{{item.status}}" wx:for="{{bookings}}" wx:key="id">
         <view class="card-top">
           <view class="top-left">
             <text class="card-icon">🏸</text>
@@ -108,6 +121,9 @@
           <button wx:if="{{item.status === 'confirmed'}}" class="action-btn leave" size="mini" bindtap="handleLeave" data-id="{{item.id}}">申请请假</button>
         </view>
       </view>
+      <view wx:if="{{bookingsHasMore}}" class="load-more" bindtap="loadMoreBookings">
+        <text>{{bookingsLoadingMore ? '加载中...' : '加载更多'}}</text>
+      </view>
     </view>
   </view>
 
@@ -118,8 +134,10 @@
       <text class="empty-text">暂无通知</text>
     </view>
     <view wx:else class="notify-list">
-      <view class="notify-card" wx:for="{{notificationList}}" wx:key="index">
-        <view class="notify-dot"></view>
+      <view class="notify-card notify-type-{{item.type}}" wx:for="{{notificationList}}" wx:key="id">
+        <view class="notify-icon-wrap">
+          <text class="notify-type-icon">{{item.type === 'BOOKING_NEW' ? '🎾' : item.type === 'BOOKING_CONFIRMED' ? '✅' : item.type === 'BOOKING_REJECTED' ? '❌' : item.type === 'LEAVE_NEW' ? '📝' : item.type === 'LEAVE_APPROVED' ? '✅' : item.type === 'LEAVE_REJECTED' ? '❌' : '🔔'}}</text>
+        </view>
         <view class="notify-body">
           <text class="notify-title">{{item.title}}</text>
           <text wx:if="{{item.content}}" class="notify-content">{{item.content}}</text>

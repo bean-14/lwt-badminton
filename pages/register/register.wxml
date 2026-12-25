@@ -6,27 +6,35 @@
 
   <view class="header">
     <text class="title">创建账号</text>
-    <text class="subtitle">注册成为学员</text>
+    <text class="subtitle">{{userType === 'coach' ? '注册成为教练' : '注册成为学员'}}</text>
   </view>
 
   <view class="form">
     <view class="input-group">
+      <text class="input-label">注册身份</text>
+      <view class="role-options">
+        <view class="role-option {{userType === 'student' ? 'active' : ''}}" data-role="student" bindtap="selectRole">学生</view>
+        <view class="role-option {{userType === 'coach' ? 'active' : ''}}" data-role="coach" bindtap="selectRole">教练</view>
+      </view>
+      <text class="role-hint">{{userType === 'coach' ? '教练可创建排课、确认预约并审批请假' : '学生可浏览排课、预约课程并申请请假'}}</text>
+    </view>
+    <view class="input-group">
       <text class="input-label">用户名</text>
-      <input class="input" placeholder="请输入用户名" model:value="{{username}}" />
+      <input class="input" placeholder="请输入用户名（3-50位）" maxlength="50" model:value="{{username}}" />
     </view>
     <view class="input-group">
       <text class="input-label">密码</text>
-      <input class="input" placeholder="请设置密码" password model:value="{{password}}" />
+      <input class="input" placeholder="请设置密码（6-32位）" password maxlength="32" model:value="{{password}}" />
     </view>
     <view class="input-group">
       <text class="input-label">昵称</text>
-      <input class="input" placeholder="请输入昵称（选填）" model:value="{{nickname}}" />
+      <input class="input" placeholder="请输入昵称（选填）" maxlength="50" model:value="{{nickname}}" />
     </view>
     <view class="input-group">
       <text class="input-label">手机号</text>
       <input class="input" placeholder="请输入手机号（选填）" type="number" maxlength="11" model:value="{{phone}}" />
     </view>
-    <button class="btn-register" bindtap="handleRegister" loading="{{loading}}">注册</button>
+    <button class="btn-register" bindtap="handleRegister" loading="{{loading}}" disabled="{{loading}}">注册</button>
     <view class="footer">
       <text class="footer-text">已有账号？</text>
       <text class="footer-link" bindtap="goLogin">返回登录</text>

@@ -7,32 +7,46 @@
     <view wx:if="{{!dashboard}}" class="state-box">加载中...</view>
     <view wx:else>
       <view class="stat-grid">
-        <view class="stat-card">
-          <text class="stat-num">{{dashboard.totalBookings || 0}}</text>
-          <text class="stat-label">总预约数</text>
+        <view class="stat-card stat-blue">
+          <text class="stat-num">{{totalBookings}}</text>
+          <text class="stat-label">已上课预约</text>
         </view>
-        <view class="stat-card">
+        <view class="stat-card stat-green">
           <text class="stat-num">{{venueCount}}</text>
           <text class="stat-label">场地数</text>
         </view>
-        <view class="stat-card">
+        <view class="stat-card stat-orange">
           <text class="stat-num">{{coachCount}}</text>
           <text class="stat-label">教练数</text>
         </view>
-      </view>
-      <view class="section-title">场地预约统计</view>
-      <view class="simple-list">
-        <view class="simple-item" wx:for="{{venueStatsList}}" wx:key="name">
-          <text>{{item.name}}</text>
-          <text class="simple-count">{{item.count}} 次</text>
+        <view class="stat-card stat-purple">
+          <text class="stat-num">{{studentCount}}</text>
+          <text class="stat-label">学生数</text>
         </view>
       </view>
-      <view class="section-title">教练预约统计</view>
-      <view class="simple-list">
-        <view class="simple-item" wx:for="{{coachStatsList}}" wx:key="name">
-          <text>{{item.name}}</text>
-          <text class="simple-count">{{item.count}} 次</text>
+
+      <view class="section-title">场地预约分布</view>
+      <view class="stats-card">
+        <view class="bar-row" wx:for="{{venueStatsList}}" wx:key="name">
+          <text class="bar-name">{{item.name}}</text>
+          <view class="bar-track">
+            <view class="bar-fill bar-fill-blue" style="width: {{item.percent}}%"></view>
+          </view>
+          <text class="bar-count">{{item.count}}</text>
         </view>
+        <view wx:if="{{venueStatsList.length === 0}}" class="empty-inline">暂无数据</view>
+      </view>
+
+      <view class="section-title">教练授课分布</view>
+      <view class="stats-card">
+        <view class="bar-row" wx:for="{{coachStatsList}}" wx:key="name">
+          <text class="bar-name">{{item.name}}</text>
+          <view class="bar-track">
+            <view class="bar-fill bar-fill-purple" style="width: {{item.percent}}%"></view>
+          </view>
+          <text class="bar-count">{{item.count}}</text>
+        </view>
+        <view wx:if="{{coachStatsList.length === 0}}" class="empty-inline">暂无数据</view>
       </view>
     </view>
   </view>
@@ -58,6 +72,9 @@
           <text class="venue-loc">{{item.location || '未填写位置'}}</text>
         </view>
         <view class="venue-edit" data-id="{{item.id}}" bindtap="editVenue">编辑</view>
+      </view>
+      <view wx:if="{{venuesHasMore}}" class="load-more" bindtap="loadMoreVenues">
+        <text>{{venuesLoadingMore ? '加载中...' : '加载更多'}}</text>
       </view>
     </view>
   </view>
@@ -102,6 +119,9 @@
         </view>
       </view>
       <view wx:if="{{coaches.length === 0}}" class="state-box">暂无教练</view>
+      <view wx:if="{{coachHasMore}}" class="load-more" bindtap="loadMoreUsers">
+        <text>{{usersLoadingMore ? '加载中...' : '加载更多'}}</text>
+      </view>
     </view>
     <view wx:if="{{userType === 'student'}}" class="user-list">
       <view class="user-card" wx:for="{{students}}" wx:key="id">
@@ -113,17 +133,20 @@
         <view class="recharge-btn" data-id="{{item.id}}" bindtap="showRechargeModal">充值</view>
       </view>
       <view wx:if="{{students.length === 0}}" class="state-box">暂无学生</view>
+      <view wx:if="{{studentHasMore}}" class="load-more" bindtap="loadMoreUsers">
+        <text>{{usersLoadingMore ? '加载中...' : '加载更多'}}</text>
+      </view>
     </view>
   </view>
 
   <view wx:elif="{{activeTab === 'stats'}}" class="content">
     <view class="date-range">
-      <picker mode="date" value="{{statsDateRange.start}}" bindchange="onStatsStart">
-        <view class="date-input">{{statsDateRange.start}}</view>
+      <picker mode="date" value="{{statsDateRange.startDate}}" bindchange="onStatsStart">
+        <view class="date-input">{{statsDateRange.startDate}}</view>
       </picker>
       <text class="date-sep">至</text>
-      <picker mode="date" value="{{statsDateRange.end}}" bindchange="onStatsEnd">
-        <view class="date-input">{{statsDateRange.end}}</view>
+      <picker mode="date" value="{{statsDateRange.endDate}}" bindchange="onStatsEnd">
+        <view class="date-input">{{statsDateRange.endDate}}</view>
       </picker>
     </view>
     <view class="sub-seg">
@@ -135,27 +158,42 @@
     <view wx:elif="{{statsType === 'venue' && venueStats.length === 0}}" class="state-box">暂无数据</view>
     <view wx:elif="{{statsType === 'coach' && coachStats.length === 0}}" class="state-box">暂无数据</view>
     <view wx:elif="{{statsType === 'student' && studentStats.length === 0}}" class="state-box">暂无数据</view>
-    <view wx:else class="simple-list">
-      <view class="simple-item rank-item" wx:for="{{venueStats}}" wx:key="venueName" wx:if="{{statsType === 'venue'}}">
-        <view class="rank-left">
-          <text class="rank-num">{{index+1}}</text>
-          <text>{{item.venueName}}</text>
+    <view wx:else class="rank-list">
+      <view class="rank-card" wx:for="{{venueStats}}" wx:key="venueName" wx:if="{{statsType === 'venue'}}">
+        <view class="rank-badge rank-{{index < 3 ? index + 1 : 'normal'}}">{{index + 1}}</view>
+        <view class="rank-info">
+          <view class="rank-top-row">
+            <text class="rank-name">{{item.venueName}}</text>
+            <text class="rank-count">{{item.usageCount}} 次</text>
+          </view>
+          <view class="bar-track">
+            <view class="bar-fill bar-fill-blue" style="width: {{item.percent}}%"></view>
+          </view>
         </view>
-        <text class="simple-count">{{item.usageCount}} 次</text>
       </view>
-      <view class="simple-item rank-item" wx:for="{{coachStats}}" wx:key="coachName" wx:if="{{statsType === 'coach'}}">
-        <view class="rank-left">
-          <text class="rank-num">{{index+1}}</text>
-          <text>{{item.coachName}}</text>
+      <view class="rank-card" wx:for="{{coachStats}}" wx:key="coachName" wx:if="{{statsType === 'coach'}}">
+        <view class="rank-badge rank-{{index < 3 ? index + 1 : 'normal'}}">{{index + 1}}</view>
+        <view class="rank-info">
+          <view class="rank-top-row">
+            <text class="rank-name">{{item.coachName}}</text>
+            <text class="rank-count">{{item.classCount}} 次</text>
+          </view>
+          <view class="bar-track">
+            <view class="bar-fill bar-fill-purple" style="width: {{item.percent}}%"></view>
+          </view>
         </view>
-        <text class="simple-count">{{item.classCount}} 次</text>
       </view>
-      <view class="simple-item rank-item" wx:for="{{studentStats}}" wx:key="studentName" wx:if="{{statsType === 'student'}}">
-        <view class="rank-left">
-          <text class="rank-num">{{index+1}}</text>
-          <text>{{item.studentName}}</text>
+      <view class="rank-card" wx:for="{{studentStats}}" wx:key="studentName" wx:if="{{statsType === 'student'}}">
+        <view class="rank-badge rank-{{index < 3 ? index + 1 : 'normal'}}">{{index + 1}}</view>
+        <view class="rank-info">
+          <view class="rank-top-row">
+            <text class="rank-name">{{item.studentName}}</text>
+            <text class="rank-count">{{item.classCount}} 次</text>
+          </view>
+          <view class="bar-track">
+            <view class="bar-fill bar-fill-green" style="width: {{item.percent}}%"></view>
+          </view>
         </view>
-        <text class="simple-count">{{item.classCount}} 次</text>
       </view>
     </view>
   </view>
@@ -193,8 +231,10 @@
       <text class="state-text">暂无通知</text>
     </view>
     <view wx:else>
-      <view class="notify-card" wx:for="{{notificationList}}" wx:key="index">
-        <view class="notify-dot"></view>
+      <view class="notify-card notify-type-{{item.type}}" wx:for="{{notificationList}}" wx:key="id">
+        <view class="notify-icon-wrap">
+          <text class="notify-type-icon">{{item.type === 'BOOKING_NEW' ? '🎾' : item.type === 'BOOKING_CONFIRMED' ? '✅' : item.type === 'BOOKING_REJECTED' ? '❌' : item.type === 'LEAVE_NEW' ? '📝' : item.type === 'LEAVE_APPROVED' ? '✅' : item.type === 'LEAVE_REJECTED' ? '❌' : '🔔'}}</text>
+        </view>
         <view class="notify-body">
           <text class="notify-title">{{item.title}}</text>
           <text wx:if="{{item.content}}" class="notify-content">{{item.content}}</text>
@@ -251,9 +291,9 @@
   </view>
 
   <view wx:if="{{showRecharge}}" class="overlay" bindtap="hideRecharge">
-    <view class="modal" catchtap>
+    <view class="modal" catchtap="noop">
       <text class="modal-title">课时充值</text>
-      <input class="modal-input" placeholder="输入课时数" type="number" value="{{rechargeHours}}" bindinput="onRechargeHours" />
+      <input class="modal-input" placeholder="输入课时数（1-999）" type="number" maxlength="3" value="{{rechargeHours}}" bindinput="onRechargeHours" />
       <view class="modal-actions">
         <button class="modal-btn cancel" bindtap="hideRecharge">取消</button>
         <button class="modal-btn ok" bindtap="submitRecharge" loading="{{loading}}">确认充值</button>

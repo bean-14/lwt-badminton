@@ -1,7 +1,27 @@
-const { request } = require('../../utils/request')
+const { request, requestPage, PAGE_SIZE } = require('../../utils/request')
 const ws = require('../../utils/websocket')
+const session = require('../../utils/session')
+const { normalizeNotifications, parseTimeToMinutes } = require('../../utils/util')
 
-let _lastSchedules = []
+const ACTIVE_BOOKING_STATUSES = ['pending', 'confirmed', 'leave_pending']
+
+/**
+ * 两个 HH:mm / HH:mm:ss 时间段是否重叠（端点相接不算重叠）。
+ * 统一换算为分钟数比较，兼容排课与预约时间一个带秒、一个不带秒的格式差异。
+ */
+function isTimeOverlap(aStart, aEnd, bStart, bEnd) {
+  const as = parseTimeToMinutes(aStart)
+  const ae = parseTimeToMinutes(aEnd)
+  const bs = parseTimeToMinutes(bStart)
+  const be = parseTimeToMinutes(bEnd)
+  if (as === null || ae === null || bs === null || be === null) return false
+  return as < be && ae > bs
+}
+
+function todayStr() {
+  const today = new Date()
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+}
 
 Page({
   data: {
@@ -13,8 +33,16 @@ Page({
     schedules: [],
     loading: false,
     bookingId: null,
+    schedulePage: 1,
+    schedulesHasMore: false,
+    schedulesLoadingMore: false,
     // my-bookings tab
     bookings: [],
+    bookingsPage: 1,
+    bookingsHasMore: false,
+    bookingsLoadingMore: false,
+    // 我的预约是否查看全部日期（默认今天）
+    myBookingsAll: false,
     // notification tab
     notificationList: [],
     // profile tab
@@ -36,28 +64,28 @@ Page({
   },
 
   onLoad() {
+    if (!session.checkRole('student')) {
+      this._blocked = true
+      return
+    }
     wx.hideHomeButton()
-    const today = new Date()
-    const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-    this.setData({ currentDate: dateStr })
+    this.setData({ currentDate: todayStr() })
     this.loadCoaches()
-    this.loadSchedules()
   },
 
   onShow() {
-    this.checkUnread()
-    if (this.data.activeTab === 'booking') {
-      this.loadSchedules()
-    } else if (this.data.activeTab === 'my-bookings') {
-      this.loadMyBookings()
-    } else if (this.data.activeTab === 'profile') {
-      this.loadProfile()
-    }
-    if (this.data.activeTab === 'notification') {
-      request({ url: '/notifications/read-all', method: 'PUT' }).then(() => {
-        this.loadNotificationList()
-      }).catch(() => {})
-    }
+    if (this._blocked) return
+    ws.ensureConnected()
+    this.refreshCurrentTab()
+    if (this.data.activeTab !== 'notification') this.checkUnread()
+  },
+
+  refreshCurrentTab() {
+    const tab = this.data.activeTab
+    if (tab === 'booking') this.loadSchedules()
+    else if (tab === 'my-bookings') this.loadMyBookings()
+    else if (tab === 'notification') this.openNotifications()
+    else if (tab === 'profile') this.loadProfile()
   },
 
   // ====== Tab切换 ======
@@ -71,9 +99,7 @@ Page({
       this.loadMyBookings()
       this.checkUnread()
     } else if (tab === 'notification') {
-      request({ url: '/notifications/read-all', method: 'PUT' }).then(() => {
-        this.loadNotificationList()
-      }).catch(() => {})
+      this.openNotifications()
     } else if (tab === 'profile') {
       this.loadProfile()
       this.checkUnread()
@@ -83,55 +109,114 @@ Page({
   // ====== 未读检查 ======
   checkUnread() {
     request({ url: '/notifications' }).then(list => {
-      this.setData({ hasUnread: list.some(n => !n.isRead) })
+      const hasUnread = (Array.isArray(list) ? list : []).some(n => !n.isRead)
+      this.setData({ hasUnread })
     }).catch(() => {})
   },
 
   // ====== 预约 ======
   loadCoaches() {
     request({ url: '/student/coaches' }).then(coaches => {
-      this.setData({ coaches })
+      this.setData({ coaches: Array.isArray(coaches) ? coaches : [] })
     }).catch(() => {})
   },
 
+  /**
+   * 加载可预约时段 + 当前学生当日预约，用于计算按钮状态。
+   * 两个请求互不阻塞：/student/bookings 失败时按钮仍然可用（不会锁死）；
+   * 请求序号防止快速切换日期/教练时旧响应覆盖新数据。
+   */
   loadSchedules() {
-    this.setData({ loading: true })
-    const params = { date: this.data.currentDate }
+    const seq = (this._scheduleSeq || 0) + 1
+    this._scheduleSeq = seq
+    const date = this.data.currentDate
+    const params = { date, pageNum: 1, pageSize: PAGE_SIZE }
     if (this.data.selectedCoachId > 0) {
       params.coachId = this.data.selectedCoachId
     }
-    let _lastBookings = null
-    request({ url: '/student/schedules', data: params }).then(schedules => {
-      _lastSchedules = schedules
-      if (_lastBookings) {
-        this.enrichSchedules(schedules, _lastBookings)
-      } else {
-        this.setData({ schedules, loading: false })
-      }
-    }).catch(() => { this.setData({ loading: false }) })
+    this.setData({ loading: true })
+    const bookingsReq = date
+      ? requestPage({ url: '/student/bookings', data: { date, pageNum: 1, pageSize: PAGE_SIZE } }).catch(() => null)
+      : Promise.resolve({ list: [] })
 
-    request({ url: '/student/bookings', data: { date: this.data.currentDate } }).then(bookings => {
-      _lastBookings = bookings
-      if (_lastSchedules.length > 0) {
-        this.enrichSchedules(_lastSchedules, bookings)
-      }
-    }).catch(() => {})
+    Promise.all([
+      requestPage({ url: '/student/schedules', data: params }),
+      bookingsReq
+    ]).then(([schedPage, bookingPage]) => {
+      if (this._scheduleSeq !== seq) return
+      const bookings = bookingPage ? bookingPage.list : []
+      this._scheduleBookings = bookings
+      const schedules = this.enrichSchedules(schedPage.list, bookings)
+      this.setData({
+        schedules,
+        loading: false,
+        schedulesLoadingMore: false,
+        schedulePage: schedPage.pageNum,
+        schedulesHasMore: !!schedPage.hasMore
+      })
+    }).catch(() => {
+      if (this._scheduleSeq !== seq) return
+      // 排课请求失败：清空当前日期的旧数据，避免误展示；按钮自然不会锁死
+      this._scheduleBookings = []
+      this.setData({
+        schedules: [],
+        loading: false,
+        schedulesLoadingMore: false,
+        schedulePage: 1,
+        schedulesHasMore: false
+      })
+    })
   },
 
+  loadMoreSchedules() {
+    if (this.data.loading || this.data.schedulesLoadingMore || !this.data.schedulesHasMore) return
+    const seq = this._scheduleSeq
+    const nextPage = (this.data.schedulePage || 1) + 1
+    const params = { date: this.data.currentDate, pageNum: nextPage, pageSize: PAGE_SIZE }
+    if (this.data.selectedCoachId > 0) params.coachId = this.data.selectedCoachId
+    this.setData({ schedulesLoadingMore: true })
+    requestPage({ url: '/student/schedules', data: params }).then(page => {
+      if (this._scheduleSeq !== seq) return
+      const merged = this.data.schedules.concat(this.enrichSchedules(page.list, this._scheduleBookings || []))
+      this.setData({
+        schedules: merged,
+        schedulePage: page.pageNum,
+        schedulesHasMore: !!page.hasMore,
+        schedulesLoadingMore: false
+      })
+    }).catch(() => {
+      if (this._scheduleSeq !== seq) return
+      this.setData({ schedulesLoadingMore: false })
+    })
+  },
+
+  /**
+   * 计算每个时段对当前学生的预约状态：
+   * - 同一教练 + 同一天 + 时间段重叠的有效预约 → 展示该预约状态（pending/confirmed/leave_pending）
+   * - 与其他教练该时段重叠的有效预约 → 'time_conflict'（后端不允许同一学生同一时间跨教练重复预约）
+   * 同一排课允许多名学生预约，因此只看当前学生自己的预约，不看 bookedCount。
+   */
   enrichSchedules(schedules, bookings) {
-    const bookingsMap = {}
-    const activeStatuses = ['pending', 'confirmed', 'leave_pending']
-    bookings.forEach(b => {
-      if (!activeStatuses.includes(b.status)) return
-      const key = `${b.scheduleDate}_${b.startTime}_${b.endTime}`
-      bookingsMap[key] = b.status
+    const activeBookings = (Array.isArray(bookings) ? bookings : []).filter(b => b && ACTIVE_BOOKING_STATUSES.includes(b.status))
+    return (Array.isArray(schedules) ? schedules : []).map(s => {
+      const slot = s || {}
+      let status = ''
+      const own = activeBookings.find(b =>
+        Number(b.coachId) === Number(slot.coachId) &&
+        b.scheduleDate === slot.scheduleDate &&
+        isTimeOverlap(b.startTime, b.endTime, slot.startTime, slot.endTime)
+      )
+      if (own) {
+        status = own.status
+      } else {
+        const conflict = activeBookings.some(b =>
+          b.scheduleDate === slot.scheduleDate &&
+          isTimeOverlap(b.startTime, b.endTime, slot.startTime, slot.endTime)
+        )
+        if (conflict) status = 'time_conflict'
+      }
+      return Object.assign({}, slot, { _bookingStatus: status })
     })
-    const enriched = schedules.map(s => {
-      const key = `${s.scheduleDate}_${s.startTime}_${s.endTime}`
-      const bs = bookingsMap[key]
-      return { ...s, _bookingStatus: bs || '' }
-    })
-    this.setData({ schedules: enriched, loading: false })
   },
 
   onDateChange(e) {
@@ -139,14 +224,19 @@ Page({
   },
 
   selectCoach(e) {
-    const id = parseInt(e.currentTarget.dataset.id)
+    const id = parseInt(e.currentTarget.dataset.id, 10) || 0
     this.setData({ selectedCoachId: id === this.data.selectedCoachId ? 0 : id }, () => this.loadSchedules())
   },
 
   handleBook(e) {
-    const scheduleId = parseInt(e.currentTarget.dataset.id)
-    const schedule = this.data.schedules.find(s => s.id === scheduleId)
+    if (this.data.bookingId) return
+    const scheduleId = parseInt(e.currentTarget.dataset.id, 10)
+    const schedule = this.data.schedules.find(s => Number(s.id) === scheduleId)
     if (!schedule) return
+    if (schedule._bookingStatus) {
+      wx.showToast({ title: '该时段不可重复预约', icon: 'none' })
+      return
+    }
 
     wx.showModal({
       title: '确认预约',
@@ -168,30 +258,70 @@ Page({
       wx.showToast({ title: '预约成功', icon: 'success' })
       this.setData({ bookingId: null })
       this.loadSchedules()
+      this.checkUnread()
     }).catch(() => {
       this.setData({ bookingId: null })
     })
   },
 
   // ====== 我的预约 ======
+  buildBookingParams(pageNum) {
+    const params = { pageNum, pageSize: PAGE_SIZE }
+    // 选中“全部日期”时不传 date → 后端返回全部日期；具体日期则按 date 过滤
+    if (!this.data.myBookingsAll && this.data.currentDate) {
+      params.date = this.data.currentDate
+    }
+    return params
+  },
+
   loadMyBookings() {
-    this.setData({ loading: true })
-    request({
-      url: '/student/bookings',
-      data: { date: this.data.currentDate }
-    }).then(bookings => {
-      this.setData({ bookings, loading: false })
+    const seq = (this._bookingSeq || 0) + 1
+    this._bookingSeq = seq
+    this.setData({ loading: true, bookingsLoadingMore: false })
+    requestPage({ url: '/student/bookings', data: this.buildBookingParams(1) }).then(page => {
+      if (this._bookingSeq !== seq) return
+      this.setData({
+        bookings: page.list,
+        loading: false,
+        bookingsPage: page.pageNum,
+        bookingsHasMore: !!page.hasMore
+      })
     }).catch(() => {
-      this.setData({ loading: false })
+      if (this._bookingSeq !== seq) return
+      this.setData({ loading: false, bookingsLoadingMore: false })
+    })
+  },
+
+  loadMoreBookings() {
+    if (this.data.loading || this.data.bookingsLoadingMore || !this.data.bookingsHasMore) return
+    const seq = this._bookingSeq
+    const nextPage = (this.data.bookingsPage || 1) + 1
+    this.setData({ bookingsLoadingMore: true })
+    requestPage({ url: '/student/bookings', data: this.buildBookingParams(nextPage) }).then(page => {
+      if (this._bookingSeq !== seq) return
+      this.setData({
+        bookings: this.data.bookings.concat(page.list),
+        bookingsPage: page.pageNum,
+        bookingsHasMore: !!page.hasMore,
+        bookingsLoadingMore: false
+      })
+    }).catch(() => {
+      if (this._bookingSeq !== seq) return
+      this.setData({ bookingsLoadingMore: false })
     })
   },
 
   onMyBookingsDateChange(e) {
-    this.setData({ currentDate: e.detail.value }, () => this.loadMyBookings())
+    this.setData({ currentDate: e.detail.value, myBookingsAll: false }, () => this.loadMyBookings())
+  },
+
+  showAllBookings() {
+    if (this.data.myBookingsAll) return
+    this.setData({ myBookingsAll: true }, () => this.loadMyBookings())
   },
 
   handleCancel(e) {
-    const id = parseInt(e.currentTarget.dataset.id)
+    const id = parseInt(e.currentTarget.dataset.id, 10)
     wx.showModal({
       title: '取消预约',
       content: '确定要取消该预约吗？',
@@ -203,39 +333,66 @@ Page({
           }).then(() => {
             wx.showToast({ title: '已取消', icon: 'success' })
             this.loadMyBookings()
-          })
+            this.checkUnread()
+          }).catch(() => {})
         }
       }
     })
   },
 
   handleLeave(e) {
-    const id = parseInt(e.currentTarget.dataset.id)
+    const id = parseInt(e.currentTarget.dataset.id, 10)
     wx.showModal({
       title: '请假',
       editable: true,
       placeholderText: '请输入请假原因',
       success: (res) => {
-        if (res.confirm && res.content) {
-          request({
-            url: `/student/leave/${id}?reason=${encodeURIComponent(res.content)}`,
-            method: 'POST'
-          }).then(() => {
-            wx.showToast({ title: '已提交请假', icon: 'success' })
-            this.loadMyBookings()
-          })
-        } else if (res.confirm && !res.content) {
+        if (!res.confirm) return
+        const reason = String(res.content || '').trim()
+        if (!reason) {
           wx.showToast({ title: '请输入请假原因', icon: 'none' })
+          return
         }
+        if (reason.length > 500) {
+          wx.showToast({ title: '请假原因不能超过 500 字', icon: 'none' })
+          return
+        }
+        request({
+          url: `/student/leave/${id}?reason=${encodeURIComponent(reason)}`,
+          method: 'POST'
+        }).then(() => {
+          wx.showToast({ title: '已提交请假', icon: 'success' })
+          this.loadMyBookings()
+          this.checkUnread()
+        }).catch(() => {})
       }
     })
   },
 
   // ====== 通知 ======
-  loadNotificationList() {
-    request({ url: '/notifications' }).then(list => {
-      this.setData({ notificationList: list, hasUnread: false })
-    }).catch(() => {})
+  /**
+   * 先拉列表并展示，再调 read-all 标已读；read-all 失败不会阻断列表，只保留未读角标。
+   */
+  loadNotificationList(markRead) {
+    return request({ url: '/notifications' }).then(list => {
+      const normalized = normalizeNotifications(list)
+      const hasUnread = normalized.some(n => !n.isRead)
+      this.setData({ notificationList: normalized })
+      if (markRead) {
+        request({ url: '/notifications/read-all', method: 'PUT' }).then(() => {
+          this.setData({ hasUnread: false })
+        }).catch(() => {
+          this.setData({ hasUnread })
+        })
+      } else {
+        this.setData({ hasUnread })
+      }
+      return normalized
+    }).catch(() => [])
+  },
+
+  openNotifications() {
+    return this.loadNotificationList(true)
   },
 
   handleClear() {
@@ -246,7 +403,7 @@ Page({
         if (res.confirm) {
           request({ url: '/notifications', method: 'DELETE' }).then(() => {
             wx.showToast({ title: '已清空', icon: 'success' })
-            this.loadNotificationList()
+            this.loadNotificationList(false)
           }).catch(() => {})
         }
       }
@@ -257,9 +414,10 @@ Page({
   loadProfile() {
     this.setData({ profileLoading: true })
     request({ url: '/student/info' }).then(userInfo => {
+      const info = userInfo || {}
       this.setData({
-        userInfo,
-        hoursDisplay: userInfo.remainingHours !== null && userInfo.remainingHours !== undefined ? userInfo.remainingHours : '--',
+        userInfo: info,
+        hoursDisplay: info.remainingHours !== null && info.remainingHours !== undefined ? info.remainingHours : '--',
         profileLoading: false
       })
     }).catch(() => {
@@ -273,27 +431,36 @@ Page({
       editable: true,
       placeholderText: '请输入新昵称',
       success: (res) => {
-        if (res.confirm && res.content) {
-          request({
-            url: '/auth/profile?nickname=' + encodeURIComponent(res.content),
-            method: 'POST'
-          }).then(() => {
-            wx.showToast({ title: '昵称已更新', icon: 'success' })
-            this.loadProfile()
-          })
+        if (!res.confirm) return
+        const nickname = String(res.content || '').trim()
+        if (!nickname) {
+          wx.showToast({ title: '请输入新昵称', icon: 'none' })
+          return
         }
+        if (nickname.length > 50) {
+          wx.showToast({ title: '昵称不能超过 50 个字', icon: 'none' })
+          return
+        }
+        request({
+          url: '/auth/profile?nickname=' + encodeURIComponent(nickname),
+          method: 'POST'
+        }).then(() => {
+          wx.showToast({ title: '昵称已更新', icon: 'success' })
+          this.loadProfile()
+        }).catch(() => {})
       }
     })
   },
 
   switchToNotification() {
     this.setData({ activeTab: 'notification' })
-    this.loadNotificationList()
+    this.openNotifications()
   },
 
   switchToMyBookings() {
     this.setData({ activeTab: 'my-bookings' })
     this.loadMyBookings()
+    this.checkUnread()
   },
 
   goToHistory() {
@@ -306,11 +473,8 @@ Page({
       content: '确定要退出登录吗？',
       success: (res) => {
         if (res.confirm) {
-          wx.removeStorageSync('token')
-          wx.removeStorageSync('userId')
-          wx.removeStorageSync('userType')
-          ws.disconnect()
-          wx.reLaunch({ url: '/pages/login/login' })
+          // 调后端登出（失败也继续）→ 清 storage → 断 WS → reLaunch 登录页
+          session.logout()
         }
       }
     })
@@ -318,14 +482,17 @@ Page({
 
   // ====== WebSocket ======
   onWebSocketMessage(msg) {
-    if (['BOOKING_CONFIRMED', 'BOOKING_REJECTED'].includes(msg.type)) {
-      this.loadSchedules()
-      this.loadMyBookings()
+    const type = msg && msg.type
+    const bookingRelated = ['BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'LEAVE_APPROVED', 'LEAVE_REJECTED'].includes(type)
+    if (bookingRelated) {
+      if (this.data.activeTab === 'booking') this.loadSchedules()
+      if (this.data.activeTab === 'my-bookings') this.loadMyBookings()
     }
-    if (['LEAVE_APPROVED', 'LEAVE_REJECTED'].includes(msg.type)) {
-      this.loadMyBookings()
+    if (this.data.activeTab === 'notification') {
+      this.loadNotificationList(true)
+    } else {
+      this.checkUnread()
     }
-    this.checkUnread()
   },
 
   onPullDownRefresh() {
@@ -336,7 +503,10 @@ Page({
       this.loadMyBookings()
     } else if (this.data.activeTab === 'profile') {
       this.loadProfile()
+    } else if (this.data.activeTab === 'notification') {
+      this.openNotifications()
     }
+    this.checkUnread()
     wx.stopPullDownRefresh()
   }
 })

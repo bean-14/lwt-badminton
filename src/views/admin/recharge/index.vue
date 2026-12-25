@@ -111,7 +111,9 @@ const form = reactive({
 async function fetchStudents() {
   loading.value = true;
   try {
-    studentList.value = await getStudentsApi();
+    // 充值的下拉/列表需要全量学生：分页接口取 pageSize=1000
+    const res = await getStudentsApi({ pageNum: 1, pageSize: 1000 });
+    studentList.value = res.list || [];
   } catch (e: any) {
     ElMessage.error(e?.message || "获取学生列表失败");
   } finally {
@@ -135,7 +137,8 @@ async function handleRecharge() {
     ElMessage.success(
       `已为 ${selectedStudent.value.nickname || selectedStudent.value.username} 充值 ${form.hours} 课时`
     );
-    selectedStudent.value.remainingHours += form.hours;
+    selectedStudent.value.remainingHours =
+      (selectedStudent.value.remainingHours ?? 0) + form.hours;
     fetchStudents();
   } catch (e: any) {
     ElMessage.error(e?.message || "充值失败");

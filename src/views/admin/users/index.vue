@@ -11,7 +11,7 @@
         </div>
       </template>
 
-      <el-tabs v-model="activeTab" @tab-change="fetchUsers">
+      <el-tabs v-model="activeTab" @tab-change="handleTabChange">
         <el-tab-pane label="教练列表" name="coach">
           <el-table
             v-loading="loading"
@@ -48,7 +48,11 @@
               prop="remainingHours"
               label="剩余课时"
               min-width="90"
-            />
+            >
+              <template #default="{ row }">
+                {{ row.remainingHours ?? 0 }}
+              </template>
+            </el-table-column>
             <el-table-column label="状态" min-width="80">
               <template #default="{ row }">
                 <el-tag
@@ -62,6 +66,19 @@
           </el-table>
         </el-tab-pane>
       </el-tabs>
+
+      <div class="flex justify-end mt-4">
+        <el-pagination
+          :current-page="pageNum"
+          :page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="handlePageChange"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </el-card>
 
     <!-- 新增用户对话框 -->
@@ -130,12 +147,16 @@ import { Plus } from "@element-plus/icons-vue";
 import { getCoachesApi, getStudentsApi, addUserApi } from "@/api/admin";
 import type { UserInfo } from "@/api/admin";
 import type { FormInstance } from "element-plus";
+import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
 
 defineOptions({ name: "AdminUsers" });
 
 const loading = ref(false);
 const activeTab = ref("coach");
 const userList = ref<UserInfo[]>([]);
+const total = ref(0);
+const pageNum = ref(1);
+const pageSize = ref(10);
 const dialogVisible = ref(false);
 const submitLoading = ref(false);
 const formRef = ref<FormInstance>();
@@ -157,11 +178,25 @@ const rules = {
 async function fetchUsers() {
   loading.value = true;
   try {
-    if (activeTab.value === "coach") {
-      userList.value = await getCoachesApi();
-    } else {
-      userList.value = await getStudentsApi();
+    const params = { pageNum: pageNum.value, pageSize: pageSize.value };
+    const api = activeTab.value === "coach" ? getCoachesApi : getStudentsApi;
+    const res = normalizePageResult(
+      await api(params),
+      pageNum.value,
+      pageSize.value
+    );
+    total.value = res.total;
+    const fallback = getFallbackPageNum(
+      pageNum.value,
+      res.list.length,
+      res.total,
+      pageSize.value
+    );
+    if (fallback !== null) {
+      pageNum.value = fallback;
+      return fetchUsers();
     }
+    userList.value = res.list;
   } catch (e: any) {
     ElMessage.error(e?.message || "获取用户列表失败");
   } finally {
@@ -169,8 +204,28 @@ async function fetchUsers() {
   }
 }
 
+function handleTabChange(name: string | number) {
+  activeTab.value = String(name);
+  pageNum.value = 1;
+  userList.value = [];
+  total.value = 0;
+  fetchUsers();
+}
+
+function handlePageChange(page: number) {
+  pageNum.value = page;
+  fetchUsers();
+}
+
+function handleSizeChange(size: number) {
+  pageSize.value = size;
+  pageNum.value = 1;
+  fetchUsers();
+}
+
 function showAddDialog() {
-  form.userType = "student";
+  // 新增用户默认角色跟随当前 tab
+  form.userType = activeTab.value === "coach" ? "coach" : "student";
   form.username = "";
   form.password = "";
   form.nickname = "";
@@ -193,6 +248,13 @@ async function handleSubmit() {
       });
       ElMessage.success("新增成功");
       dialogVisible.value = false;
+      // 新增的用户属于当前 tab 时跳到最后一页，便于看到新账号
+      if (form.userType === activeTab.value) {
+        pageNum.value = Math.max(
+          1,
+          Math.ceil((total.value + 1) / pageSize.value)
+        );
+      }
       fetchUsers();
     } catch (e: any) {
       ElMessage.error(e?.message || "新增失败");

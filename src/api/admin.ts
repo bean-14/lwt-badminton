@@ -1,34 +1,18 @@
 import { http } from "@/utils/http";
+import type {
+  DashboardData,
+  PageQuery,
+  PageResult,
+  UserInfo,
+  Venue
+} from "./types";
 
-/** 场地信息 */
-export type Venue = {
-  id?: number;
-  name: string;
-  location?: string;
-  status?: number;
-};
+export type { DashboardData, UserInfo, Venue } from "./types";
+export type { PageQuery, PageResult } from "./types";
 
-/** 用户信息 */
-export type UserInfo = {
-  id: number;
-  username: string;
-  nickname: string;
-  phone: string;
-  userType: string;
-  remainingHours: number;
-  status: number;
-};
-
-/** 仪表盘统计 */
-export type DashboardData = {
-  totalBookings: number;
-  venueStats: Record<string, number>;
-  coachStats: Record<string, number>;
-};
-
-/** 获取场地列表 */
-export const getVenuesApi = () => {
-  return http.request<Venue[]>("get", "/admin/venues");
+/** 获取场地列表（分页，PageHelper） */
+export const getVenuesApi = (params?: PageQuery) => {
+  return http.request<PageResult<Venue>>("get", "/admin/venues", { params });
 };
 
 /** 新增场地 */
@@ -41,17 +25,26 @@ export const updateVenueApi = (data: Venue) => {
   return http.request<null>("put", "/admin/venue", { data });
 };
 
-/** 查看教练列表 */
-export const getCoachesApi = () => {
-  return http.request<UserInfo[]>("get", "/admin/coaches");
+/** 删除场地 */
+export const deleteVenueApi = (id: number) => {
+  return http.request<null>("delete", `/admin/venue/${id}`);
 };
 
-/** 查看学生列表 */
-export const getStudentsApi = () => {
-  return http.request<UserInfo[]>("get", "/admin/students");
+/** 查看教练列表（分页，PageHelper） */
+export const getCoachesApi = (params?: PageQuery) => {
+  return http.request<PageResult<UserInfo>>("get", "/admin/coaches", {
+    params
+  });
 };
 
-/** 新增用户 */
+/** 查看学生列表（分页，PageHelper） */
+export const getStudentsApi = (params?: PageQuery) => {
+  return http.request<PageResult<UserInfo>>("get", "/admin/students", {
+    params
+  });
+};
+
+/** 新增用户（后端负责密码哈希、重名校验；成功后新账号可登录） */
 export const addUserApi = (data: {
   username: string;
   password: string;
@@ -67,61 +60,10 @@ export const rechargeApi = (data: { userId: number; hours: number }) => {
   return http.request<null>("post", "/admin/recharge", { data });
 };
 
-/** 获取仪表盘数据 */
+/** 获取仪表盘数据（仅统计 completed，并返回场地/教练/学生原始总数） */
 export const getDashboardApi = (params?: {
   startDate?: string;
   endDate?: string;
 }) => {
   return http.request<DashboardData>("get", "/admin/dashboard", { params });
-};
-
-/** 场地使用统计 */
-export type VenueStatsItem = {
-  venueName: string;
-  location: string;
-  usageCount: number;
-};
-
-/** 教练上课统计 */
-export type CoachStatsItem = {
-  coachId: number;
-  coachName: string;
-  classCount: number;
-};
-
-/** 学生上课统计 */
-export type StudentStatsItem = {
-  studentId: number;
-  studentName: string;
-  classCount: number;
-};
-
-/** 场地使用统计 */
-export const getVenueStatsApi = (params?: {
-  startDate?: string;
-  endDate?: string;
-}) => {
-  return http.request<VenueStatsItem[]>("get", "/admin/stats/venue", {
-    params
-  });
-};
-
-/** 教练上课统计 */
-export const getCoachStatsApi = (params?: {
-  startDate?: string;
-  endDate?: string;
-}) => {
-  return http.request<CoachStatsItem[]>("get", "/admin/stats/coach", {
-    params
-  });
-};
-
-/** 学生上课统计 */
-export const getStudentStatsApi = (params?: {
-  startDate?: string;
-  endDate?: string;
-}) => {
-  return http.request<StudentStatsItem[]>("get", "/admin/stats/student", {
-    params
-  });
 };

@@ -1,4 +1,7 @@
 import { http } from "@/utils/http";
+import type { UserInfo } from "./types";
+
+export type { UserInfo } from "./types";
 
 /** 登录响应 */
 export type LoginResult = {
@@ -7,23 +10,12 @@ export type LoginResult = {
   userType: string;
 };
 
-/** 用户信息 */
-export type UserInfo = {
-  id: number;
-  username: string;
-  nickname: string;
-  phone: string;
-  userType: string;
-  remainingHours: number;
-  status: number;
-};
-
 /** 登录 */
 export const loginApi = (data: { username: string; password: string }) => {
   return http.request<LoginResult>("post", "/auth/login", { data });
 };
 
-/** 注册 */
+/** 注册（userType 仅允许 student / coach，admin 会被后端 400 拒绝） */
 export const registerApi = (data: {
   username: string;
   password: string;
@@ -34,52 +26,30 @@ export const registerApi = (data: {
   return http.request<null>("post", "/auth/register", { data });
 };
 
+/** 退出登录（服务端吊销 token 并清除在线标记） */
+export const logoutApi = () => {
+  return http.request<null>("post", "/auth/logout");
+};
+
 /** 获取当前用户信息 */
 export const getUserInfoApi = () => {
   return http.request<UserInfo>("get", "/auth/info");
 };
 
-/** 标记用户在线 */
+/** 标记当前用户在线 */
 export const setOnlineApi = () => {
   return http.request<null>("post", "/user/online");
 };
 
-/** 标记用户离线 */
+/** 标记当前用户离线 */
 export const setOfflineApi = () => {
   return http.request<null>("post", "/user/offline");
 };
 
-/** 通知记录 */
-export type NotificationItem = {
-  id: number;
-  userId: number;
-  type: string;
-  title: string;
-  content: string;
-  bookingId: number;
-  isRead: number;
-  createTime: string;
-};
-
-/** 获取通知列表 */
-export const getNotificationsApi = () => {
-  return http.request<NotificationItem[]>("get", "/notifications");
-};
-
-/** 全部标为已读 */
-export const readAllNotificationsApi = () => {
-  return http.request<null>("put", "/notifications/read-all");
-};
-
-/** 清空通知 */
-export const clearNotificationsApi = () => {
-  return http.request<null>("delete", "/notifications");
-};
-
-/** 修改昵称 */
-export const updateNicknameApi = (nickname: string) => {
-  return http.request<null>(
-    "post",
-    "/auth/profile?nickname=" + encodeURIComponent(nickname)
-  );
+/** 修改个人资料（昵称 / 手机号） */
+export const updateProfileApi = (data: {
+  nickname?: string;
+  phone?: string;
+}) => {
+  return http.request<null>("post", "/auth/profile", { params: data });
 };

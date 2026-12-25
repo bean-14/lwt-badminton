@@ -11,7 +11,7 @@
             value-format="YYYY-MM-DD"
             placeholder="全部日期"
             clearable
-            @change="fetchSchedules"
+            @change="handleSearch"
           />
         </el-form-item>
         <el-form-item>
@@ -19,6 +19,7 @@
             <template #icon><Plus /></template>
             新增排课
           </el-button>
+          <el-button @click="handleReset">重置</el-button>
         </el-form-item>
       </el-form>
     </el-card>
@@ -37,15 +38,35 @@
       >
         <el-table-column prop="venueName" label="场地" min-width="100" />
         <el-table-column prop="scheduleDate" label="日期" min-width="120" />
-        <el-table-column prop="startTime" label="开始时间" min-width="100" />
-        <el-table-column prop="endTime" label="结束时间" min-width="100" />
-        <el-table-column label="状态" min-width="80">
+        <el-table-column label="时间" min-width="110">
           <template #default="{ row }">
-            <el-switch
-              :model-value="row.status === 1"
-              :loading="row._toggling"
-              @change="handleToggle(row)"
-            />
+            {{ formatTimeRange(row.startTime, row.endTime) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="已约人数" min-width="90">
+          <template #default="{ row }">
+            <span class="text-gray-600">已约 {{ row.bookedCount ?? 0 }} 人</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="启用状态" min-width="130">
+          <template #default="{ row }">
+            <div class="flex items-center gap-2">
+              <el-switch
+                :model-value="row.status === 1"
+                :loading="togglingId === row.id"
+                :disabled="togglingId !== null && togglingId !== row.id"
+                @change="
+                  (val: boolean | string | number) =>
+                    handleToggle(row, !!val)
+                "
+              />
+              <span
+                class="text-sm"
+                :class="row.status === 1 ? 'text-green-600' : 'text-gray-400'"
+              >
+                {{ row.status === 1 ? "启用" : "禁用" }}
+              </span>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="操作" min-width="120" fixed="right">
@@ -56,6 +77,19 @@
           </template>
         </el-table-column>
       </el-table>
+
+      <div class="flex justify-end mt-4">
+        <el-pagination
+          :current-page="pageNum"
+          :page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="handlePageChange"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </el-card>
 
     <!-- 新增排课对话框 -->
@@ -131,29 +165,35 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from "vue";
+import { ref, reactive, onMounted, onBeforeUnmount } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus } from "@element-plus/icons-vue";
 import {
   addScheduleApi,
   getMySchedulesApi,
   deleteScheduleApi,
-  toggleScheduleApi
+  toggleScheduleApi,
+  getCoachVenuesApi
 } from "@/api/coach";
-import { getVenuesApi } from "@/api/admin";
 import { useUserStoreHook } from "@/store/modules/user";
-import type { ScheduleVO } from "@/api/coach";
-import type { Venue } from "@/api/admin";
+import type { ScheduleVO, Venue } from "@/api/coach";
 import type { FormInstance } from "element-plus";
+import { formatTimeRange } from "@/utils/date";
+import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
+import { emitter } from "@/utils/mitt";
 
 defineOptions({ name: "CoachSchedules" });
 
 const loading = ref(false);
 const scheduleList = ref<ScheduleVO[]>([]);
 const venueList = ref<Venue[]>([]);
+const total = ref(0);
+const pageNum = ref(1);
+const pageSize = ref(10);
 const queryDate = ref("");
 const dialogVisible = ref(false);
 const submitLoading = ref(false);
+const togglingId = ref<number | null>(null);
 const formRef = ref<FormInstance>();
 
 const form = reactive({
@@ -173,9 +213,29 @@ const rules = {
 async function fetchSchedules() {
   loading.value = true;
   try {
-    const params: any = {};
+    const params: any = {
+      pageNum: pageNum.value,
+      pageSize: pageSize.value
+    };
     if (queryDate.value) params.date = queryDate.value;
-    scheduleList.value = await getMySchedulesApi(params);
+    const res = normalizePageResult(
+      await getMySchedulesApi(params),
+      pageNum.value,
+      pageSize.value
+    );
+    total.value = res.total;
+    // 删除后当前页为空自动回退到有效页
+    const fallback = getFallbackPageNum(
+      pageNum.value,
+      res.list.length,
+      res.total,
+      pageSize.value
+    );
+    if (fallback !== null) {
+      pageNum.value = fallback;
+      return fetchSchedules();
+    }
+    scheduleList.value = res.list;
   } catch (e: any) {
     ElMessage.error(e?.message || "获取排课失败");
   } finally {
@@ -183,12 +243,35 @@ async function fetchSchedules() {
   }
 }
 
+/** 教练端场地下拉：改调 /coach/venues（仅启用、不分页），不再调用管理员专属接口 */
 async function fetchVenues() {
   try {
-    venueList.value = await getVenuesApi();
-  } catch {
-    // 静默失败
+    venueList.value = await getCoachVenuesApi();
+  } catch (e: any) {
+    ElMessage.error(e?.message || "获取场地列表失败");
   }
+}
+
+function handleSearch() {
+  pageNum.value = 1;
+  fetchSchedules();
+}
+
+function handleReset() {
+  queryDate.value = "";
+  pageNum.value = 1;
+  fetchSchedules();
+}
+
+function handlePageChange(page: number) {
+  pageNum.value = page;
+  fetchSchedules();
+}
+
+function handleSizeChange(size: number) {
+  pageSize.value = size;
+  pageNum.value = 1;
+  fetchSchedules();
 }
 
 function showAddDialog() {
@@ -203,6 +286,10 @@ async function handleSubmit() {
   if (!formRef.value) return;
   await formRef.value.validate(async valid => {
     if (!valid) return;
+    if (form.endTime <= form.startTime) {
+      ElMessage.warning("结束时间必须晚于开始时间");
+      return;
+    }
     submitLoading.value = true;
     try {
       const userStore = useUserStoreHook();
@@ -215,6 +302,9 @@ async function handleSubmit() {
       });
       ElMessage.success("排课成功");
       dialogVisible.value = false;
+      // 切到新排课所在日期并回到第一页，确保新排课可见
+      queryDate.value = form.scheduleDate;
+      pageNum.value = 1;
       fetchSchedules();
     } catch (e: any) {
       ElMessage.error(e?.message || "排课失败");
@@ -224,15 +314,36 @@ async function handleSubmit() {
   });
 }
 
+/** 启用/禁用排课：启用时后端会校验同教练/同场地冲突，冲突则提示并回滚开关 */
+async function handleToggle(row: ScheduleVO, enable: boolean) {
+  if (togglingId.value !== null) return;
+  togglingId.value = row.id;
+  try {
+    await toggleScheduleApi(row.id, enable);
+    row.status = enable ? 1 : 0;
+    ElMessage.success(enable ? "已启用该排课" : "已禁用该排课");
+  } catch (e: any) {
+    ElMessage.error(e?.message || "操作失败");
+  } finally {
+    togglingId.value = null;
+  }
+}
+
 async function handleDelete(row: ScheduleVO) {
   try {
     await ElMessageBox.confirm(
-      "确定删除该排课？已有预约的时段无法删除。",
+      "确定删除该排课？已有有效预约（待确认/已确认/请假待审批）的时段无法删除。",
       "提示",
       {
-        type: "warning"
+        type: "warning",
+        confirmButtonText: "删除",
+        cancelButtonText: "取消"
       }
     );
+  } catch {
+    return;
+  }
+  try {
     await deleteScheduleApi(row.id);
     ElMessage.success("已删除");
     fetchSchedules();
@@ -241,22 +352,18 @@ async function handleDelete(row: ScheduleVO) {
   }
 }
 
-async function handleToggle(row: ScheduleVO & { _toggling?: boolean }) {
-  const enable = row.status !== 1;
-  row._toggling = true;
-  try {
-    await toggleScheduleApi(row.id, enable);
-    ElMessage.success(enable ? "已启用" : "已禁用");
-    fetchSchedules();
-  } catch (e: any) {
-    if (e?.message) ElMessage.error(e.message);
-  } finally {
-    row._toggling = false;
-  }
+/** 收到 WebSocket 通知后刷新排课（新预约会改变已约人数） */
+function handleNotification() {
+  fetchSchedules();
 }
 
 onMounted(() => {
   fetchVenues();
   fetchSchedules();
+  emitter.on("notification", handleNotification);
+});
+
+onBeforeUnmount(() => {
+  emitter.off("notification", handleNotification);
 });
 </script>

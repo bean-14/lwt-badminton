@@ -1,92 +1,64 @@
 import { http } from "@/utils/http";
+import type {
+  BookingVO,
+  CoachInfo,
+  PageQuery,
+  PageResult,
+  ScheduleVO,
+  StudentInfo
+} from "./types";
 
-/** 可预约时段 */
-export type ScheduleVO = {
-  id: number;
-  coachId: number;
-  coachName: string;
-  venueId: number;
-  venueName: string;
-  scheduleDate: string;
-  startTime: string;
-  endTime: string;
-  bookedCount: number;
-  status: number;
+export type {
+  BookingVO,
+  CoachInfo,
+  ScheduleVO,
+  StudentInfo
+} from "./types";
+export type { PageQuery, PageResult } from "./types";
+
+/** 查看可预约时段（分页，PageHelper；status 表示排课启停，不再有“已满”语义） */
+export const getSchedulesApi = (
+  params?: { date?: string; coachId?: number } & PageQuery
+) => {
+  return http.request<PageResult<ScheduleVO>>("get", "/student/schedules", {
+    params
+  });
 };
 
-/** 预约记录 */
-export type BookingVO = {
-  id: number;
-  studentId: number;
-  studentName: string;
-  coachId: number;
-  coachName: string;
-  venueId: number;
-  venueName: string;
-  scheduleDate: string;
-  startTime?: string;
-  endTime?: string;
-  status: string;
-  createTime: string;
-  confirmTime: string;
-  leaveReason?: string;
-  leaveTime?: string;
-};
-
-/** 教练信息 */
-export type CoachInfo = {
-  id: number;
-  username: string;
-  nickname: string;
-  phone: string;
-  userType: string;
-};
-
-/** 我的信息（含剩余课时） */
-export type StudentInfo = {
-  id: number;
-  username: string;
-  nickname: string;
-  phone: string;
-  remainingHours: number;
-};
-
-/** 查看可预约时段 */
-export const getSchedulesApi = (params?: {
-  date?: string;
-  coachId?: number;
-}) => {
-  return http.request<ScheduleVO[]>("get", "/student/schedules", { params });
-};
-
-/** 预约课程 */
+/** 预约课程（同一学生同一时间不可重叠，同一排课可多人预约，无容量上限） */
 export const bookApi = (scheduleId: number) => {
-  return http.request<null>("post", `/student/book/${scheduleId}`);
+  return http.request<number>("post", `/student/book/${scheduleId}`);
 };
 
-/** 查看我的预约 */
-export const getMyBookingsApi = (params?: { date?: string }) => {
-  return http.request<BookingVO[]>("get", "/student/bookings", { params });
+/** 查看我的预约（分页，PageHelper；不传 date 即全部日期） */
+export const getMyBookingsApi = (
+  params?: { date?: string } & PageQuery
+) => {
+  return http.request<PageResult<BookingVO>>("get", "/student/bookings", {
+    params
+  });
 };
 
-/** 查看上课历史 */
-export const getHistoryApi = () => {
-  return http.request<BookingVO[]>("get", "/student/history");
+/** 查看上课历史（分页，PageHelper） */
+export const getHistoryApi = (params?: PageQuery) => {
+  return http.request<PageResult<BookingVO>>("get", "/student/history", {
+    params
+  });
 };
 
-/** 取消预约 */
+/** 取消预约（仅 pending 可取消） */
 export const cancelBookingApi = (bookingId: number) => {
   return http.request<null>("post", `/student/cancel/${bookingId}`);
 };
 
-/** 申请请假 */
-export const leaveApi = (bookingId: number, reason: string) => {
+/** 申请请假（仅 confirmed 可请假；reason 必填；提前请假自动退课时，当天请假待教练审批） */
+export const leaveBookingApi = (bookingId: number, reason: string) => {
   return http.request<null>("post", `/student/leave/${bookingId}`, {
     params: { reason }
   });
 };
 
-/** 查看所有教练 */
+/** 查看所有教练（不分页） */
 export const getCoachesApi = () => {
   return http.request<CoachInfo[]>("get", "/student/coaches");
 };

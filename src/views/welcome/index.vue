@@ -67,14 +67,10 @@
 import { ref, computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useUserStoreHook } from "@/store/modules/user";
-import { getMyInfoApi } from "@/api/student";
+import { getMyInfoApi, getMyBookingsApi } from "@/api/student";
 import { getCoachBookingsApi } from "@/api/coach";
-import {
-  getVenuesApi,
-  getStudentsApi,
-  getCoachesApi,
-  getDashboardApi
-} from "@/api/admin";
+import { getDashboardApi } from "@/api/admin";
+import { formatLocalDate } from "@/utils/date";
 import {
   Calendar,
   Tickets,
@@ -115,10 +111,12 @@ const userType = computed(
 const nickname = computed(() => userStore.nickname || "用户");
 
 const welcomeText = computed(() => {
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "上午好" : hour < 18 ? "下午好" : "晚上好";
   const map: Record<string, string> = {
     student: `你好，${nickname.value} 🏸`,
     coach: `欢迎回来，${nickname.value} 👋`,
-    admin: `${nickname.value}，下午好 ⚙️`
+    admin: `${nickname.value}，${greeting} ⚙️`
   };
   return map[userType.value] || "欢迎回来";
 });
@@ -168,7 +166,7 @@ const statsCards = computed(() => {
         bg: "#ecf5ff"
       },
       {
-        label: "待确认",
+        label: "待处理",
         value: pendingConfirm.value,
         icon: WarningFilled,
         color: "#e6a23c",
@@ -298,24 +296,35 @@ async function fetchData() {
   try {
     const type = userType.value;
     if (type === "student") {
-      const info = await getMyInfoApi();
+      // 待确认预约：用分页列表的 list 字段计算（pageSize 取大值以覆盖全部待确认记录）
+      const [info, bookings] = await Promise.all([
+        getMyInfoApi(),
+        getMyBookingsApi({ pageNum: 1, pageSize: 1000 })
+      ]);
       remainingHours.value = info.remainingHours ?? 0;
-    } else if (type === "coach") {
-      const today = new Date().toISOString().slice(0, 10);
-      const bookings = await getCoachBookingsApi({ date: today });
-      todayBookings.value = bookings.length;
-      pendingConfirm.value = bookings.filter(
+      upcomingBookings.value = (bookings.list || []).filter(
         b => b.status === "pending"
       ).length;
+    } else if (type === "coach") {
+      // 本地时区“今天”，避免 UTC+8 凌晨取到昨天
+      const today = formatLocalDate();
+      const bookings = await getCoachBookingsApi({
+        date: today,
+        pageNum: 1,
+        pageSize: 1000
+      });
+      const list = bookings.list || [];
+      todayBookings.value = Number(bookings.total ?? list.length);
+      // 待处理 = 待确认预约 + 待审批的请假申请
+      pendingConfirm.value = list.filter(
+        b => b.status === "pending" || b.status === "leave_pending"
+      ).length;
     } else if (type === "admin") {
-      const [venues, students, coaches] = await Promise.all([
-        getVenuesApi(),
-        getStudentsApi(),
-        getCoachesApi()
-      ]);
-      totalVenues.value = venues.length;
-      totalStudents.value = students.length;
-      totalCoaches.value = coaches.length;
+      // 看板新增 totalVenues/totalCoaches/totalStudents（原始总数），不再拉分页列表算 length
+      const data = await getDashboardApi();
+      totalVenues.value = Number(data?.totalVenues ?? 0);
+      totalStudents.value = Number(data?.totalStudents ?? 0);
+      totalCoaches.value = Number(data?.totalCoaches ?? 0);
     }
   } catch {
     // 静默失败，不影响页面显示

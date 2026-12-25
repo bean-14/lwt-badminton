@@ -4,7 +4,6 @@ import { getConfig } from "@/config";
 import NProgress from "@/utils/progress";
 import { buildHierarchyTree } from "@/utils/tree";
 import remainingRouter from "./modules/remaining";
-import { useMultiTagsStoreHook } from "@/store/modules/multiTags";
 import { usePermissionStoreHook } from "@/store/modules/permission";
 import { isUrl, openLink, storageLocal, isAllEmpty } from "@pureadmin/utils";
 import {
@@ -130,6 +129,7 @@ router.beforeEach((to: ToRouteType, _from, next) => {
     // 无权限跳转403页面
     if (to.meta?.roles && !isOneOfArray(to.meta?.roles, userInfo?.roles)) {
       next({ path: "/error/403" });
+      return;
     }
     // 已登录用户访问登录页或首页根路径，重定向到角色专属页面
     if (to.path === "/login" || to.path === "/register" || to.path === "/") {
@@ -145,6 +145,7 @@ router.beforeEach((to: ToRouteType, _from, next) => {
     // 开启隐藏首页后在浏览器地址栏手动输入首页welcome路由则跳转到404页面
     if (VITE_HIDE_HOME === "true" && to.fullPath === "/welcome") {
       next({ path: "/error/404" });
+      return;
     }
     if (_from?.name) {
       // name为超链接
@@ -155,7 +156,7 @@ router.beforeEach((to: ToRouteType, _from, next) => {
         toCorrectRoute();
       }
     } else {
-      // 页面刷新或直接输入URL
+      // 页面刷新或直接输入URL：恢复菜单/路由缓存后停留在当前页面（不再强制跳 /welcome）
       const needsInit =
         usePermissionStoreHook().wholeMenus.length === 0 &&
         to.path !== "/login";
@@ -163,15 +164,6 @@ router.beforeEach((to: ToRouteType, _from, next) => {
         initRouter().then(() => {
           if (isAllEmpty(to.name)) router.push(to.fullPath);
         });
-      }
-      // 页签持久化关闭时，刷新后跳转首页（防循环）
-      if (
-        !useMultiTagsStoreHook().getMultiTagsCache &&
-        userInfo?.roles?.length &&
-        !["/login", "/register", "/", "/welcome"].includes(to.path)
-      ) {
-        next({ path: "/welcome", replace: true });
-        return;
       }
       toCorrectRoute();
     }

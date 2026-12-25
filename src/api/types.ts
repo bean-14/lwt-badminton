@@ -1,0 +1,126 @@
+/** 公共 API 类型定义（与后端 VO / PageHelper 契约保持一致） */
+
+/** 分页查询公共参数（后端默认 pageNum=1、pageSize=10） */
+export type PageQuery = {
+  pageNum?: number;
+  pageSize?: number;
+};
+
+/** 后端 PageHelper<T> 分页返回结构 */
+export type PageResult<T> = {
+  pageNum: number;
+  pageSize: number;
+  total: number;
+  pages: number;
+  list: T[];
+};
+
+/** 默认分页大小（与后端保持一致） */
+export const DEFAULT_PAGE_SIZE = 10;
+
+/** 场地信息 */
+export type Venue = {
+  id?: number;
+  name: string;
+  location?: string;
+  status?: number;
+  createTime?: string;
+};
+
+/** 用户信息（后端列表已不再返回 password 字段） */
+export type UserInfo = {
+  id: number;
+  username: string;
+  nickname: string;
+  phone: string;
+  userType: string;
+  remainingHours?: number;
+  status: number;
+};
+
+/** 排课 VO（学生端/教练端共用） */
+export type ScheduleVO = {
+  id: number;
+  coachId: number;
+  coachName: string;
+  venueId: number;
+  venueName: string;
+  scheduleDate: string;
+  startTime: string;
+  endTime: string;
+  bookedCount: number;
+  status: number;
+};
+
+/** 预约记录 VO（学生端/教练端共用） */
+export type BookingVO = {
+  id: number;
+  studentId: number;
+  studentName: string;
+  coachId: number;
+  coachName: string;
+  venueId: number;
+  venueName: string;
+  scheduleDate: string;
+  startTime?: string;
+  endTime?: string;
+  status: string;
+  createTime: string;
+  confirmTime?: string;
+  leaveReason?: string;
+  leaveTime?: string;
+};
+
+/** 教练信息（/student/coaches 不分页） */
+export type CoachInfo = {
+  id: number;
+  username: string;
+  nickname: string;
+  phone: string;
+  userType?: string;
+};
+
+/** 学生个人信息（含剩余课时） */
+export type StudentInfo = {
+  id?: number;
+  username: string;
+  nickname: string;
+  phone: string;
+  remainingHours?: number;
+};
+
+/** 仪表盘统计（totalBookings/venueStats/coachStats 仅统计 completed） */
+export type DashboardData = {
+  totalBookings: number;
+  venueStats: Record<string, number>;
+  coachStats: Record<string, number>;
+  /** 场地原始总数 */
+  totalVenues?: number;
+  /** 教练原始总数 */
+  totalCoaches?: number;
+  /** 学生原始总数 */
+  totalStudents?: number;
+};
+
+/** 通知（GET /notifications 返回的持久化通知） */
+export type NotificationItem = {
+  id: number;
+  userId?: number;
+  type: string;
+  title?: string;
+  content?: string;
+  bookingId?: number;
+  isRead: number;
+  createTime: string;
+};
+
+/** WebSocket 推送的事件消息（如 BOOKING_NEW / LEAVE_NEW 等） */
+export type NotificationEvent = {
+  type: string;
+  bookingId?: number;
+  studentName?: string;
+  coachName?: string;
+  title?: string;
+  message?: string;
+  timestamp?: number;
+};

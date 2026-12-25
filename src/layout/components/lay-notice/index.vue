@@ -1,159 +1,130 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
-import dayjs from "dayjs";
-import { noticesData } from "./data";
-import { emitter } from "@/utils/mitt";
-import NoticeList from "./components/NoticeList.vue";
+import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import type { DropdownInstance } from "element-plus";
 import BellIcon from "@iconify-icons/ep/bell";
-import {
-  getNotificationsApi,
-  readAllNotificationsApi,
-  clearNotificationsApi,
-  type NotificationItem
-} from "@/api/user";
-import { ElMessageBox, ElMessage } from "element-plus";
+import { useNotificationStoreHook } from "@/store/modules/notification";
+import { getNotificationTypeMeta } from "@/utils/notification";
+import { formatDateTime } from "@/utils/date";
+import type { NotificationItem } from "@/api/types";
 
-const notices = ref(noticesData);
-const activeKey = ref(noticesData[0]?.key);
-const dropdownVisible = ref(false);
+/** 顶部铃铛：接入通知中心 store，展示未读数 + 最近通知，可单条/全部已读并跳转通知中心 */
+const router = useRouter();
+const store = useNotificationStoreHook();
+const dropdownRef = ref<DropdownInstance>();
+const acting = ref(false);
 
-const noticesNum = computed(() => {
-  return notices.value.reduce((sum, tab) => sum + tab.list.length, 0);
-});
+const recentList = computed(() => store.list.slice(0, 8));
 
-const getLabel = computed(
-  () => (item: any) =>
-    item.name + (item.list.length > 0 ? `(${item.list.length})` : "")
-);
-
-function formatTime(t: string) {
-  return t ? dayjs(t).format("MM-DD HH:mm") : dayjs().format("HH:mm:ss");
+function closeDropdown() {
+  dropdownRef.value?.handleClose();
 }
 
-async function loadNotifications() {
-  try {
-    const list = await getNotificationsApi();
-    const noticeTab = notices.value.find(t => t.key === "1");
-    if (!noticeTab) return;
-    noticeTab.list = list.map((n: NotificationItem) => ({
-      avatar: "",
-      title: n.title,
-      description: n.content || "",
-      datetime: formatTime(n.createTime),
-      type: n.type,
-      status: (n.isRead ? "info" : "primary") as any
-    }));
-  } catch (_) {}
+function goNotifications() {
+  closeDropdown();
+  router.push("/notifications");
 }
 
-async function handleOpen() {
-  dropdownVisible.value = true;
-  // 打开时标记已读并刷新
-  try {
-    await readAllNotificationsApi();
-  } catch (_) {}
-  loadNotifications();
-}
-
-async function handleClear() {
-  try {
-    await ElMessageBox.confirm("确定要删除所有通知吗？", "清空通知", {
-      type: "warning"
-    });
-    await clearNotificationsApi();
-    ElMessage.success("已清空");
-    loadNotifications();
-  } catch (_) {}
-}
-
-function onWebSocketMessage(msg: {
-  title: string;
-  description: string;
-  type: string;
-}) {
-  const noticeTab = notices.value.find(t => t.key === "1");
-  if (!noticeTab) return;
-  noticeTab.list.unshift({
-    avatar: "",
-    title: msg.title,
-    description: msg.description,
-    datetime: dayjs().format("HH:mm:ss"),
-    type: msg.type,
-    status: msg.type as any
-  });
-  if (noticeTab.list.length > 50) {
-    noticeTab.list.length = 50;
+async function handleItemClick(item: NotificationItem) {
+  if (Number(item.isRead) === 0) {
+    try {
+      await store.markRead(item.id);
+    } catch {
+      // 单条已读失败时静默，不阻塞查看通知中心
+    }
   }
-  activeKey.value = "1";
 }
 
-onMounted(() => {
-  loadNotifications();
-  emitter.on("websocketMessage", onWebSocketMessage);
-});
-
-onBeforeUnmount(() => {
-  emitter.off("websocketMessage", onWebSocketMessage);
-});
+async function handleReadAll() {
+  if (acting.value || store.unreadCount === 0) return;
+  acting.value = true;
+  try {
+    await store.markAllRead();
+    ElMessage.success("已全部标为已读");
+  } catch (e: any) {
+    ElMessage.error(e?.message || "操作失败");
+  } finally {
+    acting.value = false;
+  }
+}
 </script>
 
 <template>
-  <el-dropdown
-    trigger="click"
-    placement="bottom-end"
-    :hide-on-click="false"
-    @visible-change="v => v && handleOpen()"
-  >
+  <el-dropdown ref="dropdownRef" trigger="click" placement="bottom-end">
     <span
       :class="[
         'dropdown-badge',
         'navbar-bg-hover',
         'select-none',
-        Number(noticesNum) !== 0 && 'mr-[10px]'
+        store.unreadCount !== 0 && 'mr-[10px]'
       ]"
     >
-      <el-badge :value="Number(noticesNum) === 0 ? '' : noticesNum" :max="99">
+      <el-badge :value="store.unreadCount === 0 ? '' : store.unreadCount" :max="99">
         <span class="header-notice-icon">
           <IconifyIconOffline :icon="BellIcon" />
         </span>
       </el-badge>
     </span>
     <template #dropdown>
-      <el-dropdown-menu>
-        <el-tabs
-          v-model="activeKey"
-          :stretch="true"
-          class="dropdown-tabs"
-          :style="{ width: notices.length === 0 ? '200px' : '380px' }"
-        >
+      <div class="notice-panel">
+        <div class="notice-panel__header">
+          <span class="font-semibold">通知中心</span>
+          <div class="flex items-center gap-1">
+            <el-button
+              v-if="store.unreadCount > 0"
+              text
+              type="primary"
+              size="small"
+              :loading="acting"
+              @click="handleReadAll"
+            >
+              全部已读
+            </el-button>
+            <el-button text type="primary" size="small" @click="goNotifications">
+              查看全部
+            </el-button>
+          </div>
+        </div>
+        <el-scrollbar max-height="360px">
           <el-empty
-            v-if="notices.length === 0"
-            description="暂无消息"
-            :image-size="60"
+            v-if="store.list.length === 0"
+            description="暂无通知"
+            :image-size="56"
           />
-          <span v-else>
-            <template v-for="item in notices" :key="item.key">
-              <el-tab-pane :label="getLabel(item)" :name="`${item.key}`">
-                <el-scrollbar max-height="330px">
-                  <div class="noticeList-container">
-                    <NoticeList :list="item.list" :emptyText="item.emptyText" />
-                  </div>
-                </el-scrollbar>
-                <div v-if="item.list.length > 0" class="clear-btn-wrap">
-                  <el-button
-                    text
-                    size="small"
-                    type="danger"
-                    @click="handleClear"
-                  >
-                    清空通知
-                  </el-button>
-                </div>
-              </el-tab-pane>
-            </template>
-          </span>
-        </el-tabs>
-      </el-dropdown-menu>
+          <div v-else>
+            <div
+              v-for="item in recentList"
+              :key="item.id"
+              class="notice-item"
+              :class="{ 'is-unread': Number(item.isRead) === 0 }"
+              @click="handleItemClick(item)"
+            >
+              <div class="notice-item__top">
+                <el-tag
+                  :type="getNotificationTypeMeta(item.type).type"
+                  size="small"
+                  effect="plain"
+                >
+                  {{ getNotificationTypeMeta(item.type).label }}
+                </el-tag>
+                <span class="notice-item__time">
+                  {{ formatDateTime(item.createTime) }}
+                </span>
+              </div>
+              <div class="notice-item__title">
+                {{ item.title || getNotificationTypeMeta(item.type).title }}
+              </div>
+              <div class="notice-item__content">
+                {{ item.content || "--" }}
+              </div>
+            </div>
+          </div>
+        </el-scrollbar>
+        <div class="notice-panel__footer" @click="goNotifications">
+          查看全部通知
+        </div>
+      </div>
     </template>
   </el-dropdown>
 </template>
@@ -172,27 +143,69 @@ onBeforeUnmount(() => {
   }
 }
 
-.dropdown-tabs {
-  .noticeList-container {
-    padding: 15px 24px 0;
+.notice-panel {
+  width: 340px;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
   }
 
-  :deep(.el-tabs__header) {
-    margin: 0;
-  }
+  &__footer {
+    padding: 9px 14px;
+    font-size: 13px;
+    color: var(--el-color-primary);
+    text-align: center;
+    cursor: pointer;
+    border-top: 1px solid var(--el-border-color-lighter);
 
-  :deep(.el-tabs__nav-wrap)::after {
-    height: 1px;
-  }
-
-  :deep(.el-tabs__nav-wrap) {
-    padding: 0 36px;
+    &:hover {
+      background-color: var(--el-fill-color-light);
+    }
   }
 }
 
-.clear-btn-wrap {
-  text-align: center;
-  padding: 8px 0 12px;
-  border-top: 1px solid #f0f0f0;
+.notice-item {
+  padding: 10px 14px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+  transition: background-color 0.2s;
+
+  &:hover {
+    background-color: var(--el-fill-color-light);
+  }
+
+  &.is-unread {
+    background-color: #fffaf0;
+  }
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  &__time {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+
+  &__content {
+    margin-top: 2px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--el-text-color-regular);
+    word-break: break-all;
+  }
 }
 </style>

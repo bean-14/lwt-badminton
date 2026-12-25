@@ -11,7 +11,13 @@ import type {
 } from "./types.d";
 import { stringify } from "qs";
 import NProgress from "../progress";
-import { getToken, formatToken, removeToken } from "@/utils/auth";
+import { getToken, formatToken } from "@/utils/auth";
+import { handleAuthExpired } from "@/utils/session";
+import {
+  isAuthErrorCode,
+  resolveAxiosError,
+  resolveErrorMessage
+} from "./error";
 
 // 相关配置请参考：www.axios-js.com/zh-cn/docs/#axios-request-config-1
 const defaultConfig: AxiosRequestConfig = {
@@ -30,33 +36,22 @@ const defaultConfig: AxiosRequestConfig = {
   }
 };
 
+/** 登录/注册接口本身不参与“登录失效跳登录”的处理 */
+function isAuthEndpoint(url?: string): boolean {
+  return !!url && ["/auth/login", "/auth/register"].some(path => url.endsWith(path));
+}
+
 class PureHttp {
   constructor() {
     this.httpInterceptorsRequest();
     this.httpInterceptorsResponse();
   }
 
-  /** `token`过期后，暂存待执行的请求 */
-  private static requests = [];
-
-  /** 防止重复刷新`token` */
-  private static isRefreshing = false;
-
   /** 初始化配置对象 */
   private static initConfig: PureHttpRequestConfig = {};
 
   /** 保存当前`Axios`实例对象 */
   private static axiosInstance: AxiosInstance = Axios.create(defaultConfig);
-
-  /** 重连原始请求 */
-  private static retryOriginalRequest(config: PureHttpRequestConfig) {
-    return new Promise(resolve => {
-      PureHttp.requests.push((token: string) => {
-        config.headers["Authorization"] = formatToken(token);
-        resolve(config);
-      });
-    });
-  }
 
   /** 请求拦截 */
   private httpInterceptorsRequest(): void {
@@ -75,28 +70,29 @@ class PureHttp {
         }
         /** 请求白名单，放置一些不需要`token`的接口 */
         const whiteList = ["/auth/login", "/auth/register"];
-        return whiteList.some(url => config.url.endsWith(url))
-          ? config
-          : new Promise(resolve => {
-              const data = getToken();
-              if (data) {
-                const now = new Date().getTime();
-                const expired = parseInt(data.expires) - now <= 0;
-                if (expired) {
-                  // token过期，清除并跳转登录页
-                  removeToken();
-                  window.location.hash = "#/login";
-                  resolve(config);
-                } else {
-                  config.headers["Authorization"] = formatToken(
-                    data.accessToken
-                  );
-                  resolve(config);
-                }
-              } else {
-                resolve(config);
-              }
-            });
+        if (whiteList.some(url => config.url?.endsWith(url))) {
+          return config;
+        }
+        return new Promise((resolve, reject) => {
+          const data = getToken();
+          if (!data?.accessToken) {
+            resolve(config);
+            return;
+          }
+          const now = new Date().getTime();
+          const expired = Number(data.expires) - now <= 0;
+          if (expired) {
+            // 本地 token 已过期：不放行请求，清理会话并跳转登录页
+            NProgress.done();
+            void handleAuthExpired();
+            const expiredError: any = new Error("登录已过期，请重新登录");
+            expiredError.isAuthExpired = true;
+            reject(expiredError);
+            return;
+          }
+          config.headers["Authorization"] = formatToken(data.accessToken);
+          resolve(config);
+        });
       },
       error => {
         return Promise.reject(error);
@@ -127,12 +123,13 @@ class PureHttp {
           if (body.code === 200) {
             return body.data;
           }
-          // 401 未登录/token失效，清除token并跳转登录页
-          if (body.code === 401) {
-            removeToken();
-            window.location.hash = "#/login";
+          // 401 / 1004 / 1005：登录失效，清会话并跳登录页（登录/注册接口除外）
+          if (isAuthErrorCode(body.code) && !isAuthEndpoint($config?.url)) {
+            void handleAuthExpired();
           }
-          return Promise.reject(new Error(body.msg || "请求失败"));
+          return Promise.reject(
+            new Error(resolveErrorMessage(body.code, body.msg))
+          );
         }
         return body;
       },
@@ -141,8 +138,29 @@ class PureHttp {
         $error.isCancelRequest = Axios.isCancel($error);
         // 关闭进度条动画
         NProgress.done();
-        // 所有的响应异常 区分来源为取消请求/非取消请求
-        return Promise.reject($error);
+        if ($error.isCancelRequest) {
+          return Promise.reject($error);
+        }
+        // 请求拦截器抛出的“本地 token 已过期”错误：保留原提示
+        if (($error as any).isAuthExpired) {
+          return Promise.reject($error);
+        }
+        // HTTP 401 同样按登录失效处理
+        const status = $error?.response?.status;
+        const bodyCode = ($error?.response?.data as any)?.code;
+        if (
+          (isAuthErrorCode(status) || isAuthErrorCode(bodyCode)) &&
+          !isAuthEndpoint($error?.config?.url)
+        ) {
+          void handleAuthExpired();
+        }
+        // 统一转为中文错误提示（保留后端中文业务原因）
+        const message = resolveAxiosError($error, "请求失败");
+        const wrapped: any = new Error(message || "请求失败");
+        wrapped.isCancelRequest = $error.isCancelRequest;
+        wrapped.code = $error?.code;
+        wrapped.response = $error?.response;
+        return Promise.reject(wrapped);
       }
     );
   }

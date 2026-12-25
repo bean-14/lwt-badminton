@@ -7,8 +7,8 @@ import { useNav } from "@/layout/hooks/useNav";
 import type { FormInstance } from "element-plus";
 import { useLayout } from "@/layout/hooks/useLayout";
 import { useUserStoreHook } from "@/store/modules/user";
+import { useNotificationStoreHook } from "@/store/modules/notification";
 import { initRouter } from "@/router/utils";
-import { setOnlineApi } from "@/api/user";
 import { bg, avatar, illustration } from "./utils/static";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { ref, reactive, toRaw, onMounted, onBeforeUnmount } from "vue";
@@ -60,11 +60,12 @@ const onLogin = async (formEl: FormInstance | undefined) => {
       });
       // 获取用户详细信息（昵称等）
       await useUserStoreHook().getUserInfo();
+      // 登录成功后建立通知 WebSocket 连接（订阅角色频道，并拉取通知列表）
+      useNotificationStoreHook().connect();
       // 加载路由并跳转
       await initRouter();
       router.push(getHomePath(result.userType));
       message("登录成功", { type: "success" });
-      setOnlineApi().catch(() => {});
     } catch (err: any) {
       message(err?.message || "登录失败", { type: "error" });
     } finally {

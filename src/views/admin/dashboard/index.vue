@@ -1,113 +1,129 @@
 <template>
   <div class="p-6">
+    <!-- 筛选栏 -->
+    <el-card shadow="never" class="mb-4">
+      <el-form :inline="true" size="default">
+        <el-form-item label="统计范围">
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+            @change="fetchDashboard"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="loading" @click="fetchDashboard">
+            刷新
+          </el-button>
+        </el-form-item>
+      </el-form>
+      <div class="text-xs text-gray-400">
+        统计口径：以下“已上课/已完成”仅统计状态为 completed 的预约；场地/教练/学生数为原始总数（不受日期与预约状态影响）。
+      </div>
+    </el-card>
+
     <!-- 概览卡片 -->
-    <el-row :gutter="16" class="mb-4">
-      <el-col :span="6">
+    <el-row :gutter="20" class="mb-4">
+      <el-col :xs="12" :sm="12" :md="6" class="mb-4 md:mb-0">
         <el-card shadow="never">
-          <div class="text-center py-3">
-            <div class="text-gray-400 text-xs">总预约数</div>
-            <div class="text-2xl font-bold mt-1">
-              {{ dashboardData.totalBookings }}
+          <div class="text-center py-5">
+            <div class="text-gray-400 text-sm mb-2">已上课（已完成）</div>
+            <div class="text-4xl font-bold text-primary">
+              <ReNormalCountTo :endVal="dashboard.totalBookings" />
             </div>
+            <div class="text-gray-400 text-xs mt-1">状态 completed</div>
           </div>
         </el-card>
       </el-col>
-      <el-col :span="6">
+      <el-col :xs="12" :sm="12" :md="6" class="mb-4 md:mb-0">
         <el-card shadow="never">
-          <div class="text-center py-3">
-            <div class="text-gray-400 text-xs">场地数</div>
-            <div class="text-2xl font-bold mt-1">
-              {{ Object.keys(dashboardData.venueStats || {}).length }}
+          <div class="text-center py-5">
+            <div class="text-gray-400 text-sm mb-2">场地总数</div>
+            <div class="text-4xl font-bold text-success">
+              <ReNormalCountTo :endVal="dashboard.totalVenues" />
             </div>
+            <div class="text-gray-400 text-xs mt-1">原始总数</div>
           </div>
         </el-card>
       </el-col>
-      <el-col :span="6">
+      <el-col :xs="12" :sm="12" :md="6" class="mb-4 md:mb-0">
         <el-card shadow="never">
-          <div class="text-center py-3">
-            <div class="text-gray-400 text-xs">教练数</div>
-            <div class="text-2xl font-bold mt-1">
-              {{ Object.keys(dashboardData.coachStats || {}).length }}
+          <div class="text-center py-5">
+            <div class="text-gray-400 text-sm mb-2">教练总数</div>
+            <div class="text-4xl font-bold text-primary">
+              <ReNormalCountTo :endVal="dashboard.totalCoaches" />
             </div>
+            <div class="text-gray-400 text-xs mt-1">原始总数</div>
           </div>
         </el-card>
       </el-col>
-      <el-col :span="6">
+      <el-col :xs="12" :sm="12" :md="6">
         <el-card shadow="never">
-          <div class="text-center py-3">
-            <div class="text-gray-400 text-xs">学生数</div>
-            <div class="text-2xl font-bold mt-1">{{ studentStats.length }}</div>
+          <div class="text-center py-5">
+            <div class="text-gray-400 text-sm mb-2">学生总数</div>
+            <div class="text-4xl font-bold text-warning">
+              <ReNormalCountTo :endVal="dashboard.totalStudents" />
+            </div>
+            <div class="text-gray-400 text-xs mt-1">原始总数</div>
           </div>
         </el-card>
       </el-col>
     </el-row>
 
-    <!-- 筛选栏 -->
-    <el-card shadow="never" class="mb-4">
-      <div class="flex flex-wrap items-center gap-3">
-        <el-radio-group
-          v-model="quickRange"
-          size="default"
-          @change="onQuickRangeChange"
-        >
-          <el-radio-button value="today">当日</el-radio-button>
-          <el-radio-button value="week">本周</el-radio-button>
-          <el-radio-button value="month">本月</el-radio-button>
-          <el-radio-button value="quarter">本季</el-radio-button>
-          <el-radio-button value="">自定义</el-radio-button>
-        </el-radio-group>
-
-        <el-date-picker
-          v-model="dateRange"
-          type="daterange"
-          format="YYYY-MM-DD"
-          value-format="YYYY-MM-DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          clearable
-          :disabled="quickRange !== ''"
-          @change="onDatePickerChange"
-        />
-      </div>
-    </el-card>
-
-    <!-- 图表区域 -->
-    <el-row :gutter="16">
-      <el-col :span="12" class="mb-4">
+    <el-row :gutter="20">
+      <!-- 场地统计 -->
+      <el-col :xs="24" :md="12" class="mb-4 md:mb-0">
         <el-card shadow="never">
-          <template #header
-            ><span class="font-semibold text-sm">场地使用统计</span></template
-          >
-          <div
-            ref="venueChartRef"
-            v-loading="venueLoading"
-            style="height: 300px"
-          />
+          <template #header>
+            <div class="flex items-center justify-between">
+              <span class="font-semibold">场地使用统计</span>
+              <span class="text-xs text-gray-400">仅统计已上课（completed）</span>
+            </div>
+          </template>
+          <el-table :data="venueStatsList" stripe empty-text="暂无已上课程">
+            <el-table-column prop="name" label="场地" min-width="120" />
+            <el-table-column prop="count" label="已上课次数" min-width="90" />
+            <el-table-column label="占已上课比例" min-width="150">
+              <template #default="{ row }">
+                <el-progress
+                  :percentage="venuePercentage(row.count)"
+                  :stroke-width="16"
+                  striped
+                  striped-flow
+                />
+              </template>
+            </el-table-column>
+          </el-table>
         </el-card>
       </el-col>
-      <el-col :span="12" class="mb-4">
+
+      <!-- 教练统计 -->
+      <el-col :xs="24" :md="12">
         <el-card shadow="never">
-          <template #header
-            ><span class="font-semibold text-sm">教练上课统计</span></template
-          >
-          <div
-            ref="coachChartRef"
-            v-loading="coachLoading"
-            style="height: 300px"
-          />
-        </el-card>
-      </el-col>
-      <el-col :span="24">
-        <el-card shadow="never">
-          <template #header
-            ><span class="font-semibold text-sm">学生上课统计</span></template
-          >
-          <div
-            ref="studentChartRef"
-            v-loading="studentLoading"
-            style="height: 350px"
-          />
+          <template #header>
+            <div class="flex items-center justify-between">
+              <span class="font-semibold">教练授课统计</span>
+              <span class="text-xs text-gray-400">仅统计已上课（completed）</span>
+            </div>
+          </template>
+          <el-table :data="coachStatsList" stripe empty-text="暂无已上课程">
+            <el-table-column prop="name" label="教练" min-width="120" />
+            <el-table-column prop="count" label="已上课次数" min-width="90" />
+            <el-table-column label="占已上课比例" min-width="150">
+              <template #default="{ row }">
+                <el-progress
+                  :percentage="coachPercentage(row.count)"
+                  :stroke-width="16"
+                  color="#67c23a"
+                  striped
+                  striped-flow
+                />
+              </template>
+            </el-table-column>
+          </el-table>
         </el-card>
       </el-col>
     </el-row>
@@ -115,260 +131,72 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, nextTick } from "vue";
+import { ref, reactive, computed, onMounted } from "vue";
 import { ElMessage } from "element-plus";
-import * as echarts from "echarts";
-import {
-  getDashboardApi,
-  getVenueStatsApi,
-  getCoachStatsApi,
-  getStudentStatsApi
-} from "@/api/admin";
-import type {
-  DashboardData,
-  VenueStatsItem,
-  CoachStatsItem,
-  StudentStatsItem
-} from "@/api/admin";
+import { getDashboardApi } from "@/api/admin";
+import { ReNormalCountTo } from "@/components/ReCountTo";
 
 defineOptions({ name: "AdminDashboard" });
 
+const loading = ref(false);
 const dateRange = ref<[string, string] | null>(null);
-const quickRange = ref("");
-
-function getQuickDateRange(range: string): [string, string] {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const d = now.getDate();
-
-  function fmt(date: Date) {
-    return date.toISOString().slice(0, 10);
-  }
-
-  switch (range) {
-    case "today": {
-      const today = fmt(now);
-      return [today, today];
-    }
-    case "week": {
-      const dayOfWeek = now.getDay();
-      const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-      const monday = new Date(y, m, d - diff);
-      const sunday = new Date(y, m, d - diff + 6);
-      return [fmt(monday), fmt(sunday)];
-    }
-    case "month": {
-      const first = new Date(y, m, 1);
-      const last = new Date(y, m + 1, 0);
-      return [fmt(first), fmt(last)];
-    }
-    case "quarter": {
-      const q = Math.floor(m / 3);
-      const first = new Date(y, q * 3, 1);
-      const last = new Date(y, (q + 1) * 3, 0);
-      return [fmt(first), fmt(last)];
-    }
-    default:
-      return [fmt(now), fmt(now)];
-  }
-}
-
-function onQuickRangeChange(val: string) {
-  if (val === "") {
-    dateRange.value = null;
-    return;
-  }
-  dateRange.value = getQuickDateRange(val);
-  fetchAll();
-}
-
-function onDatePickerChange(val: [string, string] | null) {
-  if (val) {
-    quickRange.value = "";
-    fetchAll();
-  }
-}
-
-const dashboardData = reactive<DashboardData>({
+const dashboard = reactive({
   totalBookings: 0,
-  venueStats: {},
-  coachStats: {}
+  venueStats: {} as Record<string, number>,
+  coachStats: {} as Record<string, number>,
+  totalVenues: 0,
+  totalCoaches: 0,
+  totalStudents: 0
 });
 
-const venueLoading = ref(false);
-const coachLoading = ref(false);
-const studentLoading = ref(false);
-const venueStats = ref<VenueStatsItem[]>([]);
-const coachStats = ref<CoachStatsItem[]>([]);
-const studentStats = ref<StudentStatsItem[]>([]);
+const venueStatsList = computed(() =>
+  Object.entries(dashboard.venueStats)
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+);
 
-const venueChartRef = ref<HTMLElement>();
-const coachChartRef = ref<HTMLElement>();
-const studentChartRef = ref<HTMLElement>();
+const coachStatsList = computed(() =>
+  Object.entries(dashboard.coachStats)
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+);
 
-let venueChart: echarts.ECharts | null = null;
-let coachChart: echarts.ECharts | null = null;
-let studentChart: echarts.ECharts | null = null;
+/** 占比分母统一为“已上课总量”（completed 的 totalBookings），而非当前列表最大值 */
+function percentOfTotal(count: number) {
+  const total = Number(dashboard.totalBookings) || 0;
+  if (total <= 0) return 0;
+  return Math.min(100, Math.round((Number(count) / total) * 100));
+}
 
-function getParams() {
-  const params: { startDate?: string; endDate?: string } = {};
-  if (dateRange.value) {
-    params.startDate = dateRange.value[0];
-    params.endDate = dateRange.value[1];
-  }
-  return params;
+function venuePercentage(count: number) {
+  return percentOfTotal(count);
+}
+
+function coachPercentage(count: number) {
+  return percentOfTotal(count);
 }
 
 async function fetchDashboard() {
+  loading.value = true;
   try {
-    const res = await getDashboardApi(getParams());
-    Object.assign(dashboardData, res);
+    const params: any = {};
+    if (dateRange.value?.[0]) params.startDate = dateRange.value[0];
+    if (dateRange.value?.[1]) params.endDate = dateRange.value[1];
+    const data = await getDashboardApi(params);
+    dashboard.totalBookings = Number(data?.totalBookings ?? 0);
+    dashboard.venueStats = data?.venueStats || {};
+    dashboard.coachStats = data?.coachStats || {};
+    dashboard.totalVenues = Number(data?.totalVenues ?? 0);
+    dashboard.totalCoaches = Number(data?.totalCoaches ?? 0);
+    dashboard.totalStudents = Number(data?.totalStudents ?? 0);
   } catch (e: any) {
-    ElMessage.error(e?.message || "获取看板数据失败");
-  }
-}
-
-async function fetchVenueStats() {
-  venueLoading.value = true;
-  try {
-    venueStats.value = await getVenueStatsApi(getParams());
-    nextTick(() => renderVenueChart());
-  } catch (e: any) {
-    ElMessage.error(e?.message || "获取场地统计失败");
+    ElMessage.error(e?.message || "获取数据失败");
   } finally {
-    venueLoading.value = false;
+    loading.value = false;
   }
-}
-
-async function fetchCoachStats() {
-  coachLoading.value = true;
-  try {
-    coachStats.value = await getCoachStatsApi(getParams());
-    nextTick(() => renderCoachChart());
-  } catch (e: any) {
-    ElMessage.error(e?.message || "获取教练统计失败");
-  } finally {
-    coachLoading.value = false;
-  }
-}
-
-async function fetchStudentStats() {
-  studentLoading.value = true;
-  try {
-    studentStats.value = await getStudentStatsApi(getParams());
-    nextTick(() => renderStudentChart());
-  } catch (e: any) {
-    ElMessage.error(e?.message || "获取学生统计失败");
-  } finally {
-    studentLoading.value = false;
-  }
-}
-
-function renderVenueChart() {
-  if (!venueChartRef.value) return;
-  if (!venueChart) {
-    venueChart = echarts.init(venueChartRef.value);
-  }
-  venueChart.setOption({
-    tooltip: { trigger: "axis" },
-    grid: { left: "3%", right: "4%", bottom: "10%", containLabel: true },
-    xAxis: {
-      type: "category",
-      data: venueStats.value.map(v => v.venueName),
-      axisLabel: { fontSize: 12 }
-    },
-    yAxis: { type: "value", minInterval: 1 },
-    series: [
-      {
-        type: "bar",
-        data: venueStats.value.map(v => v.usageCount),
-        itemStyle: { borderRadius: [4, 4, 0, 0], color: "#409EFF" },
-        barWidth: "50%"
-      }
-    ]
-  });
-  venueChart.resize();
-}
-
-function renderCoachChart() {
-  if (!coachChartRef.value) return;
-  if (!coachChart) {
-    coachChart = echarts.init(coachChartRef.value);
-  }
-  coachChart.setOption({
-    tooltip: { trigger: "axis" },
-    grid: { left: "3%", right: "4%", bottom: "10%", containLabel: true },
-    xAxis: {
-      type: "category",
-      data: coachStats.value.map(v => v.coachName),
-      axisLabel: { fontSize: 12 }
-    },
-    yAxis: { type: "value", minInterval: 1 },
-    series: [
-      {
-        type: "bar",
-        data: coachStats.value.map(v => v.classCount),
-        itemStyle: { borderRadius: [4, 4, 0, 0], color: "#67C23A" },
-        barWidth: "50%"
-      }
-    ]
-  });
-  coachChart.resize();
-}
-
-function renderStudentChart() {
-  if (!studentChartRef.value) return;
-  if (!studentChart) {
-    studentChart = echarts.init(studentChartRef.value);
-  }
-  studentChart.setOption({
-    tooltip: { trigger: "axis" },
-    grid: { left: "3%", right: "4%", bottom: "15%", containLabel: true },
-    xAxis: {
-      type: "category",
-      data: studentStats.value.map(v => v.studentName),
-      axisLabel: {
-        fontSize: 12,
-        rotate: studentStats.value.length > 8 ? 30 : 0
-      }
-    },
-    yAxis: { type: "value", minInterval: 1 },
-    series: [
-      {
-        type: "bar",
-        data: studentStats.value.map(v => v.classCount),
-        itemStyle: { borderRadius: [4, 4, 0, 0], color: "#E6A23C" },
-        barWidth: "40%"
-      }
-    ]
-  });
-  studentChart.resize();
-}
-
-function disposeCharts() {
-  venueChart?.dispose();
-  coachChart?.dispose();
-  studentChart?.dispose();
-  venueChart = null;
-  coachChart = null;
-  studentChart = null;
-}
-
-async function fetchAll() {
-  disposeCharts();
-  fetchDashboard();
-  fetchVenueStats();
-  fetchCoachStats();
-  fetchStudentStats();
 }
 
 onMounted(() => {
-  fetchAll();
-  window.addEventListener("resize", () => {
-    venueChart?.resize();
-    coachChart?.resize();
-    studentChart?.resize();
-  });
+  fetchDashboard();
 });
 </script>

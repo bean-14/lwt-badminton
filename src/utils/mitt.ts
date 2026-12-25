@@ -8,8 +8,8 @@ type Events = {
   tagViewsShowModel: string;
   logoChange: boolean;
   changLayoutRoute: string;
-  websocketMessage: { title: string; description: string; type: string };
-  websocketDataRefresh: string;
+  /** 收到 WebSocket 通知后广播，页面可据此刷新列表数据 */
+  notification: { type: string; bookingId?: number };
 };
 
 export const emitter: Emitter<Events> = mitt<Events>();

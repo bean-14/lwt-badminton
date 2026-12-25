@@ -30,14 +30,35 @@
             />
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="160" fixed="right">
+        <el-table-column label="操作" min-width="170" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="showEditDialog(row)"
               >编辑</el-button
             >
+            <el-button
+              type="danger"
+              size="small"
+              plain
+              @click="handleDelete(row)"
+            >
+              删除
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
+
+      <div class="flex justify-end mt-4">
+        <el-pagination
+          :current-page="pageNum"
+          :page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="handlePageChange"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </el-card>
 
     <!-- 新增/编辑对话框 -->
@@ -85,16 +106,27 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus } from "@element-plus/icons-vue";
-import { getVenuesApi, addVenueApi, updateVenueApi } from "@/api/admin";
+import {
+  getVenuesApi,
+  addVenueApi,
+  updateVenueApi,
+  deleteVenueApi
+} from "@/api/admin";
 import type { Venue } from "@/api/admin";
 import type { FormInstance } from "element-plus";
+import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
 
 defineOptions({ name: "AdminVenues" });
 
+type VenueRow = Venue & { _switchLoading?: boolean };
+
 const loading = ref(false);
-const venueList = ref<(Venue & { _switchLoading?: boolean })[]>([]);
+const venueList = ref<VenueRow[]>([]);
+const total = ref(0);
+const pageNum = ref(1);
+const pageSize = ref(10);
 const dialogVisible = ref(false);
 const submitLoading = ref(false);
 const isEdit = ref(false);
@@ -114,12 +146,43 @@ const rules = {
 async function fetchVenues() {
   loading.value = true;
   try {
-    venueList.value = await getVenuesApi();
+    const res = normalizePageResult(
+      await getVenuesApi({ pageNum: pageNum.value, pageSize: pageSize.value }),
+      pageNum.value,
+      pageSize.value
+    );
+    total.value = res.total;
+    // 删除后当前页为空自动回退到有效页
+    const fallback = getFallbackPageNum(
+      pageNum.value,
+      res.list.length,
+      res.total,
+      pageSize.value
+    );
+    if (fallback !== null) {
+      pageNum.value = fallback;
+      return fetchVenues();
+    }
+    venueList.value = res.list.map(item => ({
+      ...item,
+      _switchLoading: false
+    }));
   } catch (e: any) {
     ElMessage.error(e?.message || "获取场地列表失败");
   } finally {
     loading.value = false;
   }
+}
+
+function handlePageChange(page: number) {
+  pageNum.value = page;
+  fetchVenues();
+}
+
+function handleSizeChange(size: number) {
+  pageSize.value = size;
+  pageNum.value = 1;
+  fetchVenues();
 }
 
 function showAddDialog() {
@@ -154,12 +217,19 @@ async function handleSubmit() {
           status: form.status
         });
         ElMessage.success("更新成功");
+        dialogVisible.value = false;
+        fetchVenues();
       } else {
         await addVenueApi({ name: form.name, location: form.location });
         ElMessage.success("新增成功");
+        dialogVisible.value = false;
+        // 新增记录按 id 升序排在末尾：跳到最后一页以便看到新场地
+        pageNum.value = Math.max(
+          1,
+          Math.ceil((total.value + 1) / pageSize.value)
+        );
+        fetchVenues();
       }
-      dialogVisible.value = false;
-      fetchVenues();
     } catch (e: any) {
       ElMessage.error(e?.message || "操作失败");
     } finally {
@@ -168,17 +238,11 @@ async function handleSubmit() {
   });
 }
 
-function toggleStatus(
-  row: Venue & { _switchLoading?: boolean },
-  raw: boolean | string | number
-) {
+function toggleStatus(row: VenueRow, raw: boolean | string | number) {
   handleStatusChange(row, !!raw);
 }
 
-async function handleStatusChange(
-  row: Venue & { _switchLoading?: boolean },
-  val: boolean
-) {
+async function handleStatusChange(row: VenueRow, val: boolean) {
   row._switchLoading = true;
   try {
     await updateVenueApi({
@@ -193,6 +257,31 @@ async function handleStatusChange(
     ElMessage.error(e?.message || "操作失败");
   } finally {
     row._switchLoading = false;
+  }
+}
+
+/** 删除场地（后端 DELETE /admin/venue/{id}） */
+async function handleDelete(row: Venue) {
+  if (row.id === undefined || row.id === null) return;
+  try {
+    await ElMessageBox.confirm(
+      `确定删除场地「${row.name}」吗？删除后不可恢复。`,
+      "删除场地",
+      {
+        type: "warning",
+        confirmButtonText: "删除",
+        cancelButtonText: "取消"
+      }
+    );
+  } catch {
+    return;
+  }
+  try {
+    await deleteVenueApi(row.id);
+    ElMessage.success("已删除");
+    fetchVenues();
+  } catch (e: any) {
+    ElMessage.error(e?.message || "删除失败");
   }
 }
 

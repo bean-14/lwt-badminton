@@ -1,36 +1,18 @@
 import { http } from "@/utils/http";
+import type {
+  BookingVO,
+  PageQuery,
+  PageResult,
+  ScheduleVO,
+  Venue
+} from "./types";
 
-/** 排课VO（与student中的ScheduleVO一致） */
-export type ScheduleVO = {
-  id: number;
-  coachId: number;
-  coachName: string;
-  venueId: number;
-  venueName: string;
-  scheduleDate: string;
-  startTime: string;
-  endTime: string;
-  bookedCount: number;
-  status: number;
-};
+export type { BookingVO, ScheduleVO, Venue } from "./types";
+export type { PageQuery, PageResult } from "./types";
 
-/** 预约记录VO */
-export type BookingVO = {
-  id: number;
-  studentId: number;
-  studentName: string;
-  coachId: number;
-  coachName: string;
-  venueId: number;
-  venueName: string;
-  scheduleDate: string;
-  startTime?: string;
-  endTime?: string;
-  status: string;
-  createTime: string;
-  confirmTime: string;
-  leaveReason?: string;
-  leaveTime?: string;
+/** 教练可读场地列表（仅启用，不分页；教练端排课下拉专用） */
+export const getCoachVenuesApi = () => {
+  return http.request<Venue[]>("get", "/coach/venues");
 };
 
 /** 设置可预约时段 */
@@ -44,39 +26,49 @@ export const addScheduleApi = (data: {
   return http.request<null>("post", "/coach/schedule", { data });
 };
 
-/** 查看我的排课 */
-export const getMySchedulesApi = (params?: { date?: string }) => {
-  return http.request<ScheduleVO[]>("get", "/coach/schedules", { params });
+/** 查看我的排课（分页，PageHelper） */
+export const getMySchedulesApi = (
+  params?: { date?: string } & PageQuery
+) => {
+  return http.request<PageResult<ScheduleVO>>("get", "/coach/schedules", {
+    params
+  });
 };
 
-/** 删除排课时段 */
+/** 启用/禁用排课时段（启用时后端会校验冲突） */
+export const toggleScheduleApi = (scheduleId: number, enable: boolean) => {
+  return http.request<null>(
+    "put",
+    `/coach/schedule/${scheduleId}/toggle`,
+    { params: { enable } }
+  );
+};
+
+/** 删除排课时段（含有效预约的时段会被后端拦截） */
 export const deleteScheduleApi = (scheduleId: number) => {
   return http.request<null>("delete", `/coach/schedule/${scheduleId}`);
 };
 
-/** 启用/禁用排课 */
-export const toggleScheduleApi = (scheduleId: number, enable: boolean) => {
-  return http.request<null>("put", `/coach/schedule/${scheduleId}/toggle`, {
-    params: { enable }
+/** 查看预约列表（分页，PageHelper） */
+export const getCoachBookingsApi = (
+  params?: { date?: string } & PageQuery
+) => {
+  return http.request<PageResult<BookingVO>>("get", "/coach/bookings", {
+    params
   });
 };
 
-/** 查看预约列表 */
-export const getCoachBookingsApi = (params?: { date?: string }) => {
-  return http.request<BookingVO[]>("get", "/coach/bookings", { params });
-};
-
-/** 确认预约 */
+/** 确认预约（接收预约并扣减学生 1 课时） */
 export const confirmBookingApi = (bookingId: number) => {
   return http.request<null>("post", `/coach/confirm/${bookingId}`);
 };
 
-/** 拒绝预约 */
+/** 拒绝预约（仅 pending 可拒绝） */
 export const rejectBookingApi = (bookingId: number) => {
   return http.request<null>("post", `/coach/reject/${bookingId}`);
 };
 
-/** 处理请假申请 */
+/** 处理学生请假申请：approve=同意并退还课时，reject=拒绝 */
 export const handleLeaveApi = (
   bookingId: number,
   action: "approve" | "reject"

@@ -63,8 +63,7 @@ export default ({ mode }: ConfigEnv): UserConfigExport => {
     },
     define: {
       __INTLIFY_PROD_DEVTOOLS__: false,
-      __APP_INFO__: JSON.stringify(__APP_INFO__),
-      global: "window"
+      __APP_INFO__: JSON.stringify(__APP_INFO__)
     }
   };
 };

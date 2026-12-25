@@ -7,6 +7,8 @@ import edu.scau.mis.lwt.common.base.BaseController;
 import edu.scau.mis.lwt.common.result.Result;
 import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.mapper.BookingMapper;
+import edu.scau.mis.lwt.mapper.CoachScheduleMapper;
+import edu.scau.mis.lwt.pojo.dto.AdminUserDTO;
 import edu.scau.mis.lwt.pojo.dto.RechargeDTO;
 import edu.scau.mis.lwt.pojo.entity.Booking;
 import edu.scau.mis.lwt.pojo.entity.SysUser;
@@ -51,6 +53,9 @@ public class AdminController extends BaseController {
     @Autowired
     private BookingMapper bookingMapper;
 
+    @Autowired
+    private CoachScheduleMapper coachScheduleMapper;
+
     /**
      * 查看所有场地列表
      * @return 场地列表
@@ -70,6 +75,11 @@ public class AdminController extends BaseController {
      */
     @PostMapping("/venue")
     public Result<Void> addVenue(@RequestBody Venue venue) {
+        if (venue == null || venue.getName() == null || venue.getName().trim().isEmpty()) {
+            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "场地名称不能为空");
+        }
+        venue.setId(null);
+        venue.setName(venue.getName().trim());
         venue.setStatus(1); // 默认状态为可用
         venueService.save(venue);
         return Result.ok();
@@ -82,6 +92,12 @@ public class AdminController extends BaseController {
      */
     @PutMapping("/venue")
     public Result<Void> updateVenue(@RequestBody Venue venue) {
+        if (venue == null || venue.getId() == null) {
+            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "场地ID不能为空");
+        }
+        if (venue.getName() != null) {
+            venue.setName(venue.getName().trim());
+        }
         venueService.updateById(venue);
         return Result.ok();
     }
@@ -93,6 +109,13 @@ public class AdminController extends BaseController {
      */
     @DeleteMapping("/venue/{id}")
     public Result<Void> deleteVenue(@PathVariable Long id) {
+        Long bookingCount = bookingMapper.selectCount(new LambdaQueryWrapper<Booking>().eq(Booking::getVenueId, id));
+        Long scheduleCount = coachScheduleMapper.selectCount(
+                new LambdaQueryWrapper<edu.scau.mis.lwt.pojo.entity.CoachSchedule>()
+                        .eq(edu.scau.mis.lwt.pojo.entity.CoachSchedule::getVenueId, id));
+        if (bookingCount > 0 || scheduleCount > 0) {
+            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "该场地存在排课或预约记录，无法删除");
+        }
         venueService.removeById(id);
         return Result.ok();
     }
@@ -131,8 +154,8 @@ public class AdminController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/user")
-    public Result<Void> addUser(@RequestBody SysUser user) {
-        sysUserService.save(user);
+    public Result<Void> addUser(@RequestBody AdminUserDTO user) {
+        sysUserService.createUser(user);
         return Result.ok();
     }
 
@@ -161,9 +184,12 @@ public class AdminController extends BaseController {
 
         Map<String, Object> dashboard = new HashMap<>();
 
-        // 查询已确认/已完成的预约记录
+        // 先做一次过期结算，确保“已上课”统计口径准确
+        bookingService.processExpiredBookings();
+
+        // 统计口径（2026-12 决策）：已上课程只统计 completed
         LambdaQueryWrapper<Booking> wrapper = new LambdaQueryWrapper<>();
-        wrapper.in(Booking::getStatus, "confirmed", "completed");
+        wrapper.eq(Booking::getStatus, "completed");
         if (startDate != null) {
             wrapper.ge(Booking::getScheduleDate, startDate);
         }
@@ -171,19 +197,19 @@ public class AdminController extends BaseController {
             wrapper.le(Booking::getScheduleDate, endDate);
         }
 
-        List<Booking> confirmedBookings = bookingMapper.selectList(wrapper);
-        dashboard.put("totalBookings", confirmedBookings.size());
+        List<Booking> completedBookings = bookingMapper.selectList(wrapper);
+        dashboard.put("totalBookings", completedBookings.size());
 
         // 转换为VO并统计
-        List<BookingVO> bookingVOs = confirmedBookings.stream().map(b -> {
+        List<BookingVO> bookingVOs = completedBookings.stream().map(b -> {
             BookingVO vo = new BookingVO();
             BeanUtils.copyProperties(b, vo);
             SysUser student = sysUserService.getById(b.getStudentId());
-            if (student != null) vo.setStudentName(student.getNickname());
+            vo.setStudentName(student != null && student.getNickname() != null ? student.getNickname() : "未知学生");
             SysUser coach = sysUserService.getById(b.getCoachId());
-            if (coach != null) vo.setCoachName(coach.getNickname());
+            vo.setCoachName(coach != null && coach.getNickname() != null ? coach.getNickname() : "未知教练");
             Venue venue = venueService.getById(b.getVenueId());
-            if (venue != null) vo.setVenueName(venue.getName());
+            vo.setVenueName(venue != null && venue.getName() != null ? venue.getName() : "未知场地");
             return vo;
         }).collect(Collectors.toList());
 
@@ -196,6 +222,13 @@ public class AdminController extends BaseController {
         Map<String, Long> coachStats = bookingVOs.stream()
                 .collect(Collectors.groupingBy(BookingVO::getCoachName, Collectors.counting()));
         dashboard.put("coachStats", coachStats);
+
+        // 原始总数（不受预约统计口径影响），供看板卡片使用
+        dashboard.put("totalVenues", venueService.count());
+        dashboard.put("totalCoaches", sysUserService.count(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getUserType, "coach").eq(SysUser::getStatus, 1)));
+        dashboard.put("totalStudents", sysUserService.count(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getUserType, "student").eq(SysUser::getStatus, 1)));
 
         return Result.ok(dashboard);
     }

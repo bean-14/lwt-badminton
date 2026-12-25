@@ -64,6 +64,12 @@ public interface BookingService extends IService<Booking> {
     void handleLeave(Long coachId, Long bookingId, String action);
 
     /**
+     * 处理所有已过期预约（独立事务在 BookingExpiryService 中）
+     * @return 本次流转的预约数量
+     */
+    int processExpiredBookings();
+
+    /**
      * 获取学生的预约记录
      * @param studentId 学生ID
      * @param date 可选，按日期筛选

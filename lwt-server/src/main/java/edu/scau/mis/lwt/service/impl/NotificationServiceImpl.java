@@ -1,8 +1,11 @@
 package edu.scau.mis.lwt.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import edu.scau.mis.lwt.mapper.NotificationMapper;
+import edu.scau.mis.lwt.mapper.SysUserMapper;
 import edu.scau.mis.lwt.pojo.entity.Notification;
+import edu.scau.mis.lwt.pojo.entity.SysUser;
 import edu.scau.mis.lwt.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +34,9 @@ public class NotificationServiceImpl implements NotificationService {
     @Autowired
     private NotificationMapper notificationMapper;
 
+    @Autowired
+    private SysUserMapper sysUserMapper;
+
     private void saveNotification(Long userId, String type, String title, String content, Long bookingId) {
         Notification n = new Notification();
         n.setUserId(userId);
@@ -40,6 +46,33 @@ public class NotificationServiceImpl implements NotificationService {
         n.setBookingId(bookingId);
         n.setIsRead(0);
         notificationMapper.insert(n);
+    }
+
+    /**
+     * 向所有管理员发送通知（WebSocket 频道 /topic/admin/{adminId} + 持久化）
+     * 管理员通知中心据此展示新预约 / 请假申请等关键事件。
+     */
+    private void notifyAdmins(String type, String title, String content, Long bookingId, Map<String, Object> extra) {
+        LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(SysUser::getUserType, "admin").eq(SysUser::getStatus, 1);
+        List<SysUser> admins = sysUserMapper.selectList(wrapper);
+        for (SysUser admin : admins) {
+            Map<String, Object> message = new HashMap<>();
+            message.put("type", type);
+            message.put("bookingId", bookingId);
+            message.put("title", title);
+            message.put("message", content);
+            message.put("timestamp", System.currentTimeMillis());
+            if (extra != null) {
+                message.putAll(extra);
+            }
+            messagingTemplate.convertAndSend("/topic/admin/" + admin.getId(), message);
+            try {
+                saveNotification(admin.getId(), type, title, content, bookingId);
+            } catch (Exception e) {
+                log.warn("Save admin notification failed for admin {}: {}", admin.getId(), e.getMessage());
+            }
+        }
     }
 
     @Override
@@ -67,6 +100,8 @@ public class NotificationServiceImpl implements NotificationService {
         message.put("timestamp", System.currentTimeMillis());
         messagingTemplate.convertAndSend("/topic/coach/" + coachId, message);
         saveNotification(coachId, "BOOKING_NEW", "新预约通知", "学生 " + studentName + " 预约了课程", bookingId);
+        notifyAdmins("BOOKING_NEW", "新预约通知", "学生 " + studentName + " 预约了课程", bookingId,
+                Map.of("studentName", studentName));
         log.info("WebSocket pushed to coach {}: new booking {}", coachId, bookingId);
     }
 
@@ -92,6 +127,8 @@ public class NotificationServiceImpl implements NotificationService {
         message.put("timestamp", System.currentTimeMillis());
         messagingTemplate.convertAndSend("/topic/coach/" + coachId, message);
         saveNotification(coachId, "LEAVE_NEW", "学生请假申请", "学生 " + studentName + " 申请请假", bookingId);
+        notifyAdmins("LEAVE_NEW", "学生请假申请", "学生 " + studentName + " 申请请假", bookingId,
+                Map.of("studentName", studentName));
         log.info("WebSocket pushed to coach {}: leave request booking {}", coachId, bookingId);
     }
 
@@ -140,11 +177,12 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    public void markAsRead(Long notificationId) {
-        Notification n = new Notification();
-        n.setId(notificationId);
-        n.setIsRead(1);
-        notificationMapper.updateById(n);
+    public boolean markAsRead(Long notificationId, Long userId) {
+        LambdaUpdateWrapper<Notification> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(Notification::getId, notificationId)
+               .eq(Notification::getUserId, userId)
+               .set(Notification::getIsRead, 1);
+        return notificationMapper.update(null, wrapper) > 0;
     }
 
     @Override

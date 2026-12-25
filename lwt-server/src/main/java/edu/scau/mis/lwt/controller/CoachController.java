@@ -5,10 +5,13 @@ import edu.scau.mis.lwt.common.base.BaseController;
 import edu.scau.mis.lwt.common.result.Result;
 import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.pojo.dto.ScheduleDTO;
+import edu.scau.mis.lwt.pojo.entity.Venue;
 import edu.scau.mis.lwt.pojo.vo.BookingVO;
 import edu.scau.mis.lwt.pojo.vo.ScheduleVO;
 import edu.scau.mis.lwt.service.BookingService;
 import edu.scau.mis.lwt.service.CoachScheduleService;
+import edu.scau.mis.lwt.service.VenueService;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
@@ -31,6 +34,20 @@ public class CoachController extends BaseController {
 
     @Autowired
     private BookingService bookingService;
+
+    @Autowired
+    private VenueService venueService;
+
+    /**
+     * 教练可读的场地列表（仅启用场地，不分页）
+     * 原先前端教练端误调管理员专属的 /admin/venues 会 403，导致无法新增排课。
+     */
+    @GetMapping("/venues")
+    public Result<List<Venue>> getVenues() {
+        LambdaQueryWrapper<Venue> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Venue::getStatus, 1).orderByAsc(Venue::getId);
+        return Result.ok(venueService.list(wrapper));
+    }
 
     /**
      * 添加可用时间段（教练设置自己可预约的时间）
@@ -66,8 +83,9 @@ public class CoachController extends BaseController {
      * @return 成功响应
      */
     @DeleteMapping("/schedule/{scheduleId}")
-    public Result<Void> deleteSchedule(@PathVariable Long scheduleId) {
-        coachScheduleService.deleteSchedule(scheduleId);
+    public Result<Void> deleteSchedule(@RequestAttribute("userId") Long coachId,
+                                       @PathVariable Long scheduleId) {
+        coachScheduleService.deleteSchedule(scheduleId, coachId);
         return Result.ok();
     }
 

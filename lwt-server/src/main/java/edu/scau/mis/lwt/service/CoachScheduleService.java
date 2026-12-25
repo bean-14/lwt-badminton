@@ -45,8 +45,9 @@ public interface CoachScheduleService extends IService<CoachSchedule> {
     /**
      * 删除排课时间段
      * @param scheduleId 排课ID
+     * @param coachId 当前登录教练ID（归属校验）
      */
-    void deleteSchedule(Long scheduleId);
+    void deleteSchedule(Long scheduleId, Long coachId);
 
     /**
      * 启用/禁用排课

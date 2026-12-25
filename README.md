@@ -1,128 +1,159 @@
 # LWT Course Booking System
 
-A multi-module Spring Boot course booking management system for sports venues.
+多模块 Spring Boot 课程预约管理系统（羽毛球授课平台）：学生预约、教练排课/确认、请假审批、课时充值、站内通知、实时 WebSocket 推送与统计看板。
+
+> 2026-12-24 完成一轮三端一致性修复（后端 + Web 前端 + 微信小程序），审查报告与修复记录见 `review/`。
+> 接口契约以 `API.md` 为准（已按本次修复更新）。
 
 ## Architecture
 
 ```
 lwt (parent)
-├── lwt-common     # Utilities, exception handling, JWT, interceptor, configs
-├── lwt-pojo       # Entity classes, DTOs, VOs
-└── lwt-server     # Controllers, Services, Mappers, application entry point
+├── lwt-common     # 统一响应、异常、JWT、拦截器、分页封装、基础配置
+├── lwt-pojo       # 实体、DTO、VO
+└── lwt-server     # Controller、Service、Mapper、WebSocket、RabbitMQ、启动类
 ```
 
-## Database Design
+- 后端：Spring Boot 3.2.5、Java 17（本机 Java 22 验证通过）、MyBatis-Plus 3.5.7、MySQL 8、Redis、RabbitMQ、STOMP WebSocket、JWT
+- Web 前端（独立目录 `lwt-badminton-frontend`）：Vue 3 + Vite + TS + Element Plus（pure-admin）
+- 微信小程序（独立目录 `lwt-badminton-wechat`）：原生小程序
 
-| Table | Description |
-|-------|-------------|
-| `sys_user` | Users (student / coach / admin), stores `user_type` and `remaining_hours` |
-| `venue` | Venue information (e.g. Court 1 - Court 5) |
-| `coach_schedule` | Coach available time slots (set by coaches themselves) |
-| `booking` | Student booking records |
-| `recharge_record` | Manual hour recharge records |
+## 仓库与分支（三端在同一个 git 仓库）
 
-## User Roles & Features
+本仓库（`git@github.com:bean-14/lwt-badminton.git`）沿用原有“分支分端”的布局：
 
-### Student
-- View available schedules and coaches
-- Book courses (conflict detection: venue/coach/student time)
-- View my bookings and history
-- View remaining course hours
+| 分支 | 内容 |
+|---|---|
+| `master` / 当前 `local` | 后端（`lwt-common`/`lwt-pojo`/`lwt-server`）、`sql/`、`scripts/`、文档、`review/` |
+| `develop` | Web 前端（对应桌面 `lwt-badminton-frontend`，根目录即前端工程） |
+| `wechat` | 微信小程序（对应桌面 `lwt-badminton-wechat`，根目录即小程序工程） |
 
-### Coach
-- Set available time slots
-- View schedule and bookings
-- Confirm bookings (auto-deducts 1 hour from student)
+日常开发时三端仍可作为独立目录分别运行；更新时切到对应分支提交（或用 `git worktree` 同时检出）。
 
-### Admin
-- Manage venues (add/update)
-- Manage users (add coaches/students)
-- Manual recharge hours for students
-- Dashboard: booking statistics by venue and coach
+## 业务规则（2026-12 确认）
 
-## API Endpoints
+| 规则 | 说明 |
+|---|---|
+| 授课模型 | 一个教练在同一排课可对 **N 个学生** 授课：同一排课可被多名学生预约，无容量上限 |
+| 学生冲突 | 同一学生同一时间只能有一节课：任何教练、任何场地的有效预约（`pending` / `confirmed` / `leave_pending`）时间重叠即拒绝 |
+| 排课冲突 | 排课创建/启用时校验：同一教练任意场地不能时间重叠；同一场地任意教练不能时间重叠 |
+| 扣课时 | 教练确认（`pending → confirmed`）时原子扣 1 课时；确认失败/课时不足整体回滚 |
+| 请假 | `confirmed` 且日期晚于今天：自动取消并退还 1 课时（`cancelled`）；当天请假：`leave_pending` 等待教练审批；`leave_pending` 过期自动 `completed` **不退款**（已确认的产品决策） |
+| 取消 | 仅 `pending` 可取消；`confirmed` 需走请假 |
+| 过期 | `confirmed` 过期 → `completed`；`pending` 过期 → `no_confirm`；`leave_pending` 过期 → `completed`；列表查询时触发 + 每分钟定时兜底 |
+| 统计口径 | “已上课”只统计 `completed`；看板另返回 `totalVenues` / `totalCoaches` / `totalStudents` 原始总数 |
+| 注册 | `/auth/register` 仅允许 `student` / `coach`（学生、教练可自助注册），**禁止注册管理员**；管理员由初始化或后台创建 |
+| 管理员通知 | 新预约 / 请假申请会通知所有启用管理员：WS `/topic/admin/{userId}` + 落库，可在通知中心查看 |
 
-### Auth (public)
-- `POST /auth/login` - Login
-- `POST /auth/register` - Register (specify `userType`: student/coach/admin)
-- `GET /auth/info` - Get user info
+## 数据库
 
-### Student (requires login)
-- `GET /student/coaches` - List all coaches
-- `GET /student/schedules?date=2026-05-01&coachId=1` - View available schedules
-- `POST /student/book/{scheduleId}` - Book a course
-- `GET /student/bookings?date=2026-05-01` - View my bookings
-- `GET /student/history` - View completed bookings history
-- `POST /student/cancel/{bookingId}` - Cancel a booking
-- `GET /student/info` - View my info (including remaining hours)
+| 表 | 说明 |
+|---|---|
+| `sys_user` | 用户（student / coach / admin），含 `remaining_hours`、`status`、`deleted` |
+| `venue` | 场地 |
+| `coach_schedule` | 教练排课（可预约时段） |
+| `booking` | 预约记录（含 `start_time`/`end_time`/`leave_reason`/`leave_time`） |
+| `recharge_record` | 课时充值记录 |
+| `notification` | 站内通知（WebSocket 推送同时落库） |
 
-### Coach (requires login)
-- `POST /coach/schedule` - Add available time slot
-- `GET /coach/schedules?date=2026-05-01` - View my schedules
-- `DELETE /coach/schedule/{scheduleId}` - Delete a time slot
-- `GET /coach/bookings?date=2026-05-01` - View bookings
-- `POST /coach/confirm/{bookingId}` - Confirm booking (deducts 1 hour)
+**统一使用 `sql/schema.sql`**（可重复执行，会重建 `lwt_booking` 库内的表并恢复默认数据）：
 
-### Admin (requires login)
-- `GET /admin/venues` - List venues
-- `POST /admin/venue` - Add venue
-- `PUT /admin/venue` - Update venue
-- `GET /admin/coaches` - List coaches
-- `GET /admin/students` - List students
-- `POST /admin/user` - Add user
-- `POST /admin/recharge` - Recharge hours for student
-- `GET /admin/dashboard?startDate=2026-05-01&endDate=2026-05-31` - Dashboard stats
-
-## Quick Start
-
-### 1. Database Setup
 ```bash
 mysql -u root -p < sql/schema.sql
 ```
 
-### 2. Configuration
-Edit `lwt-server/src/main/resources/application.yml`:
-```yaml
-spring:
-  datasource:
-    url: jdbc:mysql://localhost:3306/lwt?...
-    username: your_username
-    password: your_password
-  data:
-    redis:
-      host: localhost
-      port: 6379
+> 注意：本机原有的 `lwt` 库属于另一个 Flyway 项目（`users`/`slot_classes` 等表），**不要覆盖**。
+> 本项目默认使用独立数据库 `lwt_booking`；如需换库，请通过环境变量 `DB_URL` 指定并同步修改 `schema.sql`。
+> `sql/lwt.sql` 是旧版快照，已废弃（缺 `start_time/end_time` 与 `notification`）；`sql/migration_add_leave.sql` 已改为幂等脚本，仅用于旧库补列；`sql/notification.sql` 可单独补建通知表。
+
+## 配置
+
+`lwt-server/src/main/resources/application.yml` 支持环境变量：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `DB_URL` | `jdbc:mysql://localhost:3306/lwt_booking?...` | 数据库连接（默认 `lwt_booking`） |
+| `DB_USERNAME` | `root` | MySQL 用户 |
+| `DB_PASSWORD` | `123456` | MySQL 密码（请按本机实际设置） |
+| `JWT_SECRET` | 内置开发密钥 | JWT 签名密钥，**生产必须配置 ≥32 字节随机值** |
+| `JWT_EXPIRATION` | `86400000` | JWT 有效期（毫秒，默认 24h） |
+
+依赖的中间件需提前启动：**MySQL 8、Redis（默认 localhost:6379）、RabbitMQ（默认 guest/guest，localhost:5672）**。
+登录会把会话令牌写入 Redis（`user:token:{userId}`），退出登录会吊销；Redis 不可用会导致登录/鉴权失败。
+
+## 运行
+
+```powershell
+# 1) 初始化数据库（首次或需要重置演示数据时）
+mysql -u root -p < sql/schema.sql
+
+# 2) 设置本机数据库密码（PowerShell）
+$env:DB_PASSWORD = '你的MySQL密码'
+
+# 3) 构建并启动
+.\mvnw.cmd clean package -DskipTests
+java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
+# 或：.\mvnw.cmd -pl lwt-server -am spring-boot:run
 ```
 
-### 3. Run
-```bash
-mvn clean install
-cd lwt-server
-mvn spring-boot:run
+服务端口：`http://localhost:8080`。Web 前端默认 `VITE_API_URL=http://localhost:8080`；小程序的 `BASE_URL` 在 `lwt-badminton-wechat/utils/config.js`。
+
+### 默认账号
+
+| 用户名 | 密码 | 角色 | 课时 |
+|---|---|---|---|
+| admin | admin123 | 管理员 | 0 |
+| coach1 / coach2 | coach123 | 教练 | 0 |
+| student1 | student123 | 学生 | 10 |
+| student2 | student123 | 学生 | 5 |
+
+> 默认口令是公开的初始化口令，仅用于本地演示/验收；正式环境请修改口令与 `JWT_SECRET`。
+> 管理员在后台新增的用户由后端做 MD5 哈希后入库，可直接登录。
+
+## 主要接口（完整见 API.md）
+
+- Auth：`POST /auth/login`、`POST /auth/register`（student/coach）、`POST /auth/logout`、`GET /auth/info`（需登录）、`POST /auth/profile`
+- Student：`GET /student/schedules|bookings|history`（分页 `PageHelper`）、`POST /student/book/{scheduleId}`、`POST /student/cancel/{bookingId}`、`POST /student/leave/{bookingId}?reason=`、`GET /student/coaches`、`GET /student/info`
+- Coach：`GET /coach/venues`、`POST /coach/schedule`、`GET /coach/schedules|bookings`（分页）、`PUT /coach/schedule/{id}/toggle?enable=`、`DELETE /coach/schedule/{id}`（归属校验+有效预约拦截）、`POST /coach/confirm/{id}`、`POST /coach/reject/{id}`、`POST /coach/handle-leave/{id}?action=approve|reject`
+- Admin：`GET /admin/venues|coaches|students`（分页）、`POST/PUT /admin/venue`、`DELETE /admin/venue/{id}`、`POST /admin/user`（自动哈希）、`POST /admin/recharge`（1–999）、`GET /admin/dashboard`、`GET /admin/stats/venue|coach|student`（仅 `completed`）
+- 通知：`GET /notifications`、`PUT /notifications/read/{id}`（归属校验）、`PUT /notifications/read-all`、`DELETE /notifications`
+- 在线状态：`POST /user/online`、`POST /user/offline`
+- WebSocket：STOMP 原生端点 `/ws-native`（Web/小程序均用此端点；`/ws` 为 SockJS 兼容端点）
+  - 学生 `/topic/student/{id}`、教练 `/topic/coach/{id}`、管理员 `/topic/admin/{id}`；CONNECT 需 `Authorization: Bearer <token>`；只允许订阅自己的频道，禁止客户端向 `/topic/**` 发送消息
+  - 消息类型：`BOOKING_NEW`、`BOOKING_CONFIRMED`、`BOOKING_REJECTED`、`LEAVE_NEW`、`LEAVE_APPROVED`、`LEAVE_REJECTED`
+
+### 分页结构
+
+列表接口返回：
+
+```json
+{ "code": 200, "msg": "success", "data": { "pageNum": 1, "pageSize": 10, "total": 23, "pages": 3, "list": [ ... ] } }
 ```
 
-### 4. Default Accounts
-| Username | Password | Role |
-|----------|----------|------|
-| admin | admin123 | Admin |
-| coach1 | coach123 | Coach |
-| coach2 | coach123 | Coach |
-| student1 | student123 | Student (10 hours) |
-| student2 | student123 | Student (5 hours) |
+查询参数：`pageNum`（默认 1）、`pageSize`（默认 10）；Web/小程序均已适配分页。
 
-## Booking Conflict Detection Logic
+## 测试 / 验证
 
-When a student books a course, the system checks:
-1. The schedule exists and is available
-2. Student has remaining course hours
-3. Student hasn't already booked this coach at this time
-4. The venue isn't already booked at this time
+仓库提供两个可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：
 
-## Tech Stack
+```powershell
+# 先重置演示库
+mysql -u root -p < sql/schema.sql
+$env:DB_PASSWORD = '你的MySQL密码'
+powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1   # 86 项：鉴权/注册限制/脱敏/排课冲突/N 学生预约/扣课时/请假/通知/统计/分页等
+node scripts/ws-smoke.mjs                                       # 15 项：STOMP 连接、管理员/教练/学生推送、越权订阅/伪造 SEND 拒绝
+```
 
-- Spring Boot 3.2.5
-- MyBatis-Plus 3.5.5
-- MySQL 8.0
-- Redis (token storage)
-- JWT (authentication)
-- Lombok
+最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）。
+
+- Web 前端：`pnpm exec tsc --noEmit` 通过；`vite build` 在当前沙箱因 esbuild 子进程权限（EPERM）未能执行，建议在普通终端运行 `pnpm build` 复核。
+- 小程序：全部 JS `node --check` 通过（未在微信开发者工具/真机运行）。
+- 仓库暂无 JUnit 自动化测试（`src/test` 不存在）；当前验证为上述脚本级冒烟 + 只读审查。
+
+## 已知限制 / 后续待办
+
+- 微信订阅消息仍为 Mock：`application.yml` 的 `wechat.app-id/app-secret/template-id` 为空，`touser=OPENID`，未做 `wx.requestSubscribeMessage` / openId 绑定；真实对接与小程序正式 AppID/合法域名待后续处理。
+- 密码仍为 MD5（与既有种子数据兼容）；后续建议升级 BCrypt/Argon2 并轮换默认口令。
+- 前端 `hasPerms` 仍恒为 true（UI 按钮级权限未做）；`TODO.md` 保留原始进度记录。
+- 管理员无禁用/改角色/重置密码接口；场地删除在有排课/预约记录时会被拦截。
+- 本次修复前的完整审查与逐条证据见 `review/summary.md` 及三份子报告。

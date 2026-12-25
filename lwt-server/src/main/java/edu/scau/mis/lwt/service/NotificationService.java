@@ -85,8 +85,11 @@ public interface NotificationService {
 
     /**
      * 标记通知为已读
+     * @param notificationId 通知ID
+     * @param userId 当前登录用户ID（用于归属校验，只能操作自己的通知）
+     * @return true=成功，false=通知不存在或不属于当前用户
      */
-    void markAsRead(Long notificationId);
+    boolean markAsRead(Long notificationId, Long userId);
 
     /**
      * 清空用户所有通知

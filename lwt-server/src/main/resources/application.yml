@@ -6,7 +6,9 @@ spring:
     allow-circular-references: true
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/lwt?useUnicode=true&characterEncoding=utf-8&allowPublicKeyRetrieval=true&useSSL=false
+    # 数据库名默认 lwt_booking：本机原有 lwt 库属于另一个 Flyway 项目，切勿覆盖。
+    # 如需使用其它库，可通过环境变量 DB_URL 覆盖。
+    url: ${DB_URL:jdbc:mysql://localhost:3306/lwt_booking?useUnicode=true&characterEncoding=utf-8&allowPublicKeyRetrieval=true&useSSL=false}
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:123456}
   data:
@@ -39,8 +41,9 @@ mybatis-plus:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
 jwt:
-  secret: lwt-secret-key-2026-very-long-string-for-security
-  expiration: 86400000
+  # 生产环境务必通过环境变量 JWT_SECRET 配置至少 32 字节的随机密钥
+  secret: ${JWT_SECRET:lwt-dev-secret-key-change-in-production-2026}
+  expiration: ${JWT_EXPIRATION:86400000}
 
 wechat:
   app-id:

@@ -22,4 +22,11 @@
         WHERE id = #{id} AND remaining_hours >= #{hours}
     </update>
 
+    <!-- 原子增加课时：退款与充值共用，避免“读-改-写”在并发下丢失更新 -->
+    <update id="addHours">
+        UPDATE sys_user
+        SET remaining_hours = COALESCE(remaining_hours, 0) + #{hours}
+        WHERE id = #{id} AND deleted = 0
+    </update>
+
 </mapper>

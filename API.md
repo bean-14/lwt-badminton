@@ -23,6 +23,19 @@ http://localhost:8080
 | 404 | 资源不存在 |
 | 500 | 服务器错误 |
 
+> **2026-12-24 契约变更（以此为准，旧示例如与本节冲突以本节/代码为准）**
+>
+> 1. **分页**：8 个列表接口统一返回 `data = {pageNum,pageSize,total,pages,list}`（`PageHelper<T>`），请求参数 `pageNum`（默认 1）、`pageSize`（默认 10）；不再是数组。涉及 `/student/schedules|bookings|history`、`/coach/schedules|bookings`、`/admin/venues|coaches|students`。
+> 2. **鉴权**：`/auth/info` 需要登录（仅 `/auth/login`、`/auth/register` 公开）；无效/过期/已登出 token 统一返回业务码 `401`（兼容旧码 `1004/1005`）；HTTP 状态通常仍为 200。新增 `POST /auth/logout` 吊销服务端会话。
+> 3. **注册**：`POST /auth/register` 的 `userType` 仅允许 `student` / `coach`，传入 `admin` 返回 400。
+> 4. **新增接口**：`GET /coach/venues`（教练可读场地，不分页）；`POST /auth/logout`；`DELETE /admin/venue/{id}`；`/notifications` 系列（GET、PUT read/{id}、PUT read-all、DELETE）。
+> 5. **预约模型**：一个教练可对 N 个学生授课——同一排课可多人预约；同一学生同一时间（跨教练）不能有重叠的有效预约（`pending/confirmed/leave_pending`）。
+> 6. **排课**：新增/启用时校验“同一教练任意场地时间重叠”与“同一场地任意教练时间重叠”；`DELETE /coach/schedule/{id}` 校验归属并拦截存在有效预约的时段。
+> 7. **状态**：`cancel` 仅允许 `pending`；`confirmed` 只能请假；`leave_pending` 过期自动 `completed` **不退款**；提前请假自动退 1 课时。
+> 8. **统计口径**：`/admin/dashboard` 的 `totalBookings`/`venueStats`/`coachStats` 与 `/admin/stats/*` 仅统计 `completed`；dashboard 新增 `totalVenues`、`totalCoaches`、`totalStudents` 原始总数。
+> 9. **管理员通知**：WS 新增 `/topic/admin/{userId}`；新预约/请假申请通知所有启用管理员并落库。
+> 10. **WebSocket**：Web 与小程序统一使用原生 STOMP 端点 `/ws-native`；仅允许订阅自己的 `/topic/{role}/{userId}`，禁止客户端向 `/topic/**` 直接 SEND；消息类型共 6 种（见第 10 节）。
+
 ## Authentication
 所有需要登录的接口需在请求头携带：
 ```
@@ -37,8 +50,9 @@ Authorization: Bearer <token>
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/auth/login` | 用户登录 |
-| POST | `/auth/register` | 用户注册 |
-| GET | `/auth/info` | 获取当前用户信息 |
+| POST | `/auth/register` | 用户注册（`userType` 仅 `student`/`coach`） |
+| POST | `/auth/logout` | 退出登录（需登录；吊销 token 并清在线） |
+| GET | `/auth/info` | 获取当前用户信息（**需要登录**，不公开） |
 
 ### Student 学生模块
 | 方法 | 路径 | 说明 |
@@ -52,9 +66,12 @@ Authorization: Bearer <token>
 | GET | `/student/coaches` | 查看所有教练 |
 | GET | `/student/info` | 查看个人信息 |
 
+> 说明：`/student/schedules`、`/student/bookings`、`/student/history` 均返回 `PageHelper` 分页结构（见顶部变更说明）；`/student/bookings` 不传 `date` 表示**全部日期**；`/student/coaches` 不分页。
+
 ### Coach 教练模块
 | 方法 | 路径 | 说明 |
 |------|------|------|
+| GET | `/coach/venues` | 教练可读场地列表（仅启用、不分页；用于排课下拉） |
 | POST | `/coach/schedule` | 设置可预约时段 |
 | GET | `/coach/schedules` | 查看我的排课 |
 | PUT | `/coach/schedule/{scheduleId}/toggle?enable=true\|false` | 启用/禁用排课 |
@@ -63,6 +80,8 @@ Authorization: Bearer <token>
 | POST | `/coach/confirm/{bookingId}` | 接收预约（扣课时） |
 | POST | `/coach/reject/{bookingId}` | 拒绝预约 |
 | POST | `/coach/handle-leave/{bookingId}?action=approve\|reject` | 处理请假申请 |
+
+> 说明：`/coach/schedules`、`/coach/bookings` 返回 `PageHelper` 分页结构；`DELETE /coach/schedule/{id}` 仅允许删除自己的排课，且该时段存在 `pending/confirmed/leave_pending` 预约时返回 400；排课冲突校验见顶部第 6 条。
 
 ### Admin 管理员模块
 | 方法 | 路径 | 说明 |
@@ -78,6 +97,8 @@ Authorization: Bearer <token>
 | GET | `/admin/stats/venue` | 场地使用统计 |
 | GET | `/admin/stats/coach` | 教练上课统计 |
 | GET | `/admin/stats/student` | 学生上课统计 |
+
+> 说明：`/admin/venues`、`/admin/coaches`、`/admin/students` 返回 `PageHelper` 分页结构；`totalBookings`、`venueStats`、`coachStats`、`usageCount`、`classCount` 均只统计 `completed`；dashboard 额外返回 `totalVenues`、`totalCoaches`、`totalStudents`。`DELETE /admin/venue/{id}` 在有排课/预约引用时返回 400。
 
 ---
 
@@ -119,7 +140,7 @@ Authorization: Bearer <token>
 ### 1.2 用户注册
 **POST** `/auth/register`
 
-> **说明**：新用户注册，需指定 userType（student/coach/admin）
+> **说明**：新用户注册，`userType` 仅允许 `student` / `coach`（**不允许注册 admin**，否则返回 400）。用户名 3–50 字符，密码 6–32 字符。
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
@@ -127,7 +148,7 @@ Authorization: Bearer <token>
 | password | String | 是 | 密码 |
 | nickname | String | 否 | 昵称 |
 | phone | String | 否 | 手机号 |
-| userType | String | 是 | 用户类型：student / coach / admin |
+| userType | String | 是 | 用户类型：**仅 student / coach** |
 
 **请求示例**：
 ```json
@@ -145,7 +166,19 @@ Authorization: Bearer <token>
 ### 1.3 获取当前用户信息
 **GET** `/auth/info`
 
-> **说明**：根据 token 获取当前登录用户的详细信息
+> **说明**：根据 token 获取当前登录用户的详细信息（**需要登录**；未登录/失效返回 401）。返回字段不含 password。
+
+---
+
+### 1.4 退出登录
+**POST** `/auth/logout`
+
+> **说明**：删除服务端会话令牌 `user:token:{userId}` 并清除在线标记。退出后旧 JWT 立即失效（再访问受保护接口返回 401）。前端应在退出/登录失效时调用。
+
+**响应示例**：
+```json
+{ "code": 200, "msg": "success", "data": null }
+```
 
 ---
 
@@ -215,14 +248,14 @@ Authorization: Bearer <token>
 ### 2.4 查看上课历史
 **GET** `/student/history`
 
-> **说明**：查看已完成（completed）的历史上课记录，按时间倒序
+> **说明**：查看已完成（completed）的历史上课记录，按 `scheduleDate`、`createTime` 倒序；返回 `PageHelper<BookingVO>`（`pageNum`/`pageSize`）。
 
 ---
 
 ### 2.5 取消预约
 **POST** `/student/cancel/{bookingId}`
 
-> **说明**：取消 pending 状态的预约。已 confirmed 的预约不可取消
+> **说明**：**仅 `pending` 状态可取消**；`confirmed` 不可取消（需走请假）；`completed`/`rejected`/`cancelled`/`no_confirm`/`leave_pending` 均返回 400，不允许篡改状态。
 
 | 参数 | 类型 | 说明 |
 |------|------|------|
@@ -263,9 +296,11 @@ Authorization: Bearer <token>
 ### 3.1 设置可预约时段
 **POST** `/coach/schedule`
 
-> **说明**：教练设置自己未来可预约的时间段和场地。系统自动检测冲突：
-> - 同一教练在该时段是否已有排课
-> - 同一场地在该时段是否已被占用
+> **说明**：教练设置自己未来可预约的时间段和场地（不能早于当前时间，`startTime < endTime`，场地需存在且启用）。系统检测冲突：
+> - 同一教练任意场地在该时段是否已有启用的排课
+> - 同一场地任意教练在该时段是否已有启用的排课
+>
+> 业务模型为“一个教练对 N 个学生授课”，排课本身不限制预约人数；同一排课可被多名学生预约。
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
@@ -302,14 +337,7 @@ Authorization: Bearer <token>
 ### 3.3 删除排课时段
 **DELETE** `/coach/schedule/{scheduleId}`
 
-> **说明**：删除自己设置的时段。如果该时段已有学生预约（pending），则不允许删除
-
----
-
-### 3.3 删除排课时段
-**DELETE** `/coach/schedule/{scheduleId}`
-
-> **说明**：删除自己设置的时段。如果该时段已有学生预约（pending），则不允许删除
+> **说明**：仅能删除**自己**的排课（归属校验，他人排课返回 403）。如果该时段存在有效预约（`pending` / `confirmed` / `leave_pending`），返回 400 不允许删除；`cancelled`/`rejected`/`completed` 等历史预约不拦截。
 
 ---
 
@@ -318,7 +346,7 @@ Authorization: Bearer <token>
 
 > **说明**：启用或禁用某个排课时段：
 > - 禁用（enable=false）：直接设为不可用，学生端不可见，不影响已有预约
-> - 启用（enable=true）：设为可用，同时检测该教练同一时间是否已有其他启用的排课，有冲突则拒绝
+> - 启用（enable=true）：设为可用，同时检测“同一教练任意场地”与“同一场地任意教练”的时间重叠，有冲突则拒绝；已过期的排课不能启用
 
 **请求参数**：
 
@@ -419,7 +447,7 @@ Authorization: Bearer <token>
 | 参数 | 类型 | 说明 |
 |------|------|------|
 | username | String | 用户名 |
-| password | String | 密码 |
+| password | String | 密码（服务端 MD5 哈希后存储，新建用户可正常登录） |
 | nickname | String | 昵称 |
 | phone | String | 手机号 |
 | userType | String | student / coach / admin |
@@ -449,7 +477,7 @@ Authorization: Bearer <token>
 ### 4.4 数据看板
 **GET** `/admin/dashboard`
 
-> **说明**：预约统计数据，用于数据看板展示（统计 confirmed + completed 状态的预约）
+> **说明**：预约统计数据，用于数据看板展示；**仅统计 `completed`（已上课）状态**。另返回 `totalVenues` / `totalCoaches` / `totalStudents` 原始总数（不受日期与预约状态影响）。
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
@@ -476,16 +504,19 @@ Authorization: Bearer <token>
 
 | 字段 | 说明 |
 |------|------|
-| totalBookings | 指定时间内已完成（confirmed + completed）的预约总数 |
+| totalBookings | 指定时间内已上课（仅 `completed`）的预约总数 |
 | venueStats | 各场地的预约次数统计 |
 | coachStats | 各教练的预约次数统计 |
+| totalVenues | 场地总数（原始值） |
+| totalCoaches | 启用教练总数（原始值） |
+| totalStudents | 启用学生总数（原始值） |
 
 ---
 
 ### 4.5 场地使用统计
 **GET** `/admin/stats/venue`
 
-> **说明**：获取各场地的使用次数统计（基于SQL GROUP BY）
+> **说明**：获取各场地的使用次数统计（基于SQL GROUP BY，仅统计 `completed`）
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
@@ -515,14 +546,14 @@ Authorization: Bearer <token>
 |------|------|
 | venueName | 场地名称 |
 | location | 场地位置 |
-| usageCount | 使用次数（已确认的预约数） |
+| usageCount | 已上课次数（仅 `completed`） |
 
 ---
 
 ### 4.6 教练上课统计
 **GET** `/admin/stats/coach`
 
-> **说明**：获取各教练的上课次数统计
+> **说明**：获取各教练的上课次数统计（仅统计 `completed`）
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
@@ -552,14 +583,14 @@ Authorization: Bearer <token>
 |------|------|
 | coachId | 教练ID |
 | coachName | 教练昵称 |
-| classCount | 上课次数（已确认的预约数） |
+| classCount | 已上课次数（仅 `completed`） |
 
 ---
 
 ### 4.7 学生上课统计
 **GET** `/admin/stats/student`
 
-> **说明**：获取各学生的上课次数统计
+> **说明**：获取各学生的上课次数统计（仅统计 `completed`）
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
@@ -589,7 +620,7 @@ Authorization: Bearer <token>
 |------|------|
 | studentId | 学生ID |
 | studentName | 学生昵称 |
-| classCount | 上课次数（已确认的预约数） |
+| classCount | 已上课次数（仅 `completed`） |
 
 ---
 
@@ -606,6 +637,8 @@ Authorization: Bearer <token>
 | `leave_pending` | 学生当天请假，等待教练审批 | 请假待审批（黄） |
 | `leave` | 已请假（旧状态，不再使用） | 已请假（红） |
 
+> 取消规则：仅 `pending` 可取消；`confirmed` 需走请假。
+
 ### 状态流转图
 
 ```
@@ -614,12 +647,12 @@ Authorization: Bearer <token>
               ├── 教练拒绝 → rejected
               └── 过期未处理 → no_confirm
 
-请假（仅 confirmed 可发起）：
-confirmed → 提前请假 → cancelled（自动退课时）
-confirmed → 当天请假 → leave_pending
+请假（仅 confirmed 可发起，且课程尚未结束）：
+confirmed → 提前请假（日期 > 今天） → cancelled（自动退 1 课时）
+confirmed → 当天请假（日期 == 今天） → leave_pending
                           ├── 教练同意 → cancelled（退课时）
                           ├── 教练拒绝 → confirmed → completed
-                          └── 过期未处理 → completed
+                          └── 过期未处理 → completed（**不退款**，2026-12 产品决策）
 ```
 
 ## 6. BookingVO 数据结构
@@ -641,35 +674,37 @@ confirmed → 当天请假 → leave_pending
 | status | String | 状态：见预约状态说明 |
 | createTime | String | 创建时间 |
 | confirmTime | String | 确认时间 |
-| leaveReason | String | 请假原因（仅leave_pending/leave状态有值） |
+| leaveReason | String | 请假原因（提前请假/当天请假均有值；`cancelled` 也可能带值） |
 | leaveTime | String | 请假时间 |
 
 ## 7. 冲突检测逻辑
 
 ### 预约时（学生端）
 ```
-1. 检查 coach_schedule 是否存在且状态可用
-2. 检查学生 remainingHours > 0
-3. 检查该学生同一时间是否已有其他预约
-4. 检查该场地同一时间是否已被其他学生预约
+1. 检查 coach_schedule 是否存在、已启用、未过期；教练与场地均处于启用状态
+2. 检查学生账号状态与 remainingHours > 0
+3. 检查该学生同一时间（任意教练）是否已有 pending / confirmed / leave_pending 的有效预约（时间重叠即冲突）
+4. 同一排课允许多名学生预约（一个教练对 N 个学生，无容量上限）
 ```
 
 ### 设置排课时（教练端）
 ```
-1. 检查该教练该时段是否已有排课
-2. 检查该场地该时段是否已有排课
-3. 检查时间段是否重叠（开始/结束时间交叉）
+1. 检查该教练任意场地在该时段是否已有启用的排课（时间重叠）
+2. 检查该场地任意教练在该时段是否已有启用的排课（时间重叠）
+3. 校验日期不早于今天、startTime < endTime、场地存在且启用
 ```
 
 ## 8. 过期自动处理规则
 
-系统在查询预约列表时自动处理过期记录，规则如下：
+系统在查询预约列表时触发过期处理，并由定时任务每分钟兜底；规则如下：
 
 | 原状态 | 条件 | 新状态 |
 |--------|------|--------|
 | confirmed | scheduleDate < 今天 或 (scheduleDate == 今天 且 endTime < 当前时间) | completed |
 | pending | 同上 | no_confirm |
 | leave_pending | 同上 | completed |
+
+> 说明：`leave_pending` 过期转 `completed` 不退还课时（产品决策）。`confirmed` 过期转 `completed` 后才计入“已上课”统计。
 
 ---
 
@@ -709,27 +744,29 @@ confirmed → 当天请假 → leave_pending
 
 ### 10.1 连接说明
 
-系统使用 **STOMP over WebSocket**（基于 SockJS）实现实时推送。
+系统使用 **STOMP over WebSocket** 实现实时推送。Web 端与小程序统一使用原生 WebSocket 端点 `/ws-native`；`/ws`（SockJS）保留兼容。
 
 | 项目 | 说明 |
 |------|------|
-| 端点 | `http://localhost:8080/ws`（SockJS） |
+| 端点 | `ws://localhost:8080/ws-native`（原生 STOMP；`/ws` 为 SockJS 兼容端点） |
 | 协议 | STOMP |
-| 认证 | 需在 STOMP CONNECT 帧的 Header 中携带 `Authorization: Bearer <token>` |
+| 认证 | 需在 STOMP CONNECT 帧的 Header 中携带 `Authorization: Bearer <token>`，且 token 必须与 Redis 会话 `user:token:{userId}` 一致 |
+| 授权 | 仅允许订阅自己的频道 `/topic/{role}/{自己的 userId}`；禁止客户端向 `/topic/**`、`/queue/**` 直接 SEND；违规返回 ERROR 并拒绝 |
 
 ### 10.2 订阅频道
 
 | 用户角色 | 频道 | 说明 |
 |----------|------|------|
-| 教练 | `/topic/coach/{coachId}` | 收到新预约通知 |
-| 学生 | `/topic/student/{studentId}` | 收到教练确认通知 |
+| 教练 | `/topic/coach/{coachId}` | 新预约、请假申请 |
+| 学生 | `/topic/student/{studentId}` | 确认/拒绝预约、请假审批结果 |
+| 管理员 | `/topic/admin/{adminId}` | 新预约、请假申请（管理员通知中心） |
 
 ### 10.3 消息格式
 
 #### 新预约通知（教练端）
 **频道**：`/topic/coach/{coachId}`
 
-**触发时机**：学生预约成功，且该教练在线
+**触发时机**：学生预约成功（事务提交后）；同时向所有启用管理员 `/topic/admin/{adminId}` 推送并落库
 
 ```json
 {
@@ -743,7 +780,7 @@ confirmed → 当天请假 → leave_pending
 #### 确认通知（学生端）
 **频道**：`/topic/student/{studentId}`
 
-**触发时机**：教练确认预约，且该学生在线
+**触发时机**：教练确认预约（事务提交后）
 
 ```json
 {
@@ -755,15 +792,25 @@ confirmed → 当天请假 → leave_pending
 }
 ```
 
+**其余消息类型**（同一频道体系）：
+
+| type | 频道 | 触发时机 | 主要字段 |
+|---|---|---|---|
+| `BOOKING_REJECTED` | `/topic/student/{id}` | 教练拒绝预约 | type, bookingId, message, timestamp |
+| `LEAVE_NEW` | `/topic/coach/{id}`、`/topic/admin/{id}` | 学生当天请假 | type, bookingId, studentName, timestamp |
+| `LEAVE_APPROVED` | `/topic/student/{id}` | 教练同意请假 | type, bookingId, message, timestamp |
+| `LEAVE_REJECTED` | `/topic/student/{id}` | 教练拒绝请假 | type, bookingId, message, timestamp |
+
+管理员推送额外包含 `title`、`message`、`studentName` 等字段；同时写入 `notification` 表，可通过通知中心接口查询。
+
 ### 10.4 连接流程
 
 ```
 1. 前端登录 → 获取 JWT token
-2. 前端调用 POST /user/online → 后端标记在线
-3. 前端建立 STOMP 连接（携带 token 认证）
-4. 根据角色订阅对应频道
-5. 收到推送 → 弹通知 + 铃铛列表更新
-6. 页面关闭 → 调用 POST /user/offline
+2. 前端建立 STOMP 连接（携带 token 认证）；登录接口也会写入在线标记
+3. 根据角色订阅自己的频道 /topic/{role}/{userId}（后端校验归属）
+4. 收到推送 → 弹通知 + 通知中心/铃铛列表更新
+5. 页面关闭/退出 → 调用 POST /auth/logout（或 /user/offline）
 ```
 
 ### 10.5 在线状态说明
@@ -773,4 +820,27 @@ confirmed → 当天请假 → leave_pending
 | Redis 标记 | `POST /user/online` 写入 `user_online:{userId}`，24h TTL |
 | 自动清除 | WebSocket 断开时自动删除 Redis 标记 |
 | 兜底策略 | 即使未调 `offline`，24h 后 TTL 到期自动清除 |
-| 判断依据 | 后端推送前检查 `isUserOnline(coachId)`，在线才推送 |
+| 推送策略 | 当前所有通知均推送并落库，**不依赖** `isUserOnline`；离线用户仍可在通知中心看到落库记录 |
+
+---
+
+## 11. 通知中心
+
+所有接口需要登录，只操作当前登录用户自己的通知：
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/notifications` | 通知列表（按 `createTime` 倒序，不分页） |
+| PUT | `/notifications/read/{id}` | 单条标为已读；非本人通知返回 403 |
+| PUT | `/notifications/read-all` | 本人全部标为已读 |
+| DELETE | `/notifications` | 清空本人全部通知 |
+
+通知对象字段：`id, userId, type, title, content, bookingId, isRead(0/1), createTime`。
+管理员会收到 `BOOKING_NEW`、`LEAVE_NEW` 类型的通知（新预约 / 请假申请）。
+
+## 12. 错误码补充
+
+- `401`：未登录，或 token 无效/过期/已登出（**统一返回 401**；旧码 `1004`、`1005` 仅保留兼容）。
+- `403`：角色不匹配（`@RequireRole`）或无权操作他人资源。
+- `1001` 用户不存在、`1002` 用户名已存在、`1003` 密码错误。
+- 业务异常通常 HTTP 状态仍为 200，请以响应体 `code` 为准。

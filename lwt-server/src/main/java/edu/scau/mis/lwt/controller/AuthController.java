@@ -63,6 +63,21 @@ public class AuthController extends BaseController {
     }
 
     /**
+     * 退出登录
+     * <p>
+     * 删除服务端保存的会话令牌（user:token:{userId}）并清除在线标记。
+     * 退出后旧 JWT 立即失效，即使客户端仍保留也无法再访问受保护接口。
+     *
+     * @param userId 从JWT解析出的用户ID
+     * @return 成功响应
+     */
+    @PostMapping("/logout")
+    public Result<Void> logout(@RequestAttribute("userId") Long userId) {
+        sysUserService.logout(userId);
+        return Result.ok();
+    }
+
+    /**
      * 获取当前登录用户信息
      * @param userId 从JWT解析出的用户ID（由拦截器设置）
      * @return 用户详细信息

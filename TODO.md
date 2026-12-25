@@ -2,6 +2,8 @@
 
 > 最后更新：2026-06-29
 
+> **2026-12-24 更新**：已完成一轮三端（后端 / Web / 小程序）一致性修复，审查见 `review/`，修复与验证记录见文末第 8 节。下文 1–7 节是历史进度记录，其中与现状冲突处（如“前端分页未适配”“deleteSchedule 无归属校验”“小程序 WS 未做”）以第 8 节为准。
+
 ---
 
 ## 1. 核心通知功能 (WebSocket + RabbitMQ) — ✅ 已完成
@@ -117,3 +119,50 @@
 - [ ] **`deleteSchedule` 归属校验**：当前 `DELETE /coach/schedule/{id}` 未校验排课是否属于当前教练。
 - [ ] **小程序前端开发**：WebSocket 连接、微信订阅消息授权。
 - [ ] **接口级按钮权限**：前端 `hasPerms` 当前恒返回 `true`，如需细粒度按钮控制需后端下发权限标识。
+
+---
+
+## 8. 2026-12-24 三端一致性修复记录
+
+### 已修复（后端）
+- [x] 注册限制：`/auth/register` 仅允许 `student` / `coach`，禁止注册 admin；管理员由初始化/后台创建
+- [x] 用户接口脱敏：`SysUser.password` / `deleted` 加 `@JsonIgnore`，列表不再返回密码哈希
+- [x] `/admin/user` 密码哈希 + DTO 校验 + 重名校验（新建用户可正常登录）
+- [x] JWT 配置化（`application.yml` 的 `jwt.*` 生效，`JWT_SECRET` 环境变量）、Redis 会话令牌校验、`POST /auth/logout` 吊销；无效/过期统一返回 401
+- [x] 新增 `GET /coach/venues`（修复教练排课场地下拉 403）
+- [x] 预约模型按“1 教练对 N 学生”：同一排课可多人预约；同一学生同一时间跨教练冲突校验；文档同步
+- [x] 排课冲突拆分为“同教练任意场地”+“同场地任意教练”；校验日期/时间/场地启用；toggle 启用同样校验
+- [x] `DELETE /coach/schedule/{id}` 归属校验 + 有效预约（pending/confirmed/leave_pending）拦截
+- [x] 状态机条件更新 + Redis 锁（book 锁在事务 afterCompletion 释放、owner token 校验；confirm/reject/cancel/leave/handleLeave 统一锁）
+- [x] 取消仅允许 pending；提前请假/同意请假原子退课时；充值仅正数 1–999 且原子累加
+- [x] 请假/审批通知改为 afterCommit；`processExpiredBookings` 独立 Bean + 定时任务；列表查询触发
+- [x] WebSocket CONNECT 校验 Redis 会话；SUBSCRIBE 仅允许自己的频道；禁止客户端向 `/topic/**` SEND
+- [x] 管理员通知：新预约/请假申请推送 `/topic/admin/{userId}` 并落库；通知中心接口；`PUT /notifications/read/{id}` 归属校验
+- [x] 统计口径改为仅 `completed`；dashboard 增加 `totalVenues` / `totalCoaches` / `totalStudents`；统计/看板前触发过期结算
+- [x] SQL：`schema.sql` 合并 `notification` 表与全部列，可重复执行；使用独立库 `lwt_booking`；`lwt.sql` 标记废弃；`migration_add_leave.sql` 幂等化；`notification.sql` 可独立执行
+- [x] `API.md` / `README.md` 按实际契约重写关键章节（分页、鉴权、通知、统计、冲突规则、WS）
+- [x] 冒烟脚本：`scripts/smoke-test.ps1`（86 项 API）、`scripts/ws-smoke.mjs`（15 项 WS）全部通过
+
+### 已修复（Web 前端，`lwt-badminton-frontend`）
+- [x] 8 个列表页适配 `PageHelper` 分页（pageNum/pageSize/el-pagination、空页回退、筛选重置）
+- [x] 首页统计改用 total/list；教练排课场地下拉改调 `/coach/venues`
+- [x] 7 种预约状态映射；预约列表展示时间/请假信息
+- [x] 补学生请假、教练拒绝、请假审批、排课启停、场地删除
+- [x] 通知中心页面 + 顶栏铃铛 + WebSocket STOMP 客户端（`/ws-native`、断线重连、自动刷新）
+- [x] 登录后 `/user/online`、退出 `/auth/logout`；401/1004/1005 统一处理
+- [x] 修复刷新强制跳 `/welcome`、UTC 日期、`hasPerms` 保留现状、看板口径/占比、错误中文化等
+
+### 已修复（微信小程序，`lwt-badminton-wechat`）
+- [x] 教练场地改调 `/coach/venues`；注册页可选学生/教练（不提供 admin）
+- [x] `BASE_URL` 抽到 `utils/config.js`；分页 `requestPage` + 各列表加载更多；我的预约“全部日期”
+- [x] 修复 `_bookingStatus` 未初始化导致预约按钮被禁用；已预约匹配含 `coachId` 并按时间区间重叠；时段冲突提示
+- [x] 统计参数 `startDate/endDate` + 改日期自动重查；看板使用 `total*` 与 completed 口径
+- [x] 冷启动恢复登录态；token 401/1004/1005 统一处理；登出调 `/auth/logout`
+- [x] WS 重连指数退避/计数清零/onShow 重连/ERROR 处理/登录切换先断开；管理员订阅 `/topic/admin/{id}` 与通知刷新
+- [x] 通知时间用 `createTime`；历史页预计算日月、空值保护；刷新按钮按 Tab；表单同步；输入校验等
+
+### 仍未完成 / 不在本轮范围
+- [ ] 微信订阅消息真实对接（AppID/Secret/模板/openId/授权与跳转页）；小程序正式域名/HTTPS 部署
+- [ ] 密码升级为 BCrypt/Argon2（当前保持 MD5 兼容种子数据）；轮换默认口令与 JWT_SECRET
+- [ ] 管理员禁用/改角色/重置密码接口；`hasPerms` 按钮级权限
+- [ ] JUnit 自动化测试（当前为脚本级冒烟）；Web `vite build` 建议在普通终端复核（沙箱 esbuild EPERM）

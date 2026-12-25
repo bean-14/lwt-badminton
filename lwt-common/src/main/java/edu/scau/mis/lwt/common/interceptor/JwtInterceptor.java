@@ -6,6 +6,8 @@ import edu.scau.mis.lwt.common.exception.ErrorCode;
 import edu.scau.mis.lwt.common.utils.JwtUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.method.HandlerMethod;
@@ -13,8 +15,23 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.util.Arrays;
 
+/**
+ * JWT 鉴权拦截器
+ * <p>
+ * 除了校验 JWT 签名与过期时间，还会比对 Redis 中保存的当前会话令牌
+ * （user:token:{userId}）。这样登出、重复登录后旧令牌会立即失效。
+ */
 @Component
 public class JwtInterceptor implements HandlerInterceptor {
+
+    /** 与 SysUserServiceImpl 登录时写入的 key 保持一致 */
+    public static final String USER_TOKEN_PREFIX = "user:token:";
+
+    @Autowired
+    private JwtUtils jwtUtils;
+
+    @Autowired
+    private StringRedisTemplate stringRedisTemplate;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
@@ -33,11 +50,21 @@ public class JwtInterceptor implements HandlerInterceptor {
         }
 
         try {
-            Long userId = JwtUtils.getUserId(token);
-            request.setAttribute("userId", userId);
-            request.setAttribute("username", JwtUtils.getUsername(token));
+            Long userId = jwtUtils.getUserId(token);
+            if (userId == null) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED);
+            }
 
-            String userType = JwtUtils.getUserType(token);
+            // 会话校验：登出/重新登录后旧 token 必须失效
+            String cachedToken = stringRedisTemplate.opsForValue().get(USER_TOKEN_PREFIX + userId);
+            if (!StringUtils.hasText(cachedToken) || !cachedToken.equals(token)) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED);
+            }
+
+            request.setAttribute("userId", userId);
+            request.setAttribute("username", jwtUtils.getUsername(token));
+
+            String userType = jwtUtils.getUserType(token);
             request.setAttribute("userType", userType);
 
             if (handler instanceof HandlerMethod handlerMethod) {
@@ -56,7 +83,8 @@ public class JwtInterceptor implements HandlerInterceptor {
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {
-            throw new BusinessException(ErrorCode.TOKEN_INVALID);
+            // JWT 过期/签名错误/格式错误等统一按未登录处理，前端据 401 清会话并跳登录
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
     }
 }

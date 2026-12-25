@@ -36,4 +36,15 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
      * @return 影响行数（1 表示成功，0 表示余额不足）
      */
     int deductHours(@Param("id") Long id, @Param("hours") int hours);
+
+    /**
+     * 原子增加用户课时（退款 / 充值共用）
+     * <p>
+     * UPDATE sys_user SET remaining_hours = COALESCE(remaining_hours, 0) + #{hours} WHERE id = #{id}
+     *
+     * @param id 用户 ID
+     * @param hours 增加的课时数（必须为正数）
+     * @return 影响行数（1 成功，0 用户不存在）
+     */
+    int addHours(@Param("id") Long id, @Param("hours") int hours);
 }

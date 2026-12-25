@@ -1,6 +1,7 @@
 package edu.scau.mis.lwt.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import edu.scau.mis.lwt.pojo.dto.AdminUserDTO;
 import edu.scau.mis.lwt.pojo.dto.LoginDTO;
 import edu.scau.mis.lwt.pojo.dto.RechargeDTO;
 import edu.scau.mis.lwt.pojo.dto.RegisterDTO;
@@ -28,6 +29,17 @@ public interface SysUserService extends IService<SysUser> {
      * @param registerDTO 注册信息（用户名、密码、用户类型等）
      */
     void register(RegisterDTO registerDTO);
+
+    /**
+     * 管理员创建用户（学生 / 教练 / 管理员）
+     * 统一走密码哈希与参数校验，修复“明文入库导致新用户无法登录”。
+     */
+    void createUser(AdminUserDTO adminUserDTO);
+
+    /**
+     * 退出登录：吊销当前用户的服务端会话令牌并清除在线标记
+     */
+    void logout(Long userId);
 
     /**
      * 获取用户信息

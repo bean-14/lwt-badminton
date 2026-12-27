@@ -1,0 +1,7 @@
+# 本机开发配置模板：复制为同目录下的 application-local.yml（已被 .gitignore 忽略，不会提交）
+# 之后启动后端无需再设置 DB_PASSWORD 等环境变量。换数据库/口令时只改 application-local.yml。
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/lwt_booking?useUnicode=true&characterEncoding=utf-8&allowPublicKeyRetrieval=true&useSSL=false
+    username: root
+    password: 你的MySQL密码

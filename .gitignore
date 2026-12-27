@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Local dev override（本机数据库口令等，不进版本库） ###
+**/application-local.yml

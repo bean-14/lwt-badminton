@@ -78,6 +78,15 @@ mysql -u root -p < sql/schema.sql
 | `JWT_SECRET` | 内置开发密钥 | JWT 签名密钥，**生产必须配置 ≥32 字节随机值** |
 | `JWT_EXPIRATION` | `86400000` | JWT 有效期（毫秒，默认 24h） |
 
+**本机开箱即用（推荐）**：`application.yml` 默认激活 `local` profile，会读取同目录下被 `.gitignore` 忽略的 `application-local.yml`。
+本机已经创建该文件（写入本机 MySQL 口令），所以**直接启动即可，不需要手动设置 `DB_PASSWORD`**。
+换机器/换口令时：复制 `application-local.yml.example` 为 `application-local.yml`，填入你的 MySQL 密码即可（模板见
+`lwt-server/src/main/resources/application-local.yml.example`）。没有该文件的环境会回退到 `application.yml` 默认值或环境变量。
+
+> 常见故障：管理端登录提示“请求失败”，且各列表页都报错——通常是后端连不上 MySQL（`/auth/login` 返回 `code:500 "System error"`）。
+> 检查后端日志里的 `Access denied for user 'root'` / Hikari 连接错误，确认 `application-local.yml`（或 `DB_PASSWORD`）与本机 MySQL 口令一致；改完重启后端即可。
+> 注意不要再用“旧 jar / 旧 target”启动；修改配置或代码后请重新构建。
+
 依赖的中间件需提前启动：**MySQL 8、Redis（默认 localhost:6379）、RabbitMQ（默认 guest/guest，localhost:5672）**。
 登录会把会话令牌写入 Redis（`user:token:{userId}`），退出登录会吊销；Redis 不可用会导致登录/鉴权失败。
 
@@ -87,13 +96,11 @@ mysql -u root -p < sql/schema.sql
 # 1) 初始化数据库（首次或需要重置演示数据时）
 mysql -u root -p < sql/schema.sql
 
-# 2) 设置本机数据库密码（PowerShell）
-$env:DB_PASSWORD = '你的MySQL密码'
-
-# 3) 构建并启动
+# 2) 构建并启动（本机已配置 application-local.yml，无需再设置环境变量）
 .\mvnw.cmd clean package -DskipTests
 java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 # 或：.\mvnw.cmd -pl lwt-server -am spring-boot:run
+# 如需改用环境变量：$env:DB_PASSWORD = '你的MySQL密码'，再启动
 ```
 
 服务端口：`http://localhost:8080`。Web 前端默认 `VITE_API_URL=http://localhost:8080`；小程序的 `BASE_URL` 在 `lwt-badminton-wechat/utils/config.js`。
@@ -134,19 +141,28 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 
 ## 测试 / 验证
 
-仓库提供两个可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：
+仓库提供三个可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：
 
 ```powershell
 # 先重置演示库
 mysql -u root -p < sql/schema.sql
-$env:DB_PASSWORD = '你的MySQL密码'
 powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1   # 86 项：鉴权/注册限制/脱敏/排课冲突/N 学生预约/扣课时/请假/通知/统计/分页等
 node scripts/ws-smoke.mjs                                       # 15 项：STOMP 连接、管理员/教练/学生推送、越权订阅/伪造 SEND 拒绝
 ```
 
-最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）。
+Web 端 UI 冒烟（无头 Edge + CDP，验证登录、管理端/学生端各页面、翻页与请求失败）：
 
-- Web 前端：`pnpm exec tsc --noEmit` 通过；`vite build` 在当前沙箱因 esbuild 子进程权限（EPERM）未能执行，建议在普通终端运行 `pnpm build` 复核。
+```powershell
+# 先启动 Web 前端（默认 8848）与一个开启远程调试的 Edge：
+#   msedge --headless=new --remote-debugging-port=9231 --remote-allow-origins=* --user-data-dir=<临时目录> about:blank
+$env:LWT_UI_URL = 'http://127.0.0.1:8848'
+$env:LWT_CDP_URL = 'http://127.0.0.1:9231'
+node scripts/ui-smoke.mjs
+```
+
+最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**，含 17 条场地数据下点击翻到第 2 页的验证。
+
+- Web 前端：`pnpm typecheck`（`tsc --noEmit && vue-tsc --noEmit --skipLibCheck`）通过；`pnpm exec vite build` 通过。
 - 小程序：全部 JS `node --check` 通过（未在微信开发者工具/真机运行）。
 - 仓库暂无 JUnit 自动化测试（`src/test` 不存在）；当前验证为上述脚本级冒烟 + 只读审查。
 

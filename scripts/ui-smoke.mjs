@@ -1,0 +1,220 @@
+// LWT Web 端 UI 冒烟（通过 Edge CDP 驱动，验证登录 + 各分页页面无控制台错误/请求失败）
+// 用法：
+//   node scripts/ui-smoke.mjs --url http://127.0.0.1:8849 --cdp http://127.0.0.1:9223 --user admin --pass admin123
+// 前置：已用 --remote-debugging-port=9223 启动无头 Edge；Vite 开发服务运行在 --url。
+const args = Object.fromEntries(
+  process.argv.slice(2).map(a => {
+    const i = a.indexOf('=');
+    return i > 0 ? [a.slice(0, i), a.slice(i + 1)] : [a.replace(/^--/, ''), '1'];
+  })
+);
+const BASE = (process.env.LWT_UI_URL || args.url || 'http://127.0.0.1:8849').replace(/\/$/, '');
+const CDP = (process.env.LWT_CDP_URL || args.cdp || 'http://127.0.0.1:9223').replace(/\/$/, '');
+const USER = args.user || 'admin';
+const PASS = args.pass || 'admin123';
+
+let pass = 0, fail = 0;
+const failures = [];
+function check(name, cond, detail = '') {
+  if (cond) { pass++; console.log('  PASS  ' + name); }
+  else { fail++; failures.push(name); console.log('  FAIL  ' + name + (detail ? '  ' + detail : '')); }
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const ver = await (await fetch(CDP + '/json/version')).json();
+const ws = new WebSocket(ver.webSocketDebuggerUrl);
+await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+
+let seq = 0;
+const pending = new Map();
+const events = { exceptions: [], consoleErrors: [], logErrors: [], badResponses: [], failedRequests: [] };
+ws.onmessage = ev => {
+  const msg = JSON.parse(ev.data);
+  if (msg.id) {
+    const p = pending.get(msg.id);
+    if (p) { pending.delete(msg.id); msg.error ? p.reject(new Error(JSON.stringify(msg.error))) : p.resolve(msg.result); }
+    return;
+  }
+  const m = msg.method, p = msg.params || {};
+  if (m === 'Runtime.exceptionThrown') {
+    events.exceptions.push((p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || '').slice(0, 500));
+  } else if (m === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(p.type)) {
+    events.consoleErrors.push(`[${p.type}] ` + (p.args || []).map(a => a.value ?? a.description ?? a.type).join(' ').slice(0, 500));
+  } else if (m === 'Log.entryAdded' && ['error'].includes(p.entry?.level)) {
+    events.logErrors.push((p.entry?.text || '').slice(0, 500) + (p.entry?.url ? ' @' + p.entry.url : ''));
+  } else if (m === 'Network.responseReceived') {
+    const resp = p.response || {};
+    if (resp.status >= 400) events.badResponses.push(`${resp.status} ${resp.url}`);
+  } else if (m === 'Network.loadingFailed') {
+    if (!p.canceled) events.failedRequests.push((p.errorText || 'failed') + ' ' + (p.requestId || ''));
+  }
+};
+let pageSession = '';
+function send(method, params = {}, sessionId = '') {
+  return new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    const msg = { id, method, params };
+    if (sessionId) msg.sessionId = sessionId;
+    ws.send(JSON.stringify(msg));
+  });
+}
+function pageSend(method, params = {}) {
+  return send(method, params, pageSession);
+}
+async function evaluate(expression) {
+  const r = await pageSend('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) return { __error: r.exceptionDetails.exception?.description || r.exceptionDetails.text };
+  return r.result?.value;
+}
+async function navigate(url, wait = 2600) {
+  await pageSend('Page.navigate', { url });
+  await sleep(wait);
+}
+async function snapshot() {
+  return await evaluate(`(() => ({ href: location.href, hash: location.hash, text: (document.body.innerText || '').replace(/\\s+/g,' ').slice(0, 600), rows: document.querySelectorAll('.el-table__body-wrapper tbody tr').length, inputs: document.querySelectorAll('input').length }))()`);
+}
+function drainErrors(label) {
+  const snap = {
+    exceptions: events.exceptions.splice(0),
+    consoleErrors: events.consoleErrors.splice(0),
+    logErrors: events.logErrors.splice(0),
+    badResponses: events.badResponses.splice(0),
+    failedRequests: events.failedRequests.splice(0)
+  };
+  const total = snap.exceptions.length + snap.consoleErrors.length + snap.logErrors.length + snap.badResponses.length + snap.failedRequests.length;
+  if (total) {
+    console.log(`  [${label}] captured ${total} issue(s):`);
+    for (const e of snap.exceptions) console.log('    exception: ' + e);
+    for (const e of snap.consoleErrors) console.log('    console: ' + e);
+    for (const e of snap.logErrors) console.log('    log: ' + e);
+    for (const e of snap.badResponses) console.log('    badResponse: ' + e);
+    for (const e of snap.failedRequests) console.log('    failedRequest: ' + e);
+  }
+  return total;
+}
+
+const targets = await send('Target.getTargets');
+const pageTarget = targets.targetInfos.find(t => t.type === 'page');
+if (!pageTarget) throw new Error('no page target');
+pageSession = (await send('Target.attachToTarget', { targetId: pageTarget.targetId, flatten: true })).sessionId;
+await pageSend('Runtime.enable');
+await pageSend('Page.enable');
+await pageSend('Network.enable');
+await pageSend('Log.enable');
+
+console.log('\n=== 1. 登录页 ===');
+await navigate(BASE + '/#/login', 3000);
+let s = await snapshot();
+check('登录页已加载（存在账号/密码输入框）', s.inputs >= 2, JSON.stringify(s).slice(0, 200));
+drainErrors('login-load');
+
+const fill = await evaluate(`(() => {
+  const setVal = (el, v) => { const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; setter.call(el, v); el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); el.dispatchEvent(new Event('blur', {bubbles:true})); };
+  const ins = [...document.querySelectorAll('input')];
+  const u = ins.find(i => i.placeholder === '账号') || ins[0];
+  const p = ins.find(i => i.placeholder === '密码') || ins[1];
+  if (!u || !p) return { error: 'inputs not found', placeholders: ins.map(i => i.placeholder) };
+  setVal(u, ${JSON.stringify(USER)});
+  setVal(p, ${JSON.stringify(PASS)});
+  const btn = [...document.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '登录');
+  if (!btn) return { error: 'login button not found' };
+  btn.click();
+  return { ok: true };
+})()`);
+check('填写账号密码并点击登录', fill && fill.ok, JSON.stringify(fill));
+await sleep(4200);
+s = await snapshot();
+check('登录成功并进入管理端首页', s.hash.includes('/admin/'), `hash=${s.hash} text=${(s.text || '').slice(0, 120)}`);
+drainErrors('login-submit');
+
+console.log('\n=== 2. 管理端各页面 + 分页 ===');
+const routes = [
+  ['#/admin/dashboard', '看板'],
+  ['#/admin/venues', '场地管理'],
+  ['#/admin/users', '用户管理'],
+  ['#/admin/recharge', '课时充值'],
+  ['#/notifications', '通知中心'],
+  ['#/welcome', '欢迎页']
+];
+for (const [hash, name] of routes) {
+  await navigate(BASE + '/' + hash, 2800);
+  s = await snapshot();
+  const ok = s.hash.includes(hash.replace('#', '')) && !/请求失败|获取.*失败|加载失败/.test(s.text || '');
+  check(`${name} 页面加载正常（${hash}）`, ok, `hash=${s.hash} text=${(s.text || '').slice(0, 140)}`);
+  const issues = drainErrors(name);
+  check(`${name} 无控制台异常/失败请求`, issues === 0, `issues=${issues}`);
+}
+
+// 分页交互：场地管理（5 条时应有分页但仅 1 页）；用户管理
+console.log('\n=== 3. 分页控件交互 ===');
+await navigate(BASE + '/#/admin/venues', 2600);
+s = await snapshot();
+check('场地管理表格有数据', s.rows > 0, `rows=${s.rows}`);
+const pager = await evaluate(`(() => { const el = document.querySelector('.el-pagination'); return el ? { text: el.innerText.replace(/\\s+/g,' ').trim().slice(0,120), nextDisabled: document.querySelector('.el-pagination .btn-next')?.disabled } : null; })()`);
+check('场地管理存在分页控件', !!pager, JSON.stringify(pager));
+console.log('  pager=' + JSON.stringify(pager));
+drainErrors('venues-pagination');
+const nextV = await evaluate(`(() => { const b = document.querySelector('.el-pagination .btn-next'); if (!b) return { no: true }; if (b.disabled) return { disabled: true }; b.click(); return { clicked: true }; })()`);
+if (nextV && nextV.clicked) {
+  await sleep(2200);
+  s = await snapshot();
+  const curV = await evaluate(`(() => (document.querySelector('.el-pager li.is-active')?.innerText || '').trim())()`);
+  check('场地管理可翻到第 2 页（页码=2 且有数据）', curV === '2' && s.rows > 0, `page=${curV} rows=${s.rows}`);
+  const issuesV2 = drainErrors('venues-page2');
+  check('场地管理第 2 页无控制台异常/失败请求', issuesV2 === 0, `issues=${issuesV2}`);
+} else {
+  console.log('  [venues] 仅 1 页（next disabled/no next button），跳过翻页验证');
+}
+
+await navigate(BASE + '/#/admin/users', 2600);
+s = await snapshot();
+check('用户管理表格有数据', s.rows > 0, `rows=${s.rows}`);
+const pager2 = await evaluate(`(() => { const el = document.querySelector('.el-pagination'); return el ? { text: el.innerText.replace(/\\s+/g,' ').trim().slice(0,120), total: el.querySelector('.el-pagination__total')?.innerText } : null; })()`);
+check('用户管理存在分页控件', !!pager2, JSON.stringify(pager2));
+console.log('  pager=' + JSON.stringify(pager2));
+drainErrors('users-pagination');
+const nextU = await evaluate(`(() => { const b = document.querySelector('.el-pagination .btn-next'); if (!b) return { no: true }; if (b.disabled) return { disabled: true }; b.click(); return { clicked: true }; })()`);
+if (nextU && nextU.clicked) {
+  await sleep(2200);
+  s = await snapshot();
+  const curU = await evaluate(`(() => (document.querySelector('.el-pager li.is-active')?.innerText || '').trim())()`);
+  check('用户管理可翻到第 2 页（页码=2 且有数据）', curU === '2' && s.rows > 0, `page=${curU} rows=${s.rows}`);
+  const issuesU2 = drainErrors('users-page2');
+  check('用户管理第 2 页无控制台异常/失败请求', issuesU2 === 0, `issues=${issuesU2}`);
+} else {
+  console.log('  [users] 仅 1 页（next disabled/no next button），跳过翻页验证');
+}
+
+// 学生/教练页面（重新登录为 student）
+console.log('\n=== 4. 学生端页面（重新登录 student1） ===');
+await evaluate(`(() => { localStorage.clear(); sessionStorage.clear(); document.cookie.split(';').forEach(c => { document.cookie = c.split('=')[0].trim() + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/'; }); return true; })()`);
+await navigate(BASE + '/#/login', 2600);
+const fill2 = await evaluate(`(() => {
+  const setVal = (el, v) => { const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; setter.call(el, v); el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); el.dispatchEvent(new Event('blur', {bubbles:true})); };
+  const ins = [...document.querySelectorAll('input')];
+  const u = ins.find(i => i.placeholder === '账号') || ins[0];
+  const p = ins.find(i => i.placeholder === '密码') || ins[1];
+  setVal(u, 'student1'); setVal(p, 'student123');
+  [...document.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '登录')?.click();
+  return { u: !!u, p: !!p };
+})()`);
+check('学生登录表单填写', !!(fill2 && fill2.u && fill2.p), JSON.stringify(fill2));
+await sleep(4200);
+s = await snapshot();
+check('学生登录进入学生端', s.hash.includes('/student/'), `hash=${s.hash} text=${(s.text || '').slice(0, 100)}`);
+drainErrors('student-login');
+for (const [hash, name] of [['#/student/schedules', '可预约时段'], ['#/student/bookings', '我的预约'], ['#/student/history', '上课历史'], ['#/student/info', '个人信息']]) {
+  await navigate(BASE + '/' + hash, 2800);
+  s = await snapshot();
+  const ok = s.hash.includes(hash.replace('#', '')) && !/请求失败|获取.*失败|加载失败/.test(s.text || '');
+  check(`学生端 ${name} 页面正常`, ok, `hash=${s.hash} text=${(s.text || '').slice(0, 140)}`);
+  const issues = drainErrors(name);
+  check(`学生端 ${name} 无控制台异常/失败请求`, issues === 0, `issues=${issues}`);
+}
+
+console.log('\n============================================================');
+console.log(`UI 冒烟汇总：PASS=${pass}  FAIL=${fail}`);
+if (fail) { console.log('失败项：\n - ' + failures.join('\n - ')); process.exitCode = 1; }
+ws.close();
+process.exit(fail ? 1 : 0);

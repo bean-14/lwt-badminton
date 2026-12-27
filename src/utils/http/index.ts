@@ -38,7 +38,9 @@ const defaultConfig: AxiosRequestConfig = {
 
 /** 登录/注册接口本身不参与“登录失效跳登录”的处理 */
 function isAuthEndpoint(url?: string): boolean {
-  return !!url && ["/auth/login", "/auth/register"].some(path => url.endsWith(path));
+  return (
+    !!url && ["/auth/login", "/auth/register"].some(path => url.endsWith(path))
+  );
 }
 
 class PureHttp {

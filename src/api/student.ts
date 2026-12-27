@@ -8,12 +8,7 @@ import type {
   StudentInfo
 } from "./types";
 
-export type {
-  BookingVO,
-  CoachInfo,
-  ScheduleVO,
-  StudentInfo
-} from "./types";
+export type { BookingVO, CoachInfo, ScheduleVO, StudentInfo } from "./types";
 export type { PageQuery, PageResult } from "./types";
 
 /** 查看可预约时段（分页，PageHelper；status 表示排课启停，不再有“已满”语义） */
@@ -31,9 +26,7 @@ export const bookApi = (scheduleId: number) => {
 };
 
 /** 查看我的预约（分页，PageHelper；不传 date 即全部日期） */
-export const getMyBookingsApi = (
-  params?: { date?: string } & PageQuery
-) => {
+export const getMyBookingsApi = (params?: { date?: string } & PageQuery) => {
   return http.request<PageResult<BookingVO>>("get", "/student/bookings", {
     params
   });

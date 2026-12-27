@@ -27,9 +27,7 @@ export const addScheduleApi = (data: {
 };
 
 /** 查看我的排课（分页，PageHelper） */
-export const getMySchedulesApi = (
-  params?: { date?: string } & PageQuery
-) => {
+export const getMySchedulesApi = (params?: { date?: string } & PageQuery) => {
   return http.request<PageResult<ScheduleVO>>("get", "/coach/schedules", {
     params
   });
@@ -37,11 +35,9 @@ export const getMySchedulesApi = (
 
 /** 启用/禁用排课时段（启用时后端会校验冲突） */
 export const toggleScheduleApi = (scheduleId: number, enable: boolean) => {
-  return http.request<null>(
-    "put",
-    `/coach/schedule/${scheduleId}/toggle`,
-    { params: { enable } }
-  );
+  return http.request<null>("put", `/coach/schedule/${scheduleId}/toggle`, {
+    params: { enable }
+  });
 };
 
 /** 删除排课时段（含有效预约的时段会被后端拦截） */
@@ -50,9 +46,7 @@ export const deleteScheduleApi = (scheduleId: number) => {
 };
 
 /** 查看预约列表（分页，PageHelper） */
-export const getCoachBookingsApi = (
-  params?: { date?: string } & PageQuery
-) => {
+export const getCoachBookingsApi = (params?: { date?: string } & PageQuery) => {
   return http.request<PageResult<BookingVO>>("get", "/coach/bookings", {
     params
   });

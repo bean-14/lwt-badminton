@@ -9,12 +9,7 @@ import {
 import { useMultiTagsStoreHook } from "./multiTags";
 import { useNotificationStoreHook } from "./notification";
 import { disconnectNotificationSocket } from "@/utils/stomp";
-import {
-  loginApi,
-  logoutApi,
-  setOnlineApi,
-  getUserInfoApi
-} from "@/api/user";
+import { loginApi, logoutApi, setOnlineApi, getUserInfoApi } from "@/api/user";
 import { type DataInfo, setToken, removeToken, userKey } from "@/utils/auth";
 
 export const useUserStore = defineStore({

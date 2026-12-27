@@ -55,11 +55,7 @@
       >
         <el-table-column label="状态" width="86">
           <template #default="{ row }">
-            <el-tag
-              v-if="Number(row.isRead) === 0"
-              type="danger"
-              size="small"
-            >
+            <el-tag v-if="Number(row.isRead) === 0" type="danger" size="small">
               未读
             </el-tag>
             <el-tag v-else type="info" size="small" effect="plain">已读</el-tag>

@@ -79,7 +79,11 @@ export class StompClient {
   /** 开始连接（幂等：已连接/重连中时重复调用不会新建连接） */
   connect(): void {
     this.stopped = false;
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+    if (
+      this.ws &&
+      (this.ws.readyState === WebSocket.OPEN ||
+        this.ws.readyState === WebSocket.CONNECTING)
+    ) {
       return;
     }
     if (this.reconnectTimer) return;
@@ -225,8 +229,11 @@ export class StompClient {
 
     const lines = frame.split(/\r?\n/);
     const command = lines[0].trim();
-    const headerEnd = lines.findIndex((line, index) => index > 0 && line === "");
-    const headerLines = headerEnd === -1 ? lines.slice(1) : lines.slice(1, headerEnd);
+    const headerEnd = lines.findIndex(
+      (line, index) => index > 0 && line === ""
+    );
+    const headerLines =
+      headerEnd === -1 ? lines.slice(1) : lines.slice(1, headerEnd);
     const body = headerEnd === -1 ? "" : lines.slice(headerEnd + 1).join("\n");
 
     const headers: Record<string, string> = {};

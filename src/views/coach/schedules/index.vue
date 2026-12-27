@@ -45,7 +45,9 @@
         </el-table-column>
         <el-table-column label="已约人数" min-width="90">
           <template #default="{ row }">
-            <span class="text-gray-600">已约 {{ row.bookedCount ?? 0 }} 人</span>
+            <span class="text-gray-600"
+              >已约 {{ row.bookedCount ?? 0 }} 人</span
+            >
           </template>
         </el-table-column>
         <el-table-column label="启用状态" min-width="130">
@@ -56,8 +58,7 @@
                 :loading="togglingId === row.id"
                 :disabled="togglingId !== null && togglingId !== row.id"
                 @change="
-                  (val: boolean | string | number) =>
-                    handleToggle(row, !!val)
+                  (val: boolean | string | number) => handleToggle(row, !!val)
                 "
               />
               <span

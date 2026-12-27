@@ -37,8 +37,7 @@ export const useNotificationStore = defineStore({
   getters: {
     unreadCount: state =>
       state.list.filter(item => Number(item.isRead) === 0).length,
-    unreadList: state =>
-      state.list.filter(item => Number(item.isRead) === 0)
+    unreadList: state => state.list.filter(item => Number(item.isRead) === 0)
   },
   actions: {
     /** 拉取通知列表（失败静默，不打断页面） */
@@ -107,7 +106,9 @@ export const useNotificationStore = defineStore({
     /** 处理 WebSocket 推送事件 */
     handleEvent(payload: NotificationEvent | string) {
       const event: NotificationEvent =
-        typeof payload === "string" ? { type: payload } : payload || { type: "" };
+        typeof payload === "string"
+          ? { type: payload }
+          : payload || { type: "" };
       const meta = getNotificationTypeMeta(event.type);
       const title = event.title || meta.title;
       const content = event.message || buildNotificationContent(event);

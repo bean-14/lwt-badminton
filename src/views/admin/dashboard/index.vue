@@ -21,7 +21,8 @@
         </el-form-item>
       </el-form>
       <div class="text-xs text-gray-400">
-        统计口径：以下“已上课/已完成”仅统计状态为 completed 的预约；场地/教练/学生数为原始总数（不受日期与预约状态影响）。
+        统计口径：以下“已上课/已完成”仅统计状态为 completed
+        的预约；场地/教练/学生数为原始总数（不受日期与预约状态影响）。
       </div>
     </el-card>
 
@@ -80,7 +81,9 @@
           <template #header>
             <div class="flex items-center justify-between">
               <span class="font-semibold">场地使用统计</span>
-              <span class="text-xs text-gray-400">仅统计已上课（completed）</span>
+              <span class="text-xs text-gray-400"
+                >仅统计已上课（completed）</span
+              >
             </div>
           </template>
           <el-table :data="venueStatsList" stripe empty-text="暂无已上课程">
@@ -106,7 +109,9 @@
           <template #header>
             <div class="flex items-center justify-between">
               <span class="font-semibold">教练授课统计</span>
-              <span class="text-xs text-gray-400">仅统计已上课（completed）</span>
+              <span class="text-xs text-gray-400"
+                >仅统计已上课（completed）</span
+              >
             </div>
           </template>
           <el-table :data="coachStatsList" stripe empty-text="暂无已上课程">

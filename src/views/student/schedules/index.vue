@@ -57,7 +57,9 @@
         </el-table-column>
         <el-table-column label="已约人数" min-width="90">
           <template #default="{ row }">
-            <span class="text-gray-600">已约 {{ row.bookedCount ?? 0 }} 人</span>
+            <span class="text-gray-600"
+              >已约 {{ row.bookedCount ?? 0 }} 人</span
+            >
           </template>
         </el-table-column>
         <el-table-column label="状态" min-width="100">
@@ -115,10 +117,16 @@
           <p>场地：{{ selectedSchedule?.venueName }}</p>
           <p>日期：{{ selectedSchedule?.scheduleDate }}</p>
           <p>
-            时间：{{ formatTimeRange(selectedSchedule?.startTime, selectedSchedule?.endTime) }}
+            时间：{{
+              formatTimeRange(
+                selectedSchedule?.startTime,
+                selectedSchedule?.endTime
+              )
+            }}
           </p>
           <p class="text-sm mt-2">
-            当前已约 {{ selectedSchedule?.bookedCount ?? 0 }} 人，同一时段可多人预约
+            当前已约
+            {{ selectedSchedule?.bookedCount ?? 0 }} 人，同一时段可多人预约
           </p>
         </div>
       </div>

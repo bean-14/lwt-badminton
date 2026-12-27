@@ -60,7 +60,10 @@ async function handleReadAll() {
         store.unreadCount !== 0 && 'mr-[10px]'
       ]"
     >
-      <el-badge :value="store.unreadCount === 0 ? '' : store.unreadCount" :max="99">
+      <el-badge
+        :value="store.unreadCount === 0 ? '' : store.unreadCount"
+        :max="99"
+      >
         <span class="header-notice-icon">
           <IconifyIconOffline :icon="BellIcon" />
         </span>
@@ -81,7 +84,12 @@ async function handleReadAll() {
             >
               全部已读
             </el-button>
-            <el-button text type="primary" size="small" @click="goNotifications">
+            <el-button
+              text
+              type="primary"
+              size="small"
+              @click="goNotifications"
+            >
               查看全部
             </el-button>
           </div>

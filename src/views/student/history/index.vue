@@ -22,7 +22,10 @@
         </el-table-column>
         <el-table-column label="状态" min-width="90">
           <template #default="{ row }">
-            <el-tag :type="getBookingStatus(row.status || 'completed').type" size="small">
+            <el-tag
+              :type="getBookingStatus(row.status || 'completed').type"
+              size="small"
+            >
               {{ getBookingStatus(row.status || "completed").label }}
             </el-tag>
           </template>

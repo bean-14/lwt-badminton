@@ -136,7 +136,11 @@ import {
 } from "@/api/student";
 import type { BookingVO } from "@/api/student";
 import { getBookingStatus } from "@/utils/bookingStatus";
-import { formatDateTime, formatTimeRange, isDateAfterToday } from "@/utils/date";
+import {
+  formatDateTime,
+  formatTimeRange,
+  isDateAfterToday
+} from "@/utils/date";
 import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
 import { emitter } from "@/utils/mitt";
 
@@ -257,9 +261,7 @@ async function handleLeave(row: BookingVO) {
     const isAdvance = isDateAfterToday(row.scheduleDate);
     await leaveBookingApi(row.id, reason);
     ElMessage.success(
-      isAdvance
-        ? "请假成功，已退还 1 课时"
-        : "请假申请已提交，等待教练审批"
+      isAdvance ? "请假成功，已退还 1 课时" : "请假申请已提交，等待教练审批"
     );
     fetchBookings();
   } catch (e: any) {

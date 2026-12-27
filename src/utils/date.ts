@@ -11,10 +11,7 @@ export function formatLocalDate(date: Date = new Date()): string {
 }
 
 /** 把后端时间字符串（ISO / 带 T / 带毫秒）格式化为 `YYYY-MM-DD HH:mm:ss` */
-export function formatDateTime(
-  value?: string | null,
-  fallback = "--"
-): string {
+export function formatDateTime(value?: string | null, fallback = "--"): string {
   if (!value) return fallback;
   const text = String(value)
     .replace("T", " ")

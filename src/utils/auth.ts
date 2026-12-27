@@ -36,18 +36,20 @@ export function setToken(data: {
   userType: string;
   nickname?: string;
 }) {
-  const expires = Date.now() + 24 * 60 * 60 * 1000;
+  // 登录令牌有效期 6 小时，与后端 JWT / Redis 会话有效期保持一致
+  const TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
+  const expires = Date.now() + TOKEN_TTL_MS;
   const cookieString = JSON.stringify({
     accessToken: data.token,
     expires
   });
-  // 仅cookie存储token，过期时间与后端JWT一致（1天）
+  // 仅cookie存储token，过期时间与后端JWT一致（6小时）
   Cookies.set(TokenKey, cookieString, {
-    expires: 1,
+    expires: new Date(expires),
     sameSite: "strict"
   });
   Cookies.set(multipleTabsKey, "true", {
-    expires: 1,
+    expires: new Date(expires),
     sameSite: "strict"
   });
 

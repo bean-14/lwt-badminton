@@ -114,6 +114,14 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 | student1 | student123 | 学生 | 10 |
 | student2 | student123 | 学生 | 5 |
 
+> 2026-12-27 已把原 `lwt` 库的数据映射迁移进 `lwt_booking`（保留以上演示账号，新增以下迁移账号）：
+> - 教练：`coach3`（测试教练）、`coach4`（黄教练）、`coach5`（林教练），口令 `coach123`
+> - 学生：`student3`～`student12`（王小明、李小红、张小强、刘小芳、赵大宝、钱二宝、孙三宝、周小杰、吴小丽、郑小天），口令 `student123`，课时来自原 `credit_accounts.balance`
+>
+> 迁移前数据：3 个场地（演示馆/练习场B/流星雨）、95 条历史排课、6 条已完成预约、3 条充值记录、9 条通知。
+> 完整字段映射、未迁移表（旧代码无对应模型）与备份位置见 `review/lwt-data-migration-2026-12-27.md`；
+> 迁移脚本 `scripts/migrate_lwt_to_lwt_booking.sql`（只增不删、可重复执行）。源 `lwt` 库未被修改。
+
 > 默认口令是公开的初始化口令，仅用于本地演示/验收；正式环境请修改口令与 `JWT_SECRET`。
 > 管理员在后台新增的用户由后端做 MD5 哈希后入库，可直接登录。
 

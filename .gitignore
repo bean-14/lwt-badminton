@@ -34,3 +34,6 @@ build/
 
 ### Local dev override（本机数据库口令等，不进版本库） ###
 **/application-local.yml
+
+### 本地数据库备份（迁移前快照，不进版本库） ###
+backup/

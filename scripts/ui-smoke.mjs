@@ -146,6 +146,26 @@ for (const [hash, name] of routes) {
   check(`${name} 无控制台异常/失败请求`, issues === 0, `issues=${issues}`);
 }
 
+console.log('\n=== 2.1 管理端数据看板：三块统计图表 + 明细 ===');
+await navigate(BASE + '/#/admin/dashboard', 3200);
+const dashInfo = await evaluate(`(() => {
+  const text = (document.body.innerText || '').replace(/\\s+/g, ' ');
+  return { text: text.slice(0, 3000), canvas: document.querySelectorAll('canvas').length };
+})()`);
+check(
+  '看板包含 场地使用统计 / 教练上课统计 / 学生上课统计',
+  /场地使用统计/.test(dashInfo.text) && /教练上课统计/.test(dashInfo.text) && /学生上课统计/.test(dashInfo.text),
+  (dashInfo.text || '').slice(0, 200)
+);
+check('看板三个 ECharts 图表已渲染（canvas >= 3）', dashInfo.canvas >= 3, `canvas=${dashInfo.canvas}`);
+check(
+  '看板显示迁移后的统计明细（演示馆 / 黄教练 / 王小明）',
+  /演示馆/.test(dashInfo.text) && /黄教练/.test(dashInfo.text) && /王小明/.test(dashInfo.text),
+  (dashInfo.text || '').slice(0, 300)
+);
+const dashIssues = drainErrors('dashboard-charts');
+check('看板图表渲染无控制台异常/失败请求', dashIssues === 0, `issues=${dashIssues}`);
+
 // 分页交互：场地管理（5 条时应有分页但仅 1 页）；用户管理
 console.log('\n=== 3. 分页控件交互 ===');
 await navigate(BASE + '/#/admin/venues', 2600);

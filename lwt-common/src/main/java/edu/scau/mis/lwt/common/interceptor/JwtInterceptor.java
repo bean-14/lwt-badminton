@@ -3,6 +3,7 @@ package edu.scau.mis.lwt.common.interceptor;
 import edu.scau.mis.lwt.common.annotation.RequireRole;
 import edu.scau.mis.lwt.common.exception.BusinessException;
 import edu.scau.mis.lwt.common.exception.ErrorCode;
+import edu.scau.mis.lwt.common.security.UserSessionValidator;
 import edu.scau.mis.lwt.common.utils.JwtUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,6 +33,10 @@ public class JwtInterceptor implements HandlerInterceptor {
 
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
+
+    /** server 模块提供；common 单独使用时可为空（退回仅 JWT + Redis 校验） */
+    @Autowired(required = false)
+    private UserSessionValidator userSessionValidator;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
@@ -66,6 +71,11 @@ public class JwtInterceptor implements HandlerInterceptor {
 
             String userType = jwtUtils.getUserType(token);
             request.setAttribute("userType", userType);
+
+            // 账号被禁用/删除或角色被修改后，旧 token 立即失效
+            if (userSessionValidator != null && !userSessionValidator.isActive(userId, userType)) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED);
+            }
 
             if (handler instanceof HandlerMethod handlerMethod) {
                 RequireRole requireRole = handlerMethod.getMethodAnnotation(RequireRole.class);

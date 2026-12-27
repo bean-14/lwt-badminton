@@ -76,7 +76,7 @@ mysql -u root -p < sql/schema.sql
 | `DB_USERNAME` | `root` | MySQL 用户 |
 | `DB_PASSWORD` | `123456` | MySQL 密码（请按本机实际设置） |
 | `JWT_SECRET` | 内置开发密钥 | JWT 签名密钥，**生产必须配置 ≥32 字节随机值** |
-| `JWT_EXPIRATION` | `86400000` | JWT 有效期（毫秒，默认 24h） |
+| `JWT_EXPIRATION` | `21600000` | JWT 有效期（毫秒，默认 **6h**；Web 端 Cookie / Redis 会话同步为 6h） |
 
 **本机开箱即用（推荐）**：`application.yml` 默认激活 `local` profile，会读取同目录下被 `.gitignore` 忽略的 `application-local.yml`。
 本机已经创建该文件（写入本机 MySQL 口令），所以**直接启动即可，不需要手动设置 `DB_PASSWORD`**。
@@ -89,6 +89,7 @@ mysql -u root -p < sql/schema.sql
 
 依赖的中间件需提前启动：**MySQL 8、Redis（默认 localhost:6379）、RabbitMQ（默认 guest/guest，localhost:5672）**。
 登录会把会话令牌写入 Redis（`user:token:{userId}`），退出登录会吊销；Redis 不可用会导致登录/鉴权失败。
+Web 端登录令牌有效期 **6 小时**：后端 JWT 过期时间、Redis 会话 TTL、前端 Cookie/本地过期时间保持一致；过期后请求返回 401，前端自动清会话并跳转登录页。
 
 ## 运行
 

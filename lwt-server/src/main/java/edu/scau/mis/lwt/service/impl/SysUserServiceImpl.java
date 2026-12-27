@@ -34,6 +34,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     /** 与 JwtInterceptor 中的会话 key 保持一致 */
     private static final String USER_TOKEN_PREFIX = "user:token:";
     private static final String USER_ONLINE_PREFIX = "user_online:";
+    /** 登录令牌有效期（小时），与 jwt.expiration / 前端 Web 登录有效期保持一致 */
+    private static final int TOKEN_TTL_HOURS = 6;
 
     /** 允许自助注册的角色：管理员只能由初始化数据或后台创建 */
     private static final Set<String> SELF_REGISTER_ROLES = Set.of("student", "coach");
@@ -75,7 +77,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         }
 
         String token = jwtUtils.generateToken(user.getId(), user.getUsername(), user.getUserType());
-        stringRedisTemplate.opsForValue().set(USER_TOKEN_PREFIX + user.getId(), token, 1, TimeUnit.DAYS);
+        stringRedisTemplate.opsForValue().set(USER_TOKEN_PREFIX + user.getId(), token, TOKEN_TTL_HOURS, TimeUnit.HOURS);
 
         return Map.of("token", token, "userId", user.getId(), "userType", user.getUserType());
     }

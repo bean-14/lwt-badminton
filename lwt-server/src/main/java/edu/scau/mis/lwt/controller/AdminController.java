@@ -13,7 +13,6 @@ import edu.scau.mis.lwt.pojo.dto.RechargeDTO;
 import edu.scau.mis.lwt.pojo.entity.Booking;
 import edu.scau.mis.lwt.pojo.entity.SysUser;
 import edu.scau.mis.lwt.pojo.entity.Venue;
-import edu.scau.mis.lwt.pojo.vo.BookingVO;
 import edu.scau.mis.lwt.pojo.vo.CoachStatsVO;
 import edu.scau.mis.lwt.pojo.vo.StudentStatsVO;
 import edu.scau.mis.lwt.pojo.vo.VenueStatsVO;
@@ -21,12 +20,13 @@ import edu.scau.mis.lwt.service.BookingService;
 import edu.scau.mis.lwt.service.SysUserService;
 import edu.scau.mis.lwt.service.VenueService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.BeanUtils;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -200,28 +200,31 @@ public class AdminController extends BaseController {
         List<Booking> completedBookings = bookingMapper.selectList(wrapper);
         dashboard.put("totalBookings", completedBookings.size());
 
-        // 转换为VO并统计
-        List<BookingVO> bookingVOs = completedBookings.stream().map(b -> {
-            BookingVO vo = new BookingVO();
-            BeanUtils.copyProperties(b, vo);
-            SysUser student = sysUserService.getById(b.getStudentId());
-            vo.setStudentName(student != null && student.getNickname() != null ? student.getNickname() : "未知学生");
-            SysUser coach = sysUserService.getById(b.getCoachId());
-            vo.setCoachName(coach != null && coach.getNickname() != null ? coach.getNickname() : "未知教练");
-            Venue venue = venueService.getById(b.getVenueId());
-            vo.setVenueName(venue != null && venue.getName() != null ? venue.getName() : "未知场地");
-            return vo;
-        }).collect(Collectors.toList());
+        // 按 ID 聚合，再批量取名称，避免逐条查询（N+1）以及同名教练/场地被合并
+        Map<Long, Long> venueCounts = new LinkedHashMap<>();
+        Map<Long, Long> coachCounts = new LinkedHashMap<>();
+        for (Booking b : completedBookings) {
+            venueCounts.merge(b.getVenueId(), 1L, Long::sum);
+            coachCounts.merge(b.getCoachId(), 1L, Long::sum);
+        }
 
-        // 按场地统计预约数
-        Map<String, Long> venueStats = bookingVOs.stream()
-                .collect(Collectors.groupingBy(BookingVO::getVenueName, Collectors.counting()));
-        dashboard.put("venueStats", venueStats);
+        Map<Long, String> venueNames = new HashMap<>();
+        List<Long> venueIds = new ArrayList<>(venueCounts.keySet());
+        if (!venueIds.isEmpty()) {
+            for (Venue v : venueService.listByIds(venueIds)) {
+                venueNames.put(v.getId(), v.getName() == null ? "未知场地" : v.getName());
+            }
+        }
+        Map<Long, String> coachNames = new HashMap<>();
+        List<Long> coachIds = new ArrayList<>(coachCounts.keySet());
+        if (!coachIds.isEmpty()) {
+            for (SysUser u : sysUserService.listByIds(coachIds)) {
+                coachNames.put(u.getId(), u.getNickname() == null ? "未知教练" : u.getNickname());
+            }
+        }
 
-        // 按教练统计预约数
-        Map<String, Long> coachStats = bookingVOs.stream()
-                .collect(Collectors.groupingBy(BookingVO::getCoachName, Collectors.counting()));
-        dashboard.put("coachStats", coachStats);
+        dashboard.put("venueStats", buildStatsByName(venueCounts, venueNames, "未知场地"));
+        dashboard.put("coachStats", buildStatsByName(coachCounts, coachNames, "未知教练"));
 
         // 原始总数（不受预约统计口径影响），供看板卡片使用
         dashboard.put("totalVenues", venueService.count());
@@ -231,6 +234,31 @@ public class AdminController extends BaseController {
                 new LambdaQueryWrapper<SysUser>().eq(SysUser::getUserType, "student").eq(SysUser::getStatus, 1)));
 
         return Result.ok(dashboard);
+    }
+
+    /**
+     * 把“按 ID 的计数”转换为“按名称的计数”（按次数降序）。
+     * 当不同 ID 的名称重复时，追加 " #ID" 后缀避免被 Map 合并。
+     */
+    private Map<String, Long> buildStatsByName(Map<Long, Long> countsById,
+                                               Map<Long, String> namesById,
+                                               String fallbackName) {
+        Map<String, Integer> nameFrequency = new HashMap<>();
+        for (Long id : countsById.keySet()) {
+            String name = namesById.getOrDefault(id, fallbackName);
+            nameFrequency.merge(name, 1, Integer::sum);
+        }
+        Map<String, Long> result = new LinkedHashMap<>();
+        countsById.entrySet().stream()
+                .sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
+                .forEach(entry -> {
+                    String name = namesById.getOrDefault(entry.getKey(), fallbackName);
+                    if (nameFrequency.getOrDefault(name, 0) > 1) {
+                        name = name + " #" + entry.getKey();
+                    }
+                    result.put(name, entry.getValue());
+                });
+        return result;
     }
 
     /**

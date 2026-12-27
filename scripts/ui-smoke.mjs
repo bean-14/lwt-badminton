@@ -27,7 +27,7 @@ await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
 
 let seq = 0;
 const pending = new Map();
-const events = { exceptions: [], consoleErrors: [], logErrors: [], badResponses: [], failedRequests: [] };
+const events = { exceptions: [], consoleErrors: [], logErrors: [], badResponses: [], failedRequests: [], webSockets: [] };
 ws.onmessage = ev => {
   const msg = JSON.parse(ev.data);
   if (msg.id) {
@@ -47,6 +47,8 @@ ws.onmessage = ev => {
     if (resp.status >= 400) events.badResponses.push(`${resp.status} ${resp.url}`);
   } else if (m === 'Network.loadingFailed') {
     if (!p.canceled) events.failedRequests.push((p.errorText || 'failed') + ' ' + (p.requestId || ''));
+  } else if (m === 'Network.webSocketCreated') {
+    events.webSockets.push(p.url || '');
   }
 };
 let pageSession = '';
@@ -75,12 +77,13 @@ async function snapshot() {
   return await evaluate(`(() => ({ href: location.href, hash: location.hash, text: (document.body.innerText || '').replace(/\\s+/g,' ').slice(0, 600), rows: document.querySelectorAll('.el-table__body-wrapper tbody tr').length, inputs: document.querySelectorAll('input').length }))()`);
 }
 function drainErrors(label) {
+  const externalLogo = s => /api\.unisvg\.com/.test(s || '');
   const snap = {
     exceptions: events.exceptions.splice(0),
-    consoleErrors: events.consoleErrors.splice(0),
-    logErrors: events.logErrors.splice(0),
+    consoleErrors: events.consoleErrors.splice(0).filter(e => !externalLogo(e)),
+    logErrors: events.logErrors.splice(0).filter(e => !externalLogo(e)),
     badResponses: events.badResponses.splice(0),
-    failedRequests: events.failedRequests.splice(0)
+    failedRequests: events.failedRequests.splice(0).filter(e => !externalLogo(e))
   };
   const total = snap.exceptions.length + snap.consoleErrors.length + snap.logErrors.length + snap.badResponses.length + snap.failedRequests.length;
   if (total) {
@@ -127,6 +130,25 @@ await sleep(4200);
 s = await snapshot();
 check('登录成功并进入管理端首页', s.hash.includes('/admin/'), `hash=${s.hash} text=${(s.text || '').slice(0, 120)}`);
 drainErrors('login-submit');
+
+// 令牌 6h 有效期 + WebSocket 连接检查
+const authInfo = await evaluate(`(() => {
+  const m = document.cookie.match(/(?:^|; )authorized-token=([^;]*)/);
+  if (!m) return null;
+  try {
+    const d = JSON.parse(decodeURIComponent(m[1]));
+    return { expires: d.expires, now: Date.now(), token: d.accessToken };
+  } catch (e) { return { error: String(e) }; }
+})()`);
+const cookieTtlH = authInfo && authInfo.expires ? (authInfo.expires - authInfo.now) / 3600000 : -1;
+check('Web 登录 Cookie 有效期约 6 小时', cookieTtlH > 5.8 && cookieTtlH <= 6.1, `ttl=${cookieTtlH.toFixed(2)}h`);
+let jwtTtl = -1;
+try {
+  const payload = JSON.parse(Buffer.from(authInfo.token.split('.')[1], 'base64url').toString('utf8'));
+  jwtTtl = payload.exp - payload.iat;
+} catch {}
+check('JWT 有效期 6 小时（exp-iat=21600s）', jwtTtl === 21600, `ttl=${jwtTtl}s`);
+check('登录后 WebSocket 已连接 /ws-native', events.webSockets.some(u => u.includes('/ws-native')), JSON.stringify(events.webSockets));
 
 console.log('\n=== 2. 管理端各页面 + 分页 ===');
 const routes = [
@@ -205,6 +227,15 @@ if (nextU && nextU.clicked) {
 } else {
   console.log('  [users] 仅 1 页（next disabled/no next button），跳过翻页验证');
 }
+
+console.log('\n=== 3.1 刷新当前业务页不跳 /welcome ===');
+await navigate(BASE + '/#/admin/venues', 2600);
+await pageSend('Page.reload');
+await sleep(3500);
+s = await snapshot();
+check('刷新业务页仍停留在当前页（不跳 /welcome）', s.hash.includes('/admin/venues') && s.rows > 0, `hash=${s.hash} rows=${s.rows}`);
+const reloadIssues = drainErrors('reload-venues');
+check('刷新业务页无控制台异常/失败请求', reloadIssues === 0, `issues=${reloadIssues}`);
 
 // 学生/教练页面（重新登录为 student）
 console.log('\n=== 4. 学生端页面（重新登录 student1） ===');

@@ -1,6 +1,7 @@
 package edu.scau.mis.lwt.common.config;
 
 import edu.scau.mis.lwt.common.interceptor.JwtInterceptor;
+import edu.scau.mis.lwt.common.security.UserSessionValidator;
 import edu.scau.mis.lwt.common.utils.JwtUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +41,9 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
+
+    @Autowired
+    private UserSessionValidator userSessionValidator;
 
     /** 携带角色信息的 STOMP Principal */
     public static class StompPrincipal implements Principal {
@@ -124,6 +128,9 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
                         .get(JwtInterceptor.USER_TOKEN_PREFIX + userId);
                 if (cachedToken == null || !cachedToken.equals(token)) {
                     throw new IllegalArgumentException("token session expired");
+                }
+                if (!userSessionValidator.isActive(userId, userType)) {
+                    throw new IllegalArgumentException("user disabled or role changed");
                 }
                 accessor.setUser(new StompPrincipal(String.valueOf(userId), userType));
                 Map<String, Object> sessionAttributes = accessor.getSessionAttributes();

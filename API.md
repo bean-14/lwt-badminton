@@ -35,6 +35,7 @@ http://localhost:8080
 > 8. **统计口径**：`/admin/dashboard` 的 `totalBookings`/`venueStats`/`coachStats` 与 `/admin/stats/*` 仅统计 `completed`；dashboard 新增 `totalVenues`、`totalCoaches`、`totalStudents` 原始总数。
 > 9. **管理员通知**：WS 新增 `/topic/admin/{userId}`；新预约/请假申请通知所有启用管理员并落库。
 > 10. **WebSocket**：Web 与小程序统一使用原生 STOMP 端点 `/ws-native`；仅允许订阅自己的 `/topic/{role}/{userId}`，禁止客户端向 `/topic/**` 直接 SEND；消息类型共 6 种（见第 10 节）。
+> 11. **登录有效期**：JWT 默认 **6 小时**（`jwt.expiration=21600000`，可用 `JWT_EXPIRATION` 覆盖）；Redis 会话 `user:token:{id}` 与 Web 端 Cookie 同步为 6h。每次请求还会校验用户当前状态与角色（禁用/删除/改角色后旧 token 立即失效）。
 
 ## Authentication
 所有需要登录的接口需在请求头携带：

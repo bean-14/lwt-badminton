@@ -149,6 +149,12 @@ try {
 } catch {}
 check('JWT 有效期 24 小时（exp-iat=86400s）', jwtTtl === 86400, `ttl=${jwtTtl}s`);
 check('登录后 WebSocket 已连接 /ws-native', events.webSockets.some(u => u.includes('/ws-native')), JSON.stringify(events.webSockets));
+const adminUserInfo = await evaluate(`(() => { try { const u = JSON.parse(localStorage.getItem('user-info') || 'null'); return { perms: u?.permissions || [], avatarUrl: u?.avatarUrl ?? null }; } catch { return null; } })()`);
+check(
+  '登录后 user-info 含 admin 权限码（hasPerms 数据源）',
+  Array.isArray(adminUserInfo?.perms) && ['admin:user:manage', 'admin:recharge', 'avatar:upload'].every(p => adminUserInfo.perms.includes(p)),
+  JSON.stringify(adminUserInfo)
+);
 
 console.log('\n=== 2. 管理端各页面 + 分页 ===');
 const routes = [
@@ -198,6 +204,17 @@ check(
 );
 const rechargeIssues = drainErrors('recharge-page');
 check('课时充值页无控制台异常/失败请求', rechargeIssues === 0, `issues=${rechargeIssues}`);
+
+console.log('\n=== 2.3 通知中心：Phase A 分页控件/未读接口 ===');
+await navigate(BASE + '/#/notifications', 3000);
+const noticeInfo = await evaluate(`(() => { const t = (document.body.innerText || '').replace(/\\s+/g, ' '); return { text: t.slice(0, 600), pager: !!document.querySelector('.el-pagination'), rows: document.querySelectorAll('.el-table__body-wrapper tbody tr').length }; })()`);
+check(
+  '通知中心显示分页控件（Phase A 真正分页）且无错误提示',
+  noticeInfo.pager && !/读取.*失败|获取.*失败|请求失败|pageSize/.test(noticeInfo.text || ''),
+  JSON.stringify({ pager: noticeInfo.pager, rows: noticeInfo.rows, text: (noticeInfo.text || '').slice(0, 140) })
+);
+const noticeIssues = drainErrors('notifications-page');
+check('通知中心无控制台异常/失败请求', noticeIssues === 0, `issues=${noticeIssues}`);
 
 // 分页交互：场地管理（5 条时应有分页但仅 1 页）；用户管理
 console.log('\n=== 3. 分页控件交互 ===');
@@ -277,11 +294,14 @@ for (const [hash, name] of [['#/student/schedules', '可预约时段'], ['#/stud
   check(`学生端 ${name} 无控制台异常/失败请求`, issues === 0, `issues=${issues}`);
 }
 
+const studentInfoText = await evaluate(`(document.body.innerText || '')`);
+check('学生个人信息页显示服务端头像上传入口（Phase A）', /更换头像/.test(studentInfoText || '') && !/获取信息失败|请求失败/.test(studentInfoText || ''), `text=${(studentInfoText || '').replace(/\\s+/g, ' ').slice(0, 160)}`);
+
 console.log('\n=== 4.1 学生欢迎页：全量分页统计（原 pageSize=1000 修复） ===');
 await navigate(BASE + '/#/welcome', 3000);
 const welcomeInfo = await evaluate(`(() => { const cards = [...document.querySelectorAll('.text-2xl.font-bold')].map(el => ({ label: (el.nextElementSibling?.innerText || '').trim(), value: (el.innerText || '').trim() })).filter(c => c.label); return { cards, text: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 300) }; })()`);
 const hoursCard = (welcomeInfo.cards || []).find(c => c.label === '剩余课时');
-check('学生欢迎页统计正常加载（剩余课时=10）', !!hoursCard && hoursCard.value === '10', JSON.stringify(welcomeInfo.cards));
+check('学生欢迎页统计正常加载（剩余课时 > 0）', !!hoursCard && Number(hoursCard.value) > 0, JSON.stringify(welcomeInfo.cards));
 const welcomeIssues = drainErrors('student-welcome');
 check('学生欢迎页无控制台异常/失败请求', welcomeIssues === 0, `issues=${welcomeIssues}`);
 

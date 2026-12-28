@@ -1,5 +1,6 @@
 package edu.scau.mis.lwt.service;
 
+import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.pojo.entity.Notification;
 import java.util.List;
 
@@ -28,6 +29,17 @@ public interface NotificationService {
      * 从 Redis 中删除 "user_online:{userId}"。
      */
     void setUserOffline(Long userId);
+
+    /**
+     * 注册一个 WebSocket 在线会话（多标签页在线计数）。
+     * 同一用户多个 WS 会话都会加入 Redis Set，最后一个会话断开时才清除在线标记。
+     */
+    void registerOnlineSession(Long userId, String sessionId);
+
+    /**
+     * 注销一个 WebSocket 会话；仅当该用户已无任何 WS 会话时才标记离线。
+     */
+    void unregisterOnlineSession(Long userId, String sessionId);
 
     /**
      * 推送新预约通知给教练（WebSocket）
@@ -76,6 +88,16 @@ public interface NotificationService {
      * 获取用户的通知列表（按时间倒序，最多 limit 条，防止一次性拉取全部）
      */
     List<Notification> getNotifications(Long userId, int limit);
+
+    /**
+     * 通知真正分页列表（按 createTime、id 倒序；pageSize 上限 100）
+     */
+    PageHelper<Notification> getNotificationsPage(Long userId, Integer pageNum, Integer pageSize);
+
+    /**
+     * 当前用户未读通知数量（铃铛角标使用）
+     */
+    long getUnreadCount(Long userId);
 
     /**
      * 标记通知为已读

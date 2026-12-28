@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import edu.scau.mis.lwt.common.annotation.RequireRole;
+import edu.scau.mis.lwt.common.annotation.RequirePermission;
 import edu.scau.mis.lwt.common.base.BaseController;
 import edu.scau.mis.lwt.common.result.Result;
 import edu.scau.mis.lwt.common.utils.PageHelper;
@@ -69,6 +70,7 @@ public class AdminController extends BaseController {
      * @return 场地列表
      */
     @GetMapping("/venues")
+    @RequirePermission("admin:venue:view")
     public Result<PageHelper<Venue>> listVenues(
             @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
@@ -83,6 +85,7 @@ public class AdminController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/venue")
+    @RequirePermission("admin:venue:manage")
     public Result<Void> addVenue(@Valid @RequestBody VenueDTO dto) {
         String name = dto.getName().trim();
         if (venueService.count(new LambdaQueryWrapper<Venue>().eq(Venue::getName, name)) > 0) {
@@ -102,6 +105,7 @@ public class AdminController extends BaseController {
      * @return 成功响应
      */
     @PutMapping("/venue")
+    @RequirePermission("admin:venue:manage")
     public Result<Void> updateVenue(@Valid @RequestBody VenueDTO dto) {
         if (dto.getId() == null) {
             throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "场地ID不能为空");
@@ -130,6 +134,7 @@ public class AdminController extends BaseController {
      * @return 成功响应
      */
     @DeleteMapping("/venue/{id}")
+    @RequirePermission("admin:venue:manage")
     public Result<Void> deleteVenue(@PathVariable Long id) {
         Long bookingCount = bookingMapper.selectCount(new LambdaQueryWrapper<Booking>().eq(Booking::getVenueId, id));
         Long scheduleCount = coachScheduleMapper.selectCount(
@@ -147,6 +152,7 @@ public class AdminController extends BaseController {
      * @return 教练用户列表
      */
     @GetMapping("/coaches")
+    @RequirePermission("admin:user:view")
     public Result<PageHelper<SysUser>> listCoaches(
             @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
@@ -168,6 +174,7 @@ public class AdminController extends BaseController {
      * @return 学生用户列表
      */
     @GetMapping("/students")
+    @RequirePermission("admin:user:view")
     public Result<PageHelper<SysUser>> listStudents(
             @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
@@ -190,6 +197,7 @@ public class AdminController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/user")
+    @RequirePermission("admin:user:manage")
     public Result<Void> addUser(@Valid @RequestBody AdminUserDTO user) {
         sysUserService.createUser(user);
         return Result.ok();
@@ -200,6 +208,7 @@ public class AdminController extends BaseController {
      * 不能禁用当前登录账号或最后一个管理员；禁用后旧 token 立即失效
      */
     @PutMapping("/user/{id}/status")
+    @RequirePermission("admin:user:manage")
     public Result<Void> updateUserStatus(@RequestAttribute("userId") Long operatorId,
                                          @PathVariable Long id,
                                          @RequestParam boolean enable) {
@@ -212,6 +221,7 @@ public class AdminController extends BaseController {
      * 不能修改自己或最后一个管理员的角色；修改后旧 token 立即失效
      */
     @PutMapping("/user/{id}/role")
+    @RequirePermission("admin:user:manage")
     public Result<Void> updateUserRole(@RequestAttribute("userId") Long operatorId,
                                        @PathVariable Long id,
                                        @RequestParam String userType) {
@@ -224,6 +234,7 @@ public class AdminController extends BaseController {
      * 新密码 6-32 位；重置后旧密码与旧 token 立即失效
      */
     @PutMapping("/user/{id}/password")
+    @RequirePermission("admin:user:manage")
     public Result<Void> resetUserPassword(@PathVariable Long id,
                                           @Valid @RequestBody ResetPasswordDTO dto) {
         sysUserService.resetPassword(id, dto == null ? null : dto.getPassword());
@@ -236,6 +247,7 @@ public class AdminController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/recharge")
+    @RequirePermission("admin:recharge")
     public Result<Void> recharge(@Valid @RequestBody RechargeDTO rechargeDTO) {
         sysUserService.recharge(rechargeDTO);
         return Result.ok();
@@ -249,6 +261,7 @@ public class AdminController extends BaseController {
      * @return 包含统计数据的Map
      */
     @GetMapping("/dashboard")
+    @RequirePermission("admin:dashboard:view")
     public Result<Map<String, Object>> getDashboard(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
@@ -339,6 +352,7 @@ public class AdminController extends BaseController {
      * @return 各场地使用次数列表（按使用次数降序）
      */
     @GetMapping("/stats/venue")
+    @RequirePermission("admin:dashboard:view")
     public Result<List<VenueStatsVO>> getVenueStats(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
@@ -352,6 +366,7 @@ public class AdminController extends BaseController {
      * @return 各教练上课次数列表（按上课次数降序）
      */
     @GetMapping("/stats/coach")
+    @RequirePermission("admin:dashboard:view")
     public Result<List<CoachStatsVO>> getCoachStats(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
@@ -365,6 +380,7 @@ public class AdminController extends BaseController {
      * @return 各学生上课次数列表（按上课次数降序）
      */
     @GetMapping("/stats/student")
+    @RequirePermission("admin:dashboard:view")
     public Result<List<StudentStatsVO>> getStudentStats(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {

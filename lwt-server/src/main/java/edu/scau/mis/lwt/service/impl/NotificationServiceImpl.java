@@ -2,6 +2,8 @@ package edu.scau.mis.lwt.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.mapper.NotificationMapper;
 import edu.scau.mis.lwt.mapper.SysUserMapper;
 import edu.scau.mis.lwt.pojo.entity.Notification;
@@ -24,6 +26,7 @@ public class NotificationServiceImpl implements NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationServiceImpl.class);
     private static final String ONLINE_PREFIX = "user_online:";
+    private static final String WS_SESSIONS_PREFIX = "user_ws_sessions:";
 
     @Autowired
     private SimpMessagingTemplate messagingTemplate;
@@ -82,7 +85,40 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public void setUserOffline(Long userId) {
+        redisTemplate.delete(WS_SESSIONS_PREFIX + userId);
         redisTemplate.delete(ONLINE_PREFIX + userId);
+    }
+
+    @Override
+    public void registerOnlineSession(Long userId, String sessionId) {
+        if (userId == null || sessionId == null) {
+            return;
+        }
+        String key = WS_SESSIONS_PREFIX + userId;
+        redisTemplate.opsForSet().add(key, sessionId);
+        redisTemplate.expire(key, 1, TimeUnit.DAYS);
+        setUserOnline(userId);
+    }
+
+    @Override
+    public void unregisterOnlineSession(Long userId, String sessionId) {
+        if (userId == null) {
+            return;
+        }
+        String key = WS_SESSIONS_PREFIX + userId;
+        if (sessionId != null) {
+            redisTemplate.opsForSet().remove(key, sessionId);
+        }
+        Long remaining = redisTemplate.opsForSet().size(key);
+        if (remaining == null || remaining == 0) {
+            // 最后一个 WebSocket 会话断开：才真正清在线标记
+            redisTemplate.delete(key);
+            redisTemplate.delete(ONLINE_PREFIX + userId);
+        } else {
+            // 还有其他标签页/连接在线：保持在线，续期
+            redisTemplate.expire(key, 1, TimeUnit.DAYS);
+            setUserOnline(userId);
+        }
     }
 
     @Override
@@ -189,6 +225,26 @@ public class NotificationServiceImpl implements NotificationService {
                .orderByDesc(Notification::getId)
                .last("LIMIT " + safeLimit);
         return notificationMapper.selectList(wrapper);
+    }
+
+    @Override
+    public PageHelper<Notification> getNotificationsPage(Long userId, Integer pageNum, Integer pageSize) {
+        int safePageNum = pageNum == null || pageNum < 1 ? 1 : pageNum;
+        int safePageSize = pageSize == null || pageSize < 1 ? 10 : Math.min(pageSize, 100);
+        LambdaQueryWrapper<Notification> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Notification::getUserId, userId)
+               .orderByDesc(Notification::getCreateTime)
+               .orderByDesc(Notification::getId);
+        Page<Notification> page = notificationMapper.selectPage(new Page<>(safePageNum, safePageSize), wrapper);
+        return new PageHelper<>(safePageNum, safePageSize, page.getTotal(), page.getRecords());
+    }
+
+    @Override
+    public long getUnreadCount(Long userId) {
+        Long count = notificationMapper.selectCount(new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getUserId, userId)
+                .eq(Notification::getIsRead, 0));
+        return count == null ? 0L : count;
     }
 
     @Override

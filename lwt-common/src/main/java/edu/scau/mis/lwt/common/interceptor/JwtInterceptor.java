@@ -1,8 +1,10 @@
 package edu.scau.mis.lwt.common.interceptor;
 
 import edu.scau.mis.lwt.common.annotation.RequireRole;
+import edu.scau.mis.lwt.common.annotation.RequirePermission;
 import edu.scau.mis.lwt.common.exception.BusinessException;
 import edu.scau.mis.lwt.common.exception.ErrorCode;
+import edu.scau.mis.lwt.common.security.PermissionCatalog;
 import edu.scau.mis.lwt.common.security.UserSessionValidator;
 import edu.scau.mis.lwt.common.utils.JwtUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -86,6 +88,15 @@ public class JwtInterceptor implements HandlerInterceptor {
                     if (userType == null || !Arrays.asList(requireRole.value()).contains(userType)) {
                         throw new BusinessException(ErrorCode.FORBIDDEN);
                     }
+                }
+                // 静态角色权限（按钮/接口级）：@RequirePermission
+                RequirePermission requirePermission = handlerMethod.getMethodAnnotation(RequirePermission.class);
+                if (requirePermission == null) {
+                    requirePermission = handlerMethod.getBeanType().getAnnotation(RequirePermission.class);
+                }
+                if (requirePermission != null
+                        && !PermissionCatalog.has(userType, requirePermission.value())) {
+                    throw new BusinessException(ErrorCode.PERMISSION_DENIED);
                 }
             }
 

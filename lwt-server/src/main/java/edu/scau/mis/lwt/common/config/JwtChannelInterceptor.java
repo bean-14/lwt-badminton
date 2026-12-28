@@ -3,6 +3,7 @@ package edu.scau.mis.lwt.common.config;
 import edu.scau.mis.lwt.common.interceptor.JwtInterceptor;
 import edu.scau.mis.lwt.common.security.UserSessionValidator;
 import edu.scau.mis.lwt.common.utils.JwtUtils;
+import edu.scau.mis.lwt.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +45,9 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
     @Autowired
     private UserSessionValidator userSessionValidator;
+
+    @Autowired
+    private NotificationService notificationService;
 
     /** 携带角色信息的 STOMP Principal */
     public static class StompPrincipal implements Principal {
@@ -138,7 +142,10 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
                     sessionAttributes.put("userId", userId);
                     sessionAttributes.put("userType", userType);
                 }
-                log.info("WebSocket CONNECT success: userId={}, userType={}", userId, userType);
+                // 多标签页在线计数：每个 WS 会话加入 Redis Set；最后一个断开才离线
+                notificationService.registerOnlineSession(userId, accessor.getSessionId());
+                log.info("WebSocket CONNECT success: userId={}, userType={}, sessionId={}",
+                        userId, userType, accessor.getSessionId());
                 return message;
             } catch (Exception e) {
                 log.warn("WebSocket CONNECT JWT parse failed: {}", e.getMessage());

@@ -199,3 +199,22 @@
 - [ ] `hasPerms` 按钮级权限（仍恒 true）
 - [ ] Web token 改 HttpOnly Cookie 会话（当前前端 Cookie + Authorization 头；XSS 风险保留）
 - [ ] 多标签页在线状态精确计数（在线标记仅参考，不影响通知）
+
+## 10. 2026-12-28 Phase A（通知分页 / 在线计数 / 静态权限 / 头像 / CI）
+
+> 用户确认：暂不接微信（无 AppID）；权限用静态三角色权限；头像走 OSS（无凭证时本地兜底）；HttpOnly/部署暂缓；通知分页与在线计数按 Phase A 推进。
+
+### 已完成
+- [x] 通知真正分页：`GET /notifications/page`（PageHelper，`pageSize≤100`）+ `GET /notifications/unread-count`；旧 `GET /notifications?limit=` 兼容保留；Web/小程序通知列表改分页/加载更多，铃铛未读改接口
+- [x] 多标签页在线精确计数：Redis Set `user_ws_sessions:{userId}`；WS CONNECT/DISCONNECT 维护；最后一个会话断开才离线；`/user/offline`、`/auth/logout` 清空；已实测 2 个 WS 关 1 个仍在线
+- [x] 静态角色权限：`PermissionCatalog`（student/coach/admin 权限码）；`/auth/login` 与 `/auth/info` 下发 `permissions`；`@RequirePermission` 校验（无权限 1006）；前端 `hasPerms`/`v-perms` 真实生效，关键按钮按权限显示
+- [x] 头像跨设备：`sys_user.avatar_url` + `sql/migration_phase_a_20261228.sql`；`POST/DELETE /user/avatar`；JPG/PNG/WebP ≤2MB；阿里云 OSS（`AVATAR_STORAGE=oss` + `OSS_*`）与本地 `uploads/` 兜底；替换/删除清理旧对象；前端移除 localStorage base64 头像
+- [x] CI：master `backend-ci`（`mvn clean package` + JUnit + gitleaks）、develop `web-ci`、wechat `wechat-ci`；`.github/dependabot.yml`（maven/npm→develop/github-actions）
+- [x] 测试：JUnit 8 项（JwtUtils 4、PageHelper 1、PermissionCatalog 2、OSS SDK 加载 1）；Phase A API/WS/UI 回归；`review/phase-a-2026-12-28.md`
+
+### 仍未完成（后续 Phase）
+- [ ] 微信订阅消息真实对接 + openId 绑定 + outbox/MQ 全事件（需 AppID/模板/HTTPS 域名）
+- [ ] HttpOnly Cookie + CSRF + WS 鉴权（Phase B；部署形态待确认）
+- [ ] 权限按用户/角色动态配置（当前静态映射）
+- [ ] 真实 OSS 凭证联调（代码已实现，需配置 `OSS_*`；无凭证时本机 fallback）
+- [ ] 安全：git 历史初始提交曾含真实 MySQL 口令，请轮换本机 MySQL 口令与 JWT_SECRET；开启 GitHub Dependabot alerts/Secret scanning/push protection

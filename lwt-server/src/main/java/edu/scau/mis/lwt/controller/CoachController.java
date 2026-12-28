@@ -1,6 +1,7 @@
 package edu.scau.mis.lwt.controller;
 
 import edu.scau.mis.lwt.common.annotation.RequireRole;
+import edu.scau.mis.lwt.common.annotation.RequirePermission;
 import edu.scau.mis.lwt.common.base.BaseController;
 import edu.scau.mis.lwt.common.result.Result;
 import edu.scau.mis.lwt.common.utils.PageHelper;
@@ -48,6 +49,7 @@ public class CoachController extends BaseController {
      * 原先前端教练端误调管理员专属的 /admin/venues 会 403，导致无法新增排课。
      */
     @GetMapping("/venues")
+    @RequirePermission("coach:venue:view")
     public Result<List<Venue>> getVenues() {
         LambdaQueryWrapper<Venue> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Venue::getStatus, 1).orderByAsc(Venue::getId);
@@ -60,6 +62,7 @@ public class CoachController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/schedule")
+    @RequirePermission("coach:schedule:manage")
     public Result<Void> addSchedule(@RequestAttribute("userId") Long coachId,
                                     @Valid @RequestBody ScheduleDTO scheduleDTO) {
         scheduleDTO.setCoachId(coachId);
@@ -74,6 +77,7 @@ public class CoachController extends BaseController {
      * @return 排课安排列表
      */
     @GetMapping("/schedules")
+    @RequirePermission("coach:schedule:view")
     public Result<PageHelper<ScheduleVO>> getMySchedules(
             @RequestAttribute("userId") Long coachId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
@@ -89,6 +93,7 @@ public class CoachController extends BaseController {
      * @return 成功响应
      */
     @DeleteMapping("/schedule/{scheduleId}")
+    @RequirePermission("coach:schedule:manage")
     public Result<Void> deleteSchedule(@RequestAttribute("userId") Long coachId,
                                        @PathVariable Long scheduleId) {
         coachScheduleService.deleteSchedule(scheduleId, coachId);
@@ -103,6 +108,7 @@ public class CoachController extends BaseController {
      * @return 成功响应
      */
     @PutMapping("/schedule/{scheduleId}/toggle")
+    @RequirePermission("coach:schedule:manage")
     public Result<Void> toggleSchedule(
             @RequestAttribute("userId") Long coachId,
             @PathVariable Long scheduleId,
@@ -118,6 +124,7 @@ public class CoachController extends BaseController {
      * @return 预约记录列表
      */
     @GetMapping("/bookings")
+    @RequirePermission("coach:booking:view")
     public Result<PageHelper<BookingVO>> getBookings(
             @RequestAttribute("userId") Long coachId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
@@ -134,6 +141,7 @@ public class CoachController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/confirm/{bookingId}")
+    @RequirePermission("coach:booking:confirm")
     public Result<Void> confirm(@RequestAttribute("userId") Long coachId, @PathVariable Long bookingId) {
         bookingService.confirm(coachId, bookingId);
         return Result.ok();
@@ -146,6 +154,7 @@ public class CoachController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/reject/{bookingId}")
+    @RequirePermission("coach:booking:reject")
     public Result<Void> reject(@RequestAttribute("userId") Long coachId, @PathVariable Long bookingId) {
         bookingService.reject(coachId, bookingId);
         return Result.ok();
@@ -159,6 +168,7 @@ public class CoachController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/handle-leave/{bookingId}")
+    @RequirePermission("coach:leave:handle")
     public Result<Void> handleLeave(@RequestAttribute("userId") Long coachId,
                                     @PathVariable Long bookingId,
                                     @RequestParam String action) {

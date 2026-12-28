@@ -6,7 +6,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+import java.nio.file.Paths;
 
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
@@ -21,11 +24,15 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Value("${app.cors.allowed-origins:http://localhost:8848,http://127.0.0.1:8848,http://localhost:8849,http://127.0.0.1:8849,http://localhost:5173,http://127.0.0.1:5173,https://servicewechat.com}")
     private String[] allowedOrigins;
 
+    /** 头像本地存储目录（OSS 模式时该静态映射不会被使用；本地/auto 兜底时由 /uploads/** 暴露） */
+    @Value("${app.avatar.local-dir:uploads}")
+    private String avatarLocalDir;
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(jwtInterceptor)
                 .addPathPatterns("/**")
-                .excludePathPatterns("/auth/login", "/auth/register");
+                .excludePathPatterns("/auth/login", "/auth/register", "/uploads/**");
     }
 
     @Override
@@ -35,5 +42,15 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(true);
+    }
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        // 头像本地存储访问：GET /uploads/avatars/...（公开，不要求登录；OSS 模式下使用 OSS 公网 URL）
+        String location = Paths.get(avatarLocalDir).toAbsolutePath().normalize().toUri().toString();
+        if (!location.endsWith("/")) {
+            location += "/";
+        }
+        registry.addResourceHandler("/uploads/**").addResourceLocations(location);
     }
 }

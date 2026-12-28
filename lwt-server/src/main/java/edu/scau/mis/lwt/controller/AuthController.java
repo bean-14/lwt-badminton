@@ -1,6 +1,7 @@
 package edu.scau.mis.lwt.controller;
 
 import edu.scau.mis.lwt.common.base.BaseController;
+import edu.scau.mis.lwt.common.annotation.RequirePermission;
 import edu.scau.mis.lwt.common.result.Result;
 import edu.scau.mis.lwt.pojo.dto.LoginDTO;
 import edu.scau.mis.lwt.pojo.dto.RegisterDTO;
@@ -84,6 +85,7 @@ public class AuthController extends BaseController {
      * @return 用户详细信息
      */
     @GetMapping("/info")
+    @RequirePermission("profile:view")
     public Result<SysUser> getUserInfo(@RequestAttribute("userId") Long userId) {
         return Result.ok(sysUserService.getUserInfo(userId));
     }
@@ -96,6 +98,7 @@ public class AuthController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/profile")
+    @RequirePermission("profile:edit")
     public Result<Void> updateProfile(@RequestAttribute("userId") Long userId,
                                       @RequestParam(required = false) String nickname,
                                       @RequestParam(required = false) String phone) {

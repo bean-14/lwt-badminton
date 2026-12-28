@@ -12,8 +12,8 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
  * WebSocket 断开事件监听器
  * <p>
  * 当用户关闭浏览器、切换页面或网络断开时，WebSocket 连接会断开。
- * 此时应该把用户在 Redis 中的"在线状态"清除，避免后续预约判断出错
- * （比如学员预约时检查教练在线，结果教练早就断线了，Redis 里还标记着"在线"）。
+ * Phase A 起使用会话集合精确计数：每个 WS 会话有独立 sessionId，
+ * 只有该用户的最后一个 WS 会话断开时才清除在线标记（多标签页场景）。
  */
 @Component
 public class WebSocketEventListener {
@@ -32,8 +32,10 @@ public class WebSocketEventListener {
     public void handleWebSocketDisconnect(SessionDisconnectEvent event) {
         String userId = event.getUser() != null ? event.getUser().getName() : null;
         if (userId != null) {
-            notificationService.setUserOffline(Long.valueOf(userId));
-            log.info("User {} disconnected from WebSocket", userId);
+            // 移除当前 sessionId；若还有其它标签页/连接在线则保持在线标记
+            notificationService.unregisterOnlineSession(Long.valueOf(userId), event.getSessionId());
+            log.info("User {} WebSocket session {} disconnected (online kept if other sessions remain)",
+                    userId, event.getSessionId());
         }
     }
 }

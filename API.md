@@ -48,8 +48,16 @@ http://localhost:8080
 > 16. **通知**：`GET /notifications?limit=` 默认 100、最大 200、按 `createTime`+`id` 倒序；`PUT /notifications/read/{id}` 归属校验且重复标记幂等；`PUT /notifications/read-all` **不需要 body**，单条 UPDATE 完成；`DELETE /notifications` 清空。
 > 17. **CORS / WebSocket Origin**：改为白名单 `CORS_ALLOWED_ORIGINS`（默认本地 Vite 8848/8849/5173 与 `https://servicewechat.com`）；生产部署请配置实际前端域名。非法 Origin 的预检/WS 握手被拒。
 > 18. **MQ / 微信**：`max-attempts=3` = 首次 + 2 次重试；DLQ 默认**不消费**（失败消息保留在 `booking.notify.dlq`，设置 `MQ_CONSUME_DLQ=true` 才记录并 ACK）；开启 publisher confirms/returns 日志。微信通知加连接 3s/读取 5s 超时、access_token Redis 缓存、JSON `errcode` 判断；`touser` 仍为 `OPENID` 占位、配置为空仍 Mock、MQ 仅覆盖新预约（未做 outbox）。
-> 19. **在线状态**：`user_online:{id}` 仅作参考标记，**不决定推送**；通知始终 WS + 落库。`isUserOnline` 死代码已移除；多标签页关闭一个可能提前清除在线标记（不影响通知）。
+> 19. **在线状态**：`user_online:{id}` 仅作参考标记，**不决定推送**；通知始终 WS + 落库。`isUserOnline` 死代码已移除；Phase A 起多标签页用 WS 会话集合精确计数（见下方第 24 条）。
 > 20. **测试**：新增 JUnit 5 单元测试（`lwt-common/src/test`：JwtUtils 4 + PageHelper 1）；三端冒烟脚本保留。
+>
+> **2026-12-28 Phase A 变更（以此为准）**
+>
+> 21. **通知真正分页 + 未读数**：新增 `GET /notifications/page?pageNum=1&pageSize=10` → `PageHelper<Notification>`（`pageSize 1..100`，`createTime desc, id desc`）；新增 `GET /notifications/unread-count` → `Result<Long>`（`data` 为数字）。旧 `GET /notifications?limit=` 保留兼容，Web/小程序改走新接口。
+> 22. **静态角色权限**：`POST /auth/login` 的 data 与 `GET /auth/info` 的用户对象增加 `permissions: string[]`（权限码见第 14 节）。后端接口用 `@RequirePermission` 校验；无权限返回 `code=1006`（PERMISSION_DENIED）。前端 `hasPerms`/`v-perms` 按 permissions 生效。
+> 23. **头像（服务端/OSS，跨设备）**：`POST /user/avatar`（multipart，字段 `file`）→ `Result<String>`（头像公开 URL）；`DELETE /user/avatar`；`/auth/info` 返回 `avatarUrl`。支持 JPG/PNG/WebP、默认 ≤2MB；存储见 `app.avatar.storage`（`auto`：OSS 配置齐全用 OSS，否则本地 `uploads`；`oss` 强制 OSS；`local` 本地）。本地模式 `/uploads/**` 公开静态访问（不需 JWT）；替换/删除时删除旧对象。
+> 24. **多标签页在线精确计数**：STOMP CONNECT 把 sessionId 加入 Redis Set `user_ws_sessions:{userId}` 并置在线；DISCONNECT 仅移除该 sessionId，**最后一个会话断开才删除 `user_online:{userId}`**；`POST /user/offline` 与 `/auth/logout` 清空全部会话与在线标记。`/user/online`/登录仍可置在线（兼容）；在线标记仍不参与推送决策。
+> 25. **CI/依赖/密钥扫描**：master 增加 GitHub Actions `backend-ci`（mvn clean package + JUnit + gitleaks）；develop 增加 `web-ci`（ESLint + typecheck + vite build）；wechat 增加 `wechat-ci`（JS 语法/JSON 检查）；`.github/dependabot.yml` 每周检查 Maven / npm（target develop）/ GitHub Actions。
 
 ## Authentication
 所有需要登录的接口需在请求头携带：
@@ -67,7 +75,9 @@ Authorization: Bearer <token>
 | POST | `/auth/login` | 用户登录 |
 | POST | `/auth/register` | 用户注册（`userType` 仅 `student`/`coach`） |
 | POST | `/auth/logout` | 退出登录（需登录；吊销 token 并清在线） |
-| GET | `/auth/info` | 获取当前用户信息（**需要登录**，不公开） |
+| GET | `/auth/info` | 获取当前用户信息（**需要登录**，不公开；Phase A 起含 `permissions`、`avatarUrl`） |
+| POST | `/user/avatar` | 上传/替换头像（multipart `file`；返回 URL） |
+| DELETE | `/user/avatar` | 删除头像 |
 
 ### Student 学生模块
 | 方法 | 路径 | 说明 |
@@ -843,10 +853,11 @@ confirmed → 当天请假（日期 == 今天） → leave_pending
 | 机制 | 说明 |
 |------|------|
 | Redis 标记 | `POST /user/online` 写入 `user_online:{userId}`，24h TTL |
-| 自动清除 | WebSocket 断开时自动删除 Redis 标记 |
+| WS 会话集合 | `user_ws_sessions:{userId}`（Redis Set）：每个 WebSocket CONNECT 写入 sessionId |
+| 自动清除 | 仅当最后一个 WS 会话断开（Set 为空）时才删除 `user_online:{userId}` |
 | 兜底策略 | 即使未调 `offline`，24h 后 TTL 到期自动清除 |
 | 推送策略 | 所有通知始终推送并落库，**不依赖在线标记**；离线用户仍可在通知中心看到落库记录；`isUserOnline` 死代码已移除 |
-| 多标签页说明 | 任一 WS 断开即清在线标记，多标签页可能提前标记离线；仅影响参考标记，不影响通知 |
+| 多标签页 | 2 个标签页 / 2 个 WS 会话时关 1 个仍在线；关最后一个才离线；`/user/offline`、`/auth/logout` 清空全部会话 |
 
 ---
 
@@ -857,6 +868,8 @@ confirmed → 当天请假（日期 == 今天） → leave_pending
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/notifications?limit=` | 通知列表（按 `createTime`、`id` 倒序；`limit` 默认 100、最大 200） |
+| GET | `/notifications/page?pageNum=&pageSize=` | **Phase A：通知分页**（`PageHelper`，默认 10，`pageSize≤100`） |
+| GET | `/notifications/unread-count` | **Phase A：未读数**（`data` 为数字） |
 | PUT | `/notifications/read/{id}` | 单条标为已读；非本人通知返回 403 |
 | PUT | `/notifications/read-all` | 本人全部标为已读（单条 UPDATE，无 body；重复调用幂等） |
 | DELETE | `/notifications` | 清空本人全部通知 |
@@ -868,8 +881,105 @@ confirmed → 当天请假（日期 == 今天） → leave_pending
 
 - `401`：未登录，或 token 无效/过期/已登出（**统一返回 401**；旧码 `1004`、`1005` 仅保留兼容）。
 - `403`：角色不匹配（`@RequireRole`）或无权操作他人资源。
+- `1006`：已登录但缺少所需权限码（`@RequirePermission` / 静态角色权限）。
 - `1001` 用户不存在（其他业务查询使用）、`1002` 用户名已存在、`1003` **登录失败统一**为“用户名或密码错误”（用户不存在也是 1003）。
 - `429`：登录失败次数过多，账号短时锁定。
 - `400`：参数校验失败/业务参数非法（中文消息）；`405`：请求方法不支持。
 - 登录密码采用 BCrypt；旧 MD5 仅在兼容期内可登录并在成功后自动升级。
 - 业务异常通常 HTTP 状态仍为 200，请以响应体 `code` 为准。
+- 静态资源 `/uploads/**` 不存在时返回 HTTP 404。
+
+## 13. 时段班课（学员分组 / 时段模板 / 意向报名 / 成班分配）
+
+> 2026-12-28 从 Downloads 重构版 M12 移植；沿用老项目的用户名/密码 JWT、`Result{code,msg,data}`、`PageHelper{pageNum,pageSize,total,pages,list}` 包装与本地时间（Asia/Shanghai，`LocalDate` / `LocalTime` / `LocalDateTime` 的 ISO 字符串）。管理端要求 `admin`，学生端要求 `student`。写接口的并发控制使用 `version` 字段（更新时必传；不一致返回 `code=409`，请刷新重试）。新增通知类型会以 `title/content` 展示，WS 消息同时带 `message`。
+
+### 13.1 管理端（`/admin/slotclass`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/groups?pageNum=&pageSize=` | 学员分组分页 |
+| POST | `/groups` | 新增分组，body `{name, description?, status:"ACTIVE"\|"DISABLED"}` |
+| PUT | `/groups/{groupId}` | 修改分组，body 同上 + `version`（改名/改状态） |
+| DELETE | `/groups/{groupId}` | 删除分组（有学员/历史报名或班课记录时拒绝，请改为停用） |
+| GET | `/students?pageNum=&pageSize=&keyword=&groupId=&ungrouped=` | 学员+当前分组（用于分组分配） |
+| PUT | `/students/{studentId}/group` | 学员归组，body `{groupId}`；`groupId:null` 表示取消分组 |
+| GET | `/templates?pageNum=&pageSize=&status=` | 时段模板分页（含 `days`） |
+| POST | `/templates` | 创建模板，body `{title,venueId,recurrence:"ONCE"\|"WEEKLY",activeFrom?,activeUntil?,signupCutoffHours,minGroupSize,days:[{dayOfWeek?,occurrenceDate?,startTime:"HH:mm:ss",endTime:"HH:mm:ss"}]}`；WEEKLY 填 `dayOfWeek`(1=周一..7=周日)+生效日期，ONCE 填 `occurrenceDate`；创建后立即展开/生成时段 |
+| PUT | `/templates/{id}` | 修改模板（body 同创建 + `status` + `version`）；重复类型不可改；ONCE 已有报名时不可改 |
+| POST | `/templates/{id}/disable` | 停用模板，body `{version}`；不再展开新实例，已有实例保留 |
+| POST | `/templates/{id}/cancel-instances` | 批量取消该模板下 OPEN/CLOSED 未结算时段，返回 `{cancelled}` |
+| POST | `/templates/expand` | 手工触发展开每周模板（未来 14 天），返回 `{created}` |
+| GET | `/time-slots?pageNum=&pageSize=&templateId=&status=&dateFrom=&dateTo=` | 时段实例分页，含 `signupCount` |
+| POST | `/time-slots/{id}/cancel` | 取消 OPEN/CLOSED 时段，body `{version}`；REGISTERED 报名置为 CANCELLED 并通知 |
+| GET | `/classes?pageNum=&pageSize=&status=&timeSlotId=` | 成班列表（`FORMED` 待分配 / `ASSIGNED` 已成课 / `BLOCKED` 分配失败 / `DISMISSED` 已解散），每项带 `members` 成员清单 |
+| POST | `/classes/{id}/assign` | 分配教练，body `{coachId,version}`；校验教练/场地冲突后为可入班成员生成 confirmed 预约并扣 1 课时；无人可入班则置 `BLOCKED`，返回班级视图 |
+| POST | `/classes/{id}/dismiss` | 解散 `FORMED/BLOCKED` 班级，body `{reason?,version}`；相关报名 VOIDED 并通知 |
+| GET | `/signups?pageNum=&pageSize=&status=&classId=&timeSlotId=` | 管理端报名/待处理查询 |
+| POST | `/signups/{signupId}/retry` | 补录 `EXCLUDED` 学员，body `{version}`；仅已成课班级、课时充足、无时间冲突、课程未开始时允许；扣 1 课时并写 confirmed 预约 |
+| DELETE | `/signups/{signupId}` | 退报 `EXCLUDED` 报名（状态改 CANCELLED，不扣课时） |
+
+主要返回对象字段：
+
+- 模板 `TemplateView`：`id,title,venueId,venueName,recurrence,activeFrom,activeUntil,signupCutoffHours,minGroupSize,status,days[{dayOfWeek,occurrenceDate,startTime,endTime}],version,createTime,updateTime`
+- 时段实例 `TimeSlotView`：`id,templateId,title,venueId,venueName,scheduleDate,startTime,endTime,signupDeadline,minGroupSize,status,signupCount,groupSignupCount,version,createTime`
+- 成班 `SlotClassView`：`id,timeSlotId,timeSlotTitle,groupId,groupName,venueId,venueName,scheduleDate,startTime,endTime,coachId,coachName,coachScheduleId,memberCount,status,version,members[{signupId,studentId,studentName,groupId,groupName,remainingHours,excludedReason,status,version}]`
+- 报名 `SlotSignupView`：`id,timeSlotId,timeSlotTitle,venueId,venueName,scheduleDate,startTime,endTime,studentId,studentName,groupId,groupName,classId,classStatus,coachScheduleId,coachId,coachName,excludedReason,status,version,createTime`
+
+### 13.2 学生端（`/student`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/slotclass/profile` | 我的分组：`{groupId,groupName,grouped}`；未分组不能报名 |
+| GET | `/time-slots` | 当前可报名时段（`OPEN` 且未过 `signupDeadline`），含 `signupCount` 与本人组 `groupSignupCount` |
+| POST | `/time-slots/{timeSlotId}/signup` | 意向报名；报名时快照当前分组；不占名额、不扣课时；重复报名/未分组/已截止会被拒绝；结算前取消后仍在窗口内可重新报名（复用原记录并刷新分组快照） |
+| GET | `/signups?pageNum=&pageSize=&status=` | 我的报名分页 |
+| POST | `/signups/{signupId}/cancel` | 取消报名，body `{version}`；仅 `REGISTERED` 可取消；若已结算进班（`classId` 非空且班级 `FORMED`），班级人数减 1，人数归零自动 `DISMISSED`；分配成课后（`CONVERTED`）走既有预约/请假规则 |
+
+### 13.3 状态、任务与通知
+
+- 时段：`OPEN → SETTLED`（到期结算），`OPEN/CLOSED → CANCELLED`。
+- 报名：`REGISTERED`（已报名/已入临时班待分配）→ `CANCELLED`（学生/管理员取消）｜`VOIDED`（未达最低开班人数或班级解散）｜`CONVERTED`（已成课）｜`EXCLUDED`（课时不足/时间冲突待补录，原因见 `excluded_reason`）；`EXCLUDED → CONVERTED`（补录）。
+- 定时任务：每 60s 扫描 `OPEN AND signup_deadline <= now` 的时段并按分组结算（人数 ≥ `minGroupSize` 生成 `FORMED` 班；否则报名 `VOIDED` 并通知）；启动 20s 后先跑一次，之后每小时滚动展开未来 14 天每周模板（创建/修改模板时也立即展开）。到期结算的 `minGroupSize` 以时段实例快照为准。
+- 通知类型：`SLOT_CLASS_FORMED`、`SLOT_VOIDED`、`SLOT_CANCELLED`、`CLASS_CONFIRMED`、`CLASS_CREDIT_SHORT`（含冲突等未入班原因）、`CLASS_ASSIGNED_TO_COACH`、`SLOT_CLASS_BLOCKED`（给管理员）。
+- 适配差异：老项目没有 PRIVATE/GROUP 课程容量/修订表，分配成课写 `coach_schedule(status=1)` + `booking(status='confirmed',confirm_time=now)` 并原子扣 `sys_user.remaining_hours` 1；因此不再限制“1 人班不能补录”，任何已分配班均可对 `EXCLUDED` 学员补录（仍受时间冲突、余额、开课时间校验）。学生时间冲突检查与老预约一致：同一天 `pending/confirmed/leave_pending` 预约区间重叠即冲突；教练/场地冲突检查针对 `coach_schedule.status=1` 的重叠排课（端点相接不算冲突）。
+- 已有库升级：`sql/migration_slot_class.sql` 可重复执行；新库初始化直接使用 `sql/schema.sql`。小程序“时段班课”页面：`pages/slots/slots`（学生端“我的预约”页入口卡片和“我的”菜单进入）。
+
+## 14. Phase A：静态角色权限与头像存储（2026-12-28）
+
+### 14.1 权限码（静态角色映射，`PermissionCatalog`）
+
+| 角色 | permissions |
+|---|---|
+| 通用（三角色） | `notification:view`、`profile:view`、`profile:edit`、`avatar:upload` |
+| student | `student:schedule:view`、`student:coach:view`、`student:booking:view`、`student:booking:create`、`student:booking:cancel`、`student:booking:leave` |
+| coach | `coach:venue:view`、`coach:schedule:view`、`coach:schedule:manage`、`coach:booking:view`、`coach:booking:confirm`、`coach:booking:reject`、`coach:leave:handle` |
+| admin | `admin:dashboard:view`、`admin:venue:view`、`admin:venue:manage`、`admin:user:view`、`admin:user:manage`、`admin:recharge`、`admin:notification:view` |
+
+- 后端：用户对象（`/auth/info`、`/auth/login` data）返回 `permissions`；Controller 使用 `@RequirePermission("码")` 校验（无权限 `code=1006`）。角色仍由 `@RequireRole` 粗粒度控制；若要按用户动态配置权限，后续把 `PermissionCatalog` 改为数据库 RBAC 查询。
+- 前端：`hasPerms(code)` 读取登录后写入 `user-info` 的 `permissions`；数组按“全部满足”（`every`）判断；`v-perms`/`<Perms>` 组件生效；关键操作按钮按权限显示。
+
+### 14.2 头像上传
+
+`POST /user/avatar`（`Content-Type: multipart/form-data`，字段 `file`）：
+
+- 校验：文件 ≤ `app.avatar.max-size-kb`（默认 2048KB=2MB）；文件头魔数仅允许 JPG/PNG/WebP；不信任文件名/MIME。
+- 存储：
+  - `AVATAR_STORAGE=oss`：阿里云 OSS（需 `OSS_ENDPOINT`、`OSS_BUCKET`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`，可选 `OSS_PUBLIC_BASE_URL`；缺配置启动失败）；
+  - `AVATAR_STORAGE=auto`（默认）：OSS 四项配置齐全 → OSS，否则本地 `uploads/`（`AVATAR_LOCAL_DIR`，公开前缀 `AVATAR_PUBLIC_BASE_URL=/uploads`）；
+  - `AVATAR_STORAGE=local`：强制本地。
+- 返回 `data` 为头像 URL；同时写入 `sys_user.avatar_url`；`/auth/info` 返回 `avatarUrl`；替换/删除时删除旧对象。
+- 本地静态：`GET /uploads/avatars/{userId}/{uuid}.{ext}` 公开访问（JWT 白名单排除）；不存在返回 HTTP 404。
+- 数据库迁移：`sql/schema.sql` 已含 `avatar_url`；老库执行 `sql/migration_phase_a_20261228.sql`（可重复执行）。
+
+### 14.3 相关配置（application.yml / 环境变量）
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `AVATAR_STORAGE` | `auto` | auto / oss / local |
+| `AVATAR_MAX_SIZE_KB` | `2048` | 头像大小上限（KB） |
+| `AVATAR_LOCAL_DIR` | `uploads` | 本地存储目录（gitignore） |
+| `AVATAR_PUBLIC_BASE_URL` | `/uploads` | 本地公开 URL 前缀 |
+| `OSS_ENDPOINT` | 空 | 如 `https://oss-cn-guangzhou.aliyuncs.com` |
+| `OSS_BUCKET` | 空 | Bucket 名（建议公共读或配 CDN） |
+| `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | 空 | 仅环境变量，不提交仓库 |
+| `OSS_PUBLIC_BASE_URL` | 空 | 自定义 CDN 域名；留空为 `https://{bucket}.{endpoint-host}` |

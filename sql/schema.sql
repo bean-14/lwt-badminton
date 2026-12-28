@@ -11,6 +11,12 @@ CREATE DATABASE IF NOT EXISTS lwt_booking DEFAULT CHARACTER SET utf8mb4 COLLATE 
 USE lwt_booking;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS slot_signup;
+DROP TABLE IF EXISTS slot_class;
+DROP TABLE IF EXISTS time_slot;
+DROP TABLE IF EXISTS time_slot_template_day;
+DROP TABLE IF EXISTS time_slot_template;
+DROP TABLE IF EXISTS student_group;
 DROP TABLE IF EXISTS notification;
 DROP TABLE IF EXISTS recharge_record;
 DROP TABLE IF EXISTS booking;
@@ -26,6 +32,8 @@ CREATE TABLE sys_user (
     password VARCHAR(128) NOT NULL COMMENT 'MD5 encrypted password',
     nickname VARCHAR(50) COMMENT 'Display name',
     phone VARCHAR(20) COMMENT 'Phone number',
+    avatar_url VARCHAR(512) COMMENT 'Avatar URL (Phase A: server/OSS storage, cross-device)',
+    group_id BIGINT NULL COMMENT 'Student group id (student_group.id); NULL = ungrouped; only for student',
     user_type VARCHAR(20) NOT NULL COMMENT 'student / coach / admin',
     remaining_hours INT NOT NULL DEFAULT 0 COMMENT 'Remaining course hours',
     status INT NOT NULL DEFAULT 1 COMMENT '1=active, 0=disabled',
@@ -105,6 +113,109 @@ CREATE TABLE notification (
     INDEX idx_notification_user (user_id, create_time),
     INDEX idx_notification_read (user_id, is_read)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知记录表';
+
+-- ============================================================
+-- 时段班课（M12 移植）：学员分组 → 时段模板 → 时段实例 → 意向报名 → 结算成班 → 分配教练
+-- 说明：老项目不使用外键约束（与既有表保持一致），关系与删除限制在服务层校验。
+-- 时间字段按 Asia/Shanghai 本地时间存储，与 coach_schedule / booking 口径一致。
+-- ============================================================
+
+CREATE TABLE student_group (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(40) NOT NULL,
+    description VARCHAR(200) NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE / DISABLED',
+    version BIGINT NOT NULL DEFAULT 0,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_student_group_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Student groups for slot-class booking';
+
+CREATE TABLE time_slot_template (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(80) NOT NULL COMMENT 'Title shown to students',
+    venue_id BIGINT NOT NULL,
+    recurrence VARCHAR(8) NOT NULL COMMENT 'ONCE / WEEKLY',
+    active_from DATE NULL COMMENT 'WEEKLY effective from (inclusive)',
+    active_until DATE NULL COMMENT 'WEEKLY effective until (inclusive)',
+    signup_cutoff_hours INT NOT NULL DEFAULT 24 COMMENT 'signup deadline = start - N hours',
+    min_group_size INT NOT NULL DEFAULT 1 COMMENT 'Minimum signups per group to form a class',
+    status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE / DISABLED',
+    version BIGINT NOT NULL DEFAULT 0,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_ts_template_status (status),
+    INDEX idx_ts_template_venue (venue_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Time-slot template (weekly / once)';
+
+CREATE TABLE time_slot_template_day (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    template_id BIGINT NOT NULL,
+    day_of_week TINYINT NULL COMMENT 'WEEKLY: 1=Mon .. 7=Sun (Asia/Shanghai)',
+    occurrence_date DATE NULL COMMENT 'ONCE: date (Asia/Shanghai)',
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_ts_template_day_template (template_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Template time slots; WEEKLY uses day_of_week, ONCE uses occurrence_date';
+
+CREATE TABLE time_slot (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    template_id BIGINT NOT NULL,
+    title VARCHAR(80) NOT NULL COMMENT 'Snapshot of template title',
+    venue_id BIGINT NOT NULL,
+    schedule_date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    signup_deadline DATETIME NOT NULL,
+    min_group_size INT NOT NULL DEFAULT 1,
+    status VARCHAR(16) NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN / CLOSED / SETTLED / CANCELLED',
+    version BIGINT NOT NULL DEFAULT 0,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_time_slot_template_start (template_id, schedule_date, start_time),
+    INDEX idx_time_slot_status_deadline (status, signup_deadline),
+    INDEX idx_time_slot_venue_time (venue_id, schedule_date, start_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Concrete bookable time-slot instances';
+
+CREATE TABLE slot_class (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    time_slot_id BIGINT NOT NULL,
+    group_id BIGINT NOT NULL,
+    venue_id BIGINT NOT NULL COMMENT 'Snapshot from time_slot',
+    schedule_date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    coach_id BIGINT NULL COMMENT 'Set after assignment',
+    coach_schedule_id BIGINT NULL COMMENT 'Legacy coach_schedule.id created by assignment',
+    member_count INT NOT NULL DEFAULT 0,
+    assigned_at DATETIME NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'FORMED' COMMENT 'FORMED / ASSIGNED / BLOCKED / DISMISSED',
+    version BIGINT NOT NULL DEFAULT 0,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_slot_class_slot_group (time_slot_id, group_id),
+    INDEX idx_slot_class_status (status, time_slot_id),
+    INDEX idx_slot_class_coach (coach_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Temporary class formed by settlement, then assigned to a coach';
+
+CREATE TABLE slot_signup (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    time_slot_id BIGINT NOT NULL,
+    student_id BIGINT NOT NULL,
+    group_id BIGINT NOT NULL COMMENT 'Snapshot of student group at signup time',
+    class_id BIGINT NULL COMMENT 'Set after settlement',
+    status VARCHAR(16) NOT NULL DEFAULT 'REGISTERED' COMMENT 'REGISTERED / CANCELLED / VOIDED / CONVERTED / EXCLUDED',
+    excluded_reason VARCHAR(200) NULL COMMENT 'Why the signup is EXCLUDED (credit short / time conflict ...)',
+    cancelled_at DATETIME NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_slot_signup_slot_student (time_slot_id, student_id),
+    INDEX idx_slot_signup_student (student_id, status, create_time),
+    INDEX idx_slot_signup_slot_group (time_slot_id, group_id, status),
+    INDEX idx_slot_signup_class (class_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Student intent signups for time-slot instances';
 
 -- ============================================================
 -- 默认数据

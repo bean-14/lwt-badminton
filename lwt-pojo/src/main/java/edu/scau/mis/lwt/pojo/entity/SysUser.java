@@ -43,6 +43,15 @@ public class SysUser implements Serializable {
      */
     private String phone;
 
+    /** 头像 URL（Phase A：服务端/OSS 存储，跨设备同步） */
+    private String avatarUrl;
+
+    /**
+     * 学员分组 ID（student_group.id，仅 student 使用；null=未分组）。
+     * 时段班课报名前由管理员设置。
+     */
+    private Long groupId;
+
     /**
      * 用户类型：student-学生，coach-教练，admin-管理员
      */
@@ -76,4 +85,10 @@ public class SysUser implements Serializable {
     @JsonIgnore
     @TableLogic
     private Integer deleted;
+
+    /**
+     * 当前角色的权限码列表（非数据库字段；/auth/info 与 /auth/login 返回，供前端 hasPerms/按钮权限使用）
+     */
+    @TableField(exist = false)
+    private java.util.List<String> permissions;
 }

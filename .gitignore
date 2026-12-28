@@ -37,3 +37,10 @@ build/
 
 ### 本地数据库备份（迁移前快照，不进版本库） ###
 backup/
+
+### Phase A 头像本地上传目录（生产可切 OSS；本地落盘不进版本库） ###
+uploads/
+
+### 子代理临时工作副本（如 .work / .worktrees） ###
+.work/
+.worktrees/

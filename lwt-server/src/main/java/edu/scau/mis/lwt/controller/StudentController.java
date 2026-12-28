@@ -1,6 +1,7 @@
 package edu.scau.mis.lwt.controller;
 
 import edu.scau.mis.lwt.common.annotation.RequireRole;
+import edu.scau.mis.lwt.common.annotation.RequirePermission;
 import edu.scau.mis.lwt.common.base.BaseController;
 import edu.scau.mis.lwt.common.result.Result;
 import edu.scau.mis.lwt.common.utils.PageHelper;
@@ -47,6 +48,7 @@ public class StudentController extends BaseController {
      * @return 可用的课程安排列表（包含教练、场地、时间等信息）
      */
     @GetMapping("/schedules")
+    @RequirePermission("student:schedule:view")
     public Result<PageHelper<ScheduleVO>> getAvailableSchedules(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) Long coachId,
@@ -74,6 +76,7 @@ public class StudentController extends BaseController {
      * @return 快速返回，包含 bookingId
      */
     @PostMapping("/book/{scheduleId}")
+    @RequirePermission("student:booking:create")
     public Result<Long> book(@RequestAttribute("userId") Long studentId, @PathVariable Long scheduleId) {
         Long bookingId = bookingService.book(studentId, scheduleId);
         return Result.ok("预约请求已提交", bookingId);
@@ -86,6 +89,7 @@ public class StudentController extends BaseController {
      * @return 预约记录列表（包含教练、场地、状态等信息）
      */
     @GetMapping("/bookings")
+    @RequirePermission("student:booking:view")
     public Result<PageHelper<BookingVO>> getMyBookings(
             @RequestAttribute("userId") Long studentId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
@@ -101,6 +105,7 @@ public class StudentController extends BaseController {
      * @return 历史预约记录列表
      */
     @GetMapping("/history")
+    @RequirePermission("student:booking:view")
     public Result<PageHelper<BookingVO>> getHistory(
             @RequestAttribute("userId") Long studentId,
             @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
@@ -117,6 +122,7 @@ public class StudentController extends BaseController {
      * 注意：已确认的预约无法取消
      */
     @PostMapping("/cancel/{bookingId}")
+    @RequirePermission("student:booking:cancel")
     public Result<Void> cancel(@RequestAttribute("userId") Long studentId, @PathVariable Long bookingId) {
         bookingService.cancel(studentId, bookingId);
         return Result.ok();
@@ -130,6 +136,7 @@ public class StudentController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/leave/{bookingId}")
+    @RequirePermission("student:booking:leave")
     public Result<Void> leave(@RequestAttribute("userId") Long studentId,
                               @PathVariable Long bookingId,
                               @RequestParam String reason) {
@@ -149,6 +156,7 @@ public class StudentController extends BaseController {
      * @return 教练用户信息列表
      */
     @GetMapping("/coaches")
+    @RequirePermission("student:coach:view")
     public Result<List<SysUser>> getCoaches() {
         return Result.ok(sysUserService.getCoaches());
     }
@@ -159,6 +167,7 @@ public class StudentController extends BaseController {
      * @return 用户详细信息
      */
     @GetMapping("/info")
+    @RequirePermission("profile:view")
     public Result<SysUser> getMyInfo(@RequestAttribute("userId") Long userId) {
         return Result.ok(sysUserService.getUserInfo(userId));
     }

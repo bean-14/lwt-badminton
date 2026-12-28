@@ -1,10 +1,15 @@
 package edu.scau.mis.lwt.controller;
 
+import edu.scau.mis.lwt.common.annotation.RequirePermission;
 import edu.scau.mis.lwt.common.base.BaseController;
 import edu.scau.mis.lwt.common.result.Result;
+import edu.scau.mis.lwt.common.security.PermissionCatalog;
+import edu.scau.mis.lwt.service.AvatarService;
 import edu.scau.mis.lwt.service.NotificationService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 用户在线状态管理控制器
@@ -27,6 +32,9 @@ public class UserController extends BaseController {
 
     @Autowired
     private NotificationService notificationService;
+
+    @Autowired
+    private AvatarService avatarService;
 
     /**
      * 标记用户在线
@@ -53,6 +61,28 @@ public class UserController extends BaseController {
     @PostMapping("/offline")
     public Result<Void> setOffline(@RequestAttribute("userId") Long userId) {
         notificationService.setUserOffline(userId);
+        return Result.ok();
+    }
+
+    /**
+     * 上传/替换当前用户头像（Phase A：OSS/本地存储，跨设备同步）。
+     * multipart/form-data，字段名 file；JPG/PNG/WebP，默认最大 2MB（见 app.avatar.max-size-kb）。
+     * @return 头像公开访问 URL（OSS 或 /uploads/...）
+     */
+    @PostMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequirePermission(PermissionCatalog.AVATAR_UPLOAD)
+    public Result<String> uploadAvatar(@RequestAttribute("userId") Long userId,
+                                       @RequestParam("file") MultipartFile file) {
+        return Result.ok(avatarService.upload(userId, file));
+    }
+
+    /**
+     * 删除当前用户头像（清空 avatar_url 并删存储对象）
+     */
+    @DeleteMapping("/avatar")
+    @RequirePermission(PermissionCatalog.AVATAR_UPLOAD)
+    public Result<Void> deleteAvatar(@RequestAttribute("userId") Long userId) {
+        avatarService.delete(userId);
         return Result.ok();
     }
 }

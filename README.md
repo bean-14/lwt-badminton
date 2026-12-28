@@ -79,6 +79,12 @@ mysql -u root -p < sql/schema.sql
 | `JWT_EXPIRATION` | `86400000` | JWT 有效期（毫秒，默认 **24h**；Web 端 Cookie / Redis 会话同步为 24h） |
 | `CORS_ALLOWED_ORIGINS` | 本地 Vite 端口 + `https://servicewechat.com` | CORS / WebSocket 允许的 Origin 白名单（逗号分隔）；生产改为实际前端域名 |
 | `MQ_CONSUME_DLQ` | `false` | 是否消费死信队列；默认 `false` 时失败消息保留在 `booking.notify.dlq` 供人工重放 |
+| `AVATAR_STORAGE` | `auto` | 头像存储：`auto`（OSS 配置齐全则用 OSS，否则本地）/ `oss` / `local` |
+| `AVATAR_MAX_SIZE_KB` | `2048` | 头像大小上限（默认 2MB） |
+| `AVATAR_LOCAL_DIR` / `AVATAR_PUBLIC_BASE_URL` | `uploads` / `/uploads` | 本地头像目录与公开 URL 前缀（`uploads/` 已 gitignore） |
+| `OSS_ENDPOINT` / `OSS_BUCKET` | 空 | 阿里云 OSS Endpoint / Bucket（生产头像存储） |
+| `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | 空 | OSS AccessKey（**仅环境变量，不提交仓库**） |
+| `OSS_PUBLIC_BASE_URL` | 空 | 可选 CDN/自定义公开域名；留空为 `https://{bucket}.{endpoint-host}` |
 
 **本机开箱即用（推荐）**：`application.yml` 默认激活 `local` profile，会读取同目录下被 `.gitignore` 忽略的 `application-local.yml`。
 本机已经创建该文件（写入本机 MySQL 口令），所以**直接启动即可，不需要手动设置 `DB_PASSWORD`**。
@@ -135,8 +141,10 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - Student：`GET /student/schedules|bookings|history`（分页 `PageHelper`）、`POST /student/book/{scheduleId}`、`POST /student/cancel/{bookingId}`、`POST /student/leave/{bookingId}?reason=`、`GET /student/coaches`、`GET /student/info`
 - Coach：`GET /coach/venues`、`POST /coach/schedule`、`GET /coach/schedules|bookings`（分页）、`PUT /coach/schedule/{id}/toggle?enable=`、`DELETE /coach/schedule/{id}`（归属校验+有效预约拦截）、`POST /coach/confirm/{id}`、`POST /coach/reject/{id}`、`POST /coach/handle-leave/{id}?action=approve|reject`
 - Admin：`GET /admin/venues|coaches|students`（分页，`pageSize≤100`；`coaches|students` 支持 `status=0|1` 且默认包含被禁用用户）、`POST/PUT /admin/venue`（DTO：`name` 必填且不可重名、`location` 可选；不可改 `status/id/createTime`）、`DELETE /admin/venue/{id}`（有排课/预约记录时拦截）、`POST /admin/user`（BCrypt）、`PUT /admin/user/{id}/status?enable=`、`PUT /admin/user/{id}/role?userType=`、`PUT /admin/user/{id}/password`、`POST /admin/recharge`（1–999）、`GET /admin/dashboard`、`GET /admin/stats/venue|coach|student`（仅 `completed`）
-- 通知：`GET /notifications?limit=`（默认 100、最大 200）、`PUT /notifications/read/{id}`（归属校验、重复标记幂等）、`PUT /notifications/read-all`（单条 UPDATE，无 body）、`DELETE /notifications`
-- 在线状态：`POST /user/online`、`POST /user/offline`（仅状态标记，**不决定是否推送**；通知始终 WS + 落库，离线用户也能在通知中心看到）
+- 通知：`GET /notifications/page?pageNum=&pageSize=`（Phase A 真正分页）、`GET /notifications/unread-count`（未读数）、旧 `GET /notifications?limit=` 兼容保留；`PUT /notifications/read/{id}`（归属校验、重复标记幂等）、`PUT /notifications/read-all`（单条 UPDATE，无 body）、`DELETE /notifications`
+- 头像：`POST /user/avatar`（multipart `file`，返回 URL；OSS/本地自动或显式配置）、`DELETE /user/avatar`；`/auth/info` 返回 `avatarUrl`；本地 `/uploads/**` 公开访问
+- 权限：`/auth/login` data 与 `/auth/info` 返回 `permissions`；静态角色权限码见 API.md 第 14 节；后端 `@RequirePermission` 校验（无权限 code=1006）
+- 在线状态：`POST /user/online`、`POST /user/offline`（仅状态标记，**不决定是否推送**）；Phase A 起 WS 会话集合 `user_ws_sessions:{userId}` 精确计数，多标签页关一个仍在线，最后一个断开才离线
 - WebSocket：STOMP 原生端点 `/ws-native`（Web/小程序均用此端点；`/ws` 为 SockJS 兼容端点）
   - 学生 `/topic/student/{id}`、教练 `/topic/coach/{id}`、管理员 `/topic/admin/{id}`；CONNECT 需 `Authorization: Bearer <token>`；只允许订阅自己的频道，禁止客户端向 `/topic/**` 发送消息
 - 消息类型：`BOOKING_NEW`、`BOOKING_CONFIRMED`、`BOOKING_REJECTED`、`LEAVE_NEW`、`LEAVE_AUTO_APPROVED`、`LEAVE_APPROVED`、`LEAVE_REJECTED`
@@ -164,6 +172,15 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **在线状态**：移除未使用的 `isUserOnline`；文档明确在线标记不参与推送决策。
 - **测试**：新增 JUnit 5 单元测试 `lwt-common/src/test`（JwtUtils 4 + PageHelper 1）；其余沿用三端冒烟脚本。
 - **未做/限制**：MQ 仍只覆盖“新预约”事件，未做本地消息表/outbox；`touser` 仍为 `OPENID` 占位；`hasPerms` 仍恒 true；微信真实对接、HTTPS/正式域名部署待办。
+
+### 2026-12-28 Phase A 摘要（通知分页、在线计数、静态权限、头像、CI）
+
+- **通知真正分页**：新增 `/notifications/page`（`PageHelper`）与 `/notifications/unread-count`；旧 `/notifications?limit=` 保留兼容；Web/小程序通知中心改分页/加载更多，铃铛角标改读未读接口。
+- **多标签页在线**：WS CONNECT 注册 sessionId 到 Redis Set `user_ws_sessions:{userId}`；DISCONNECT 仅移除自己，最后一个会话断开才清除 `user_online:{userId}`；`/user/offline` 与登出清空全部会话（实测 2 个 WS 关 1 个仍在线）。
+- **静态角色权限**：`PermissionCatalog` 定义三角色权限码；`/auth/login`、`/auth/info` 下发 `permissions`；后端关键接口加 `@RequirePermission`（无权限 1006）；前端 `hasPerms`/`v-perms` 按服务端 permissions 生效，按钮按权限显示（不再恒 true）。
+- **头像跨设备（OSS/本地）**：新增 `sys_user.avatar_url`（`sql/migration_phase_a_20261228.sql` 可重复执行）；`POST/DELETE /user/avatar`；JPG/PNG/WebP ≤2MB（文件头魔数校验）；`AVATAR_STORAGE=auto` 时 OSS 配置齐全走阿里云 OSS，否则本地 `uploads/` 兜底（生产建议 `AVATAR_STORAGE=oss` + `OSS_*`，见 API.md §14）；替换/删除会删除旧对象；前端移除 localStorage base64 头像。
+- **CI / 依赖 / 密钥扫描**：master `backend-ci`（`mvn clean package` + JUnit + gitleaks）、develop `web-ci`（ESLint + typecheck + vite build）、wechat `wechat-ci`（JS/JSON 检查）；`.github/dependabot.yml` 每周检查 Maven / npm（target develop）/ GitHub Actions。GitHub 仓库为 public，Actions/Dependabot 免费；需在仓库设置中开启 Dependabot alerts / Secret scanning & push protection（public 仓库免费）。
+- **测试**：JUnit 5（JwtUtils 4 + PageHelper 1 + PermissionCatalog 2 + OSS SDK 加载 1 = 8）；Phase A API 回归（通知分页/未读、头像上传/替换/删除/校验、权限下发）与 WS 多标签在线 14 项通过；详见 `review/phase-a-2026-12-28.md`。
 
 ## 测试 / 验证
 
@@ -194,10 +211,15 @@ node scripts/ui-smoke.mjs
 - 小程序：全部 JS `node --check` 通过（未在微信开发者工具/真机运行）。
 - JUnit 5 单元测试：`lwt-common/src/test`（JwtUtils 4 项 + PageHelper 1 项）；其余为上述脚本级冒烟。
 
+## 时段班课（学员分组）——2026-12-28 移植
+
+- **时段班课**：2026-12-28 从 Downloads 重构版的 M12 移植到老项目，保留用户名/密码登录（个人主体小程序无需手机号授权）。已有库先执行 `sql/migration_slot_class.sql`（可重复执行，不清已有数据），新库直接用 `sql/schema.sql`。新增表：`student_group`、`time_slot_template`、`time_slot_template_day`、`time_slot`、`slot_class`、`slot_signup`；`sys_user` 增加 `group_id`。管理后台新增「学员分组」「时段班课」「成班分配」三个菜单，小程序学生端新增「时段班课」页面（我的预约页入口卡片 + 我的菜单）。业务链路：管理员建组并给学员分组 → 创建每周/单次时段模板（自动生成未来 14 天时段）→ 学员意向报名（不扣课时）→ 报名截止后定时结算按组生成临时班 → 管理员分配教练时写 `coach_schedule`、批量写 `booking(confirmed)` 并扣 1 课时；课时不足或时间冲突的成员进入待处理（`EXCLUDED`，原因在 `excluded_reason`），充值/解除冲突后可补录。老项目没有 PRIVATE/GROUP 课程容量与课程修订，故所有已分配班都可补录。完整接口见 `API.md` 第 13 节；移植说明与默认取舍见该节开头。
 ## 已知限制 / 后续待办
 
 - 微信订阅消息仍为 Mock：`application.yml` 的 `wechat.app-id/app-secret/template-id` 为空，`touser=OPENID`，未做 `wx.requestSubscribeMessage` / openId 绑定；真实对接与小程序正式 AppID/合法域名待后续处理。MQ 仅覆盖“新预约”，未做 outbox/本地消息表。
-- 前端 `hasPerms` 仍恒为 true（UI 按钮级权限未做）；`TODO.md` 保留原始进度记录与 2026-12-28 补充记录。
-- 在线状态标记（`user_online:{id}`）仅参考；多标签页关闭一个可能提前清除标记，但不影响 WS+落库通知。
+- 前端权限为**三角色静态权限**（`PermissionCatalog` 写死映射），尚未做按用户/角色动态配置的 RBAC；`hasPerms` 已按服务端 `permissions` 生效。
+- 在线状态标记仍仅作参考（不决定推送）；多标签页已按 WS 会话集合精确计数（Phase A）。
+- 头像上 OSS 需要你提供并配置 `OSS_ENDPOINT/OSS_BUCKET/OSS_ACCESS_KEY_ID/OSS_ACCESS_KEY_SECRET`（`AVATAR_STORAGE=oss`）；未配置时自动本地 `uploads/` 兜底（仅本机验证用，生产不持久）。
+- **重要安全提醒**：git 历史初始提交（`5781da9`）曾误含真实 MySQL 口令（公开仓库可见），请尽快修改本机 MySQL 口令并更新 `application-local.yml`；`JWT_SECRET` 也建议轮换。gitleaks 默认规则未命中该短口令，但人工应处理。
 - 默认 `DB_PASSWORD` 已留空（不再内置 `123456`）；首次运行请按上文配置 `application-local.yml` 或 `DB_PASSWORD`。
 - 本次修复前的完整审查与逐条证据见 `review/summary.md` 及三份子报告。

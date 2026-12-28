@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import edu.scau.mis.lwt.common.exception.BusinessException;
 import edu.scau.mis.lwt.common.exception.ErrorCode;
+import edu.scau.mis.lwt.common.security.PermissionCatalog;
 import edu.scau.mis.lwt.common.utils.JwtUtils;
 import edu.scau.mis.lwt.mapper.RechargeRecordMapper;
 import edu.scau.mis.lwt.mapper.SysUserMapper;
@@ -36,6 +37,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     /** 与 JwtInterceptor 中的会话 key 保持一致 */
     private static final String USER_TOKEN_PREFIX = "user:token:";
     private static final String USER_ONLINE_PREFIX = "user_online:";
+    /** 在线 WS 会话集合（多标签页在线计数） */
+    private static final String WS_SESSIONS_PREFIX = "user_ws_sessions:";
     private static final String LOGIN_FAIL_PREFIX = "login:fail:";
     private static final String LOGIN_LOCK_PREFIX = "login:lock:";
     /** 连续失败 5 次锁定 15 分钟（防暴力破解 / 撞库） */
@@ -136,7 +139,11 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         String token = jwtUtils.generateToken(user.getId(), user.getUsername(), user.getUserType());
         stringRedisTemplate.opsForValue().set(USER_TOKEN_PREFIX + user.getId(), token, TOKEN_TTL_HOURS, TimeUnit.HOURS);
 
-        return Map.of("token", token, "userId", user.getId(), "userType", user.getUserType());
+        return Map.of(
+                "token", token,
+                "userId", user.getId(),
+                "userType", user.getUserType(),
+                "permissions", PermissionCatalog.forRole(user.getUserType()));
     }
 
     @Override
@@ -305,6 +312,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         }
         stringRedisTemplate.delete(USER_TOKEN_PREFIX + userId);
         stringRedisTemplate.delete(USER_ONLINE_PREFIX + userId);
+        stringRedisTemplate.delete(WS_SESSIONS_PREFIX + userId);
     }
 
     @Override
@@ -314,6 +322,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             throw new BusinessException(ErrorCode.USER_NOT_EXIST);
         }
         user.setPassword(null);
+        user.setPermissions(PermissionCatalog.forRole(user.getUserType()));
         return user;
     }
 

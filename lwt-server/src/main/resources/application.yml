@@ -22,6 +22,11 @@ spring:
       port: 6379
       password:
       database: 0
+  servlet:
+    multipart:
+      # 头像上传：业务层限制 2MB（见 app.avatar.max-size-kb），容器层放宽到 5MB 以便返回友好提示
+      max-file-size: 5MB
+      max-request-size: 6MB
   rabbitmq:
     host: localhost
     port: 5672
@@ -69,3 +74,18 @@ app:
   mq:
     # 默认不消费 DLQ：失败消息留在 booking.notify.dlq 供人工排查/重放；设为 true 时才由 DeadLetterListener 记录并 ACK
     consume-dlq: ${MQ_CONSUME_DLQ:false}
+  avatar:
+    # auto：OSS 配置齐全则用 OSS，否则本地 uploads；也可显式 local / oss
+    storage: ${AVATAR_STORAGE:auto}
+    max-size-kb: ${AVATAR_MAX_SIZE_KB:2048}
+    # 本地存储目录（相对启动目录；gitignore）与访问前缀
+    local-dir: ${AVATAR_LOCAL_DIR:uploads}
+    public-base-url: ${AVATAR_PUBLIC_BASE_URL:/uploads}
+  oss:
+    # 阿里云 OSS（生产头像存储）；AccessKey 只放环境变量，不提交仓库
+    endpoint: ${OSS_ENDPOINT:}
+    bucket: ${OSS_BUCKET:}
+    access-key-id: ${OSS_ACCESS_KEY_ID:}
+    access-key-secret: ${OSS_ACCESS_KEY_SECRET:}
+    # 可选：自定义 CDN/公开访问域名（如 https://cdn.example.com）；留空则拼接 https://{bucket}.{endpoint-host}
+    public-base-url: ${OSS_PUBLIC_BASE_URL:}

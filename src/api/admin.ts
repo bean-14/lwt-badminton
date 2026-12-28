@@ -1,4 +1,5 @@
 import { http } from "@/utils/http";
+import { resolveErrorMessage } from "@/utils/http/error";
 import type {
   DashboardData,
   PageQuery,
@@ -134,4 +135,42 @@ export const getStudentStatsApi = (params?: StatsRangeParams) => {
   return http.request<StudentStatsItem[]>("get", "/admin/stats/student", {
     params
   });
+};
+
+/**
+ * 导出上课统计 Excel 报表（xlsx，多工作表：报表概览/场地/教练/学生/已上课明细）。
+ * 查询条件与看板一致（startDate/endDate 可选）；需要 admin:report:export。
+ *
+ * 后端业务异常仍遵循 `{ code, msg }` + HTTP 200 的统一约定；responseType 为 blob 时
+ * 错误体会被包成 application/json 的 Blob，这里统一解析成中文错误抛出，避免把 JSON 当 xlsx 下载。
+ */
+export const exportClassReportApi = async (
+  params?: StatsRangeParams
+): Promise<Blob> => {
+  const data = await http.request<Blob>("get", "/admin/report/export", {
+    params,
+    responseType: "blob",
+    timeout: 60000
+  });
+  if (data instanceof Blob) {
+    const type = (data.type || "").toLowerCase();
+    if (type.includes("json") || type.includes("text/plain")) {
+      const text = await data.text();
+      let body: any = null;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = null;
+      }
+      if (body && typeof body.code === "number") {
+        throw new Error(resolveErrorMessage(body.code, body.msg, "导出失败"));
+      }
+      throw new Error(text?.trim().slice(0, 200) || "导出失败，请稍后重试");
+    }
+    if (data.size === 0) {
+      throw new Error("导出内容为空，请稍后重试");
+    }
+    return data;
+  }
+  throw new Error("导出失败：返回内容不是 Excel 文件");
 };

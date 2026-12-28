@@ -80,9 +80,22 @@
           刷新
         </el-button>
 
+        <el-button
+          v-if="canExportReport"
+          type="success"
+          plain
+          :loading="exporting"
+          :disabled="loading"
+          @click="handleExport"
+        >
+          <el-icon class="mr-1"><Download /></el-icon>
+          导出 Excel 报表
+        </el-button>
+
         <span class="text-xs text-gray-400">
           统计口径：图表与明细仅统计状态为
-          completed（已上课）的预约；场地/教练/学生总数为原始总数，不受日期筛选影响。
+          completed（已上课）的预约；场地/教练/学生总数为原始总数，不受日期筛选影响；导出
+          Excel 与当前日期筛选一致。
         </span>
       </div>
     </el-card>
@@ -206,12 +219,14 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { ElMessage } from "element-plus";
+import { Download } from "@element-plus/icons-vue";
 import * as echarts from "echarts";
 import {
   getDashboardApi,
   getVenueStatsApi,
   getCoachStatsApi,
-  getStudentStatsApi
+  getStudentStatsApi,
+  exportClassReportApi
 } from "@/api/admin";
 import type {
   DashboardData,
@@ -221,10 +236,13 @@ import type {
 } from "@/api/admin";
 import { ReNormalCountTo } from "@/components/ReCountTo";
 import { formatLocalDate } from "@/utils/date";
+import { hasPerms } from "@/utils/auth";
 
 defineOptions({ name: "AdminDashboard" });
 
 const loading = ref(false);
+const exporting = ref(false);
+const canExportReport = hasPerms("admin:report:export");
 const dateRange = ref<[string, string] | null>(null);
 const quickRange = ref("");
 
@@ -450,6 +468,43 @@ async function fetchAll() {
     ElMessage.error(e?.message || "获取看板数据失败");
   } finally {
     loading.value = false;
+  }
+}
+
+function pad2(n: number) {
+  return String(n).padStart(2, "0");
+}
+
+/** 前端生成下载文件名，与后端 Content-Disposition 的命名风格保持一致（不依赖跨域读取响应头） */
+function buildExportFilename() {
+  const now = new Date();
+  const ts = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+  const range =
+    dateRange.value && dateRange.value.length === 2
+      ? `${dateRange.value[0]}至${dateRange.value[1]}`
+      : "全部";
+  return `LWT-上课统计报表-${range}-${ts}.xlsx`;
+}
+
+async function handleExport() {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const blob = await exportClassReportApi(getParams());
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = buildExportFilename();
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    ElMessage.success("Excel 报表已开始下载");
+  } catch (e: any) {
+    ElMessage.error(e?.message || "导出 Excel 失败，请稍后重试");
+  } finally {
+    exporting.value = false;
   }
 }
 

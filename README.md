@@ -119,7 +119,7 @@ pnpm build:staging    # 预发布（.env.staging → VITE_API_URL=/api；VITE_CD
 | 教练 | `/coach/schedules` | 排课管理（分页、新增/删除/启停；场地下拉调用 `/coach/venues`，仅启用场地） |
 | 教练 | `/coach/bookings` | 学生预约（分页；待确认可确认/拒绝，`leave_pending` 可同意/拒绝请假） |
 | 教练 | `/coach/info` | 个人信息、**服务器头像**（上传/恢复默认，跨设备同步） |
-| 管理员 | `/admin/dashboard` | 数据看板（ECharts + 明细；**已上课仅统计 `completed`**，占比分母为已上课总量；场地/教练/学生为原始总数） |
+| 管理员 | `/admin/dashboard` | 数据看板（ECharts + 明细；**已上课仅统计 `completed`**，占比分母为已上课总量；场地/教练/学生为原始总数；筛选栏提供“导出 Excel 报表”） |
 | 管理员 | `/admin/venues` | 场地管理（分页；新增/编辑/启停/删除；后端起止校验） |
 | 管理员 | `/admin/users` | 用户管理（教练/学生两个 Tab，分页；新增用户默认角色跟随当前 Tab；禁用/启用、重置密码、转为学生/教练） |
 | 管理员 | `/admin/recharge` | 课时充值（全量学生列表由 `fetchAllPages` 按 `pageSize=100` 翻页拉取；确认充值需 `admin:recharge`） |
@@ -151,6 +151,16 @@ $env:LWT_UI_URL='http://127.0.0.1:8849'; $env:LWT_CDP_URL='http://127.0.0.1:9250
 node scripts/ui-mobile-smoke.mjs
 ```
 
+### 4.2 上课统计 Excel 报表导出（2026-12-28）
+
+- 入口：管理员数据看板筛选栏的 **“导出 Excel 报表”** 按钮（`hasPerms('admin:report:export')` 控制显示；仅管理员角色拥有该权限）。
+- 导出范围跟随看板当前日期筛选（当日/本周/本月/本季/全部/自定义日期范围），与图表/明细的 `completed` 口径一致；调用 `exportClassReportApi()` → `GET /admin/report/export?startDate=&endDate=`（`responseType: blob`，超时 60s）。
+- 工作簿 5 个 sheet：`报表概览`、`场地使用统计`、`教练上课统计`、`学生上课统计`、`已上课明细`；场地/教练/学生统计含占比与合计，学生表含学员分组/剩余课时，明细按日期/开始时间/预约 ID 升序（字段见仓库根 API.md §4.8）。
+- 下载文件名：`LWT-上课统计报表-{全部|起始至结束|起始起|至结束}-{yyyyMMdd-HHmmss}.xlsx`（前端本地生成；后端同时返回 UTF-8 `Content-Disposition`）。
+- 错误处理：后端业务错误为 `HTTP 200 + {code,msg}`（如开始日期晚于结束日期 `code=400`、无权限 `403/1006`、未登录 `401`）；`exportClassReportApi` 检测到返回 Blob 的类型是 JSON/text 时会解析 `code/msg` 并抛出中文错误（`ElMessage.error`），**不会把 JSON 错误体当 xlsx 下载**。
+- 服务端实现：`AdminReportController` + `ClassReportService`（复用看板统计 + 批次补充用户/分组信息）+ `ClassReportExcelWriter`（Apache POI 5.2.5，多 sheet/样式/冻结表头/自动筛选）；权限码 `admin:report:export`。
+- 验证：`scripts/export-smoke.mjs`（HTTP/权限/响应头/文件签名/CORS，21 项）；JUnit `ClassReportExcelWriterTest`（3 项，含空范围/字段/合计/冻结/筛选）；无头 Edge 实际点击下载并用 openpyxl 核对（全部：6 次已上课/1 场地/2 教练/6 学生；本月为空表）；桌面 UI 冒烟 49 项、移动冒烟 68 项。
+
 ## 5. 鉴权与会话
 
 - 登录有效期 **24 小时**（与后端 JWT / Redis 会话一致）。登录响应返回 `{ token, userId, userType, permissions }`；token 保存在 `authorized-token` Cookie（JS 可读），`user-info` localStorage 只存 `userId/userType/nickname/roles/permissions/avatarUrl/expires`。
@@ -167,7 +177,7 @@ node scripts/ui-mobile-smoke.mjs
   | 通用 | `notification:view`、`profile:view`、`profile:edit`、`avatar:upload` |
   | 学生 | `student:schedule:view`、`student:coach:view`、`student:booking:view`、`student:booking:create`、`student:booking:cancel`、`student:booking:leave` |
   | 教练 | `coach:venue:view`、`coach:schedule:view`、`coach:schedule:manage`、`coach:booking:view`、`coach:booking:confirm`、`coach:booking:reject`、`coach:leave:handle` |
-  | 管理员 | `admin:dashboard:view`、`admin:venue:view`、`admin:venue:manage`、`admin:user:view`、`admin:user:manage`、`admin:recharge`、`admin:notification:view` |
+  | 管理员 | `admin:dashboard:view`、`admin:report:export`、`admin:venue:view`、`admin:venue:manage`、`admin:user:view`、`admin:user:manage`、`admin:recharge`、`admin:notification:view` |
 
   页面按钮与权限码对照：
 
@@ -176,6 +186,7 @@ node scripts/ui-mobile-smoke.mjs
   | `/admin/users` | 新增用户；操作列（禁用/启用、重置密码、转角色） | `admin:user:manage` |
   | `/admin/venues` | 新增、编辑、删除、状态启停 | `admin:venue:manage` |
   | `/admin/recharge` | 确认充值 | `admin:recharge` |
+  | `/admin/dashboard` | 导出 Excel 报表 | `admin:report:export` |
   | `/coach/schedules` | 新增排课、删除、启停开关 | `coach:schedule:manage` |
   | `/coach/bookings` | 确认预约 / 拒绝预约 / 请假审批（同意或拒绝） | `coach:booking:confirm` / `coach:booking:reject` / `coach:leave:handle` |
   | `/student/schedules` | 预约 | `student:booking:create` |
@@ -215,6 +226,7 @@ node scripts/ui-mobile-smoke.mjs
 | 生产/预发布默认 `/api` | 需要 Nginx 同源反代（见第 3 节） | 若独立部署后端域名，构建时覆盖 `VITE_API_URL` 为完整地址 |
 | 移动端宽表横向滚动 | 表格保留全部列，窄屏左右滑动查看（有提示）；不是卡片式列表 | 固定操作列在窄屏会把内容挤没，因此统一取消 `fixed`；后续可按页改为卡片列表 |
 | 桌面固定操作列 | 已移除 10 个页面的 `fixed="right"`，窄桌面宽表也会横向滚动 | 如确需桌面固定列，可用 ≥769px 媒体查询单独启用，避免移动端挤压 |
+| Excel 导出范围 | 当前报表仅导出**已上课（completed）统计 + 已上课明细**（与看板一致）；不包含 pending/confirmed/cancelled 等全部预约流水、用户列表或充值流水 | 如需“全部预约明细/用户/充值”导出，可按同一 `ClassReportExcelWriter` 模式扩展 sheet 或接口 |
 
 ## 9. 目录结构（主要）
 
@@ -252,3 +264,7 @@ src/
   - 若你本地仍出现：确认已拉取最新 `develop`（`1c451bc` 起），并检查是否残留重复目录 `src/src/`（此前一次误提交已 force-push 修正）；`src/src/` 会让同一批 `.vue` 被扫描两份，删除后重启 `pnpm dev`。
 - **页面提示“pageSize 不能超过 100”**：后端分页上限为 100；客户端不要传 `pageSize: 1000`。需要全量数据（课时充值页学生列表、欢迎页待确认统计）请使用 `src/utils/pagination.ts` 的 `fetchAllPages()`（按 100 循环翻页）。
 - **手机/窄屏页面出现横向溢出或组件相互挤压**：移动端样式在 `src/style/mobile.scss`（≤768px），并已做成 2 列卡片、上下堆叠与表格横向滚动；若新增页面使用了固定像素宽度的筛选控件或超宽表格，请在 360/390 px 下检查（可参照 `scripts/ui-mobile-smoke.mjs`），并复用 `el-form :inline`、`el-row`/`el-col :xs/:sm/:lg` 或 `mobile.scss` 的模式，避免写死 `width: 500px` 之类。
+- **导出 Excel 失败 / 下载到的是 JSON / 按钮不显示**：
+  - 按钮不显示：确认 `/auth/login` 与 `/auth/info` 的 `permissions` 含 `admin:report:export`（Phase A 静态权限；旧后端/旧登录缓存需重新登录或刷新触发 `/auth/info`）。
+  - 日期范围不合法（开始晚于结束）会返回业务码 400（HTTP 200 + JSON）；无权限为 403/1006，未登录为 401。`exportClassReportApi` 已识别 Blob 的 JSON 类型并转为中文提示；若绕过它直接 `window.open`，浏览器会把 JSON 显示/下载出来。
+  - 导出口径：仅 `completed` 预约、按上课日期过滤；若看板当前筛选范围没有已上课记录，会得到空表（表头 + “暂无…”提示），属正常。跨域读取 `Content-Disposition` 需后端暴露该响应头（已配置）；前端不依赖它，自行生成下载文件名。

@@ -1,0 +1,26 @@
+﻿name: wechat-ci
+
+on:
+  push:
+    branches: [wechat]
+  pull_request:
+    branches: [wechat]
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    name: Mini program syntax / JSON check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: JS syntax (node --check all)
+        run: |
+          find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check
+      - name: JSON validity
+        run: |
+          node -e "const fs=require('fs'),path=require('path');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?(['node_modules','miniprogram_npm'].includes(e.name)?[]:walk(path.join(d,e.name))):[path.join(d,e.name)]);const files=walk('.').filter(f=>f.endsWith('.json'));for(const f of files)JSON.parse(fs.readFileSync(f,'utf8'));console.log('JSON OK:',files.length);"

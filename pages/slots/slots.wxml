@@ -1,0 +1,93 @@
+<view class="slots-page">
+  <view class="hero">
+    <text class="hero-title">时段班课</text>
+    <text class="hero-sub">先选时段登记意向，截止后按学员分组自动成班，管理员分配教练后才扣课时</text>
+    <view class="group-banner {{profile.grouped ? '' : 'warn'}}">
+      <text wx:if="{{profile.grouped}}">我的分组：{{profile.groupName}}</text>
+      <text wx:else>尚未分组，暂时无法报名；请联系管理员在「学员分组」中设置组别</text>
+    </view>
+  </view>
+
+  <view class="tabs">
+    <view class="tab {{activeTab === 'open' ? 'active' : ''}}" data-tab="open" bindtap="switchTab">可报名时段</view>
+    <view class="tab {{activeTab === 'mine' ? 'active' : ''}}" data-tab="mine" bindtap="switchTab">
+      我的报名<text wx:if="{{activeSignupCount > 0}}" class="count"> {{activeSignupCount}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{activeTab === 'open'}}" class="panel">
+    <view wx:if="{{loading && slots.length === 0}}" class="empty">加载中…</view>
+    <view wx:elif="{{slots.length === 0}}" class="empty">
+      <text class="empty-icon">🗓️</text>
+      <text>暂无正在报名的时段，请稍后再来看看</text>
+    </view>
+    <view wx:for="{{slots}}" wx:key="id" class="slot-card">
+      <view class="card-head">
+        <text class="card-title">{{item.title}}</text>
+        <text class="pill">{{item.signed ? '已报名' : '可报名'}}</text>
+      </view>
+      <text class="time-text">{{item.scheduleDate}} {{item.timeText}}</text>
+      <text class="meta-text">📍 {{item.venueName}}</text>
+      <text class="meta-text">🕒 报名截止 {{item.deadlineText}}（{{item.remainText}}）</text>
+      <view class="count-row">
+        <text class="count-chip">已报名 {{item.signupCount}} 人</text>
+        <text class="count-chip">本组 {{item.groupSignupCount}} 人</text>
+        <text class="count-chip">最低开班 {{item.minGroupSize}} 人</text>
+      </view>
+      <view class="card-actions">
+        <text class="hint">{{item.signed ? '你已报名该时段' : '报名不扣课时，分配成课时才扣 1 课时'}}</text>
+        <button
+          class="primary-btn {{item.signed ? 'is-signed' : ''}}"
+          size="mini"
+          loading="{{submittingId === item.id}}"
+          disabled="{{item.signed || submittingId === item.id || !profile.grouped}}"
+          data-id="{{item.id}}"
+          data-title="{{item.title}}"
+          bindtap="handleSignup"
+        >{{item.signed ? '已报名' : '报名'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{activeTab === 'mine'}}" class="panel">
+    <view wx:if="{{loading && signups.length === 0}}" class="empty">加载中…</view>
+    <view wx:elif="{{signups.length === 0}}" class="empty">
+      <text class="empty-icon">📝</text>
+      <text>还没有报名记录，去「可报名时段」看看吧</text>
+    </view>
+    <view wx:for="{{signups}}" wx:key="id" class="slot-card">
+      <view class="card-head">
+        <text class="card-title">{{item.timeSlotTitle}}</text>
+        <text class="pill status-{{item.status}}">{{item.statusLabel}}</text>
+      </view>
+      <text class="time-text">{{item.scheduleDate}} {{item.timeText}}</text>
+      <text class="meta-text">📍 {{item.venueName}}</text>
+      <text wx:if="{{item.excludedReason}}" class="reason-text">未入班原因：{{item.excludedReason}}</text>
+      <text class="hint block">{{item.hint}}</text>
+      <view class="card-actions">
+        <text class="hint"></text>
+        <view class="btn-group">
+          <button
+            wx:if="{{item.canViewBooking}}"
+            class="ghost-btn"
+            size="mini"
+            bindtap="goMyBookings"
+          >查看我的预约</button>
+          <button
+            wx:if="{{item.cancellable}}"
+            class="ghost-btn danger"
+            size="mini"
+            loading="{{cancellingId === item.id}}"
+            data-id="{{item.id}}"
+            data-version="{{item.version}}"
+            bindtap="handleCancel"
+          >取消报名</button>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="footnote">
+    <text>报名是意向登记，不占名额、不扣课时。成班后管理员分配教练时，成功入班者生成正式预约并扣 1 课时；课时不足或时间冲突者进入待处理，可充值/解除冲突后由管理员补录。</text>
+  </view>
+</view>

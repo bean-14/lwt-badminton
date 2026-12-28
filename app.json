@@ -5,7 +5,8 @@
     "pages/index/index",
     "pages/history/history",
     "pages/coach/coach",
-    "pages/admin/admin"
+    "pages/admin/admin",
+    "pages/slots/slots"
   ],
   "window": {
     "navigationBarTextStyle": "black",

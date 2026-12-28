@@ -246,6 +246,26 @@
   background: linear-gradient(135deg, #4a6cf7 0%, #6c47ff 100%);
   font-weight: 600;
 }
+.slot-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 24rpx 28rpx;
+  margin-bottom: 20rpx;
+  border-radius: 20rpx;
+  border: 2rpx solid #dbe4ff;
+  background: linear-gradient(135deg, #eef3ff 0%, #f5f0ff 100%);
+}
+.slot-entry-title {
+  font-size: 29rpx;
+  font-weight: 600;
+  color: #3d5afe;
+}
+.slot-entry-desc {
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: #6b7aa1;
+}
 .top-bar .date-box {
   display: inline-flex;
   align-items: center;

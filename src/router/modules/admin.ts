@@ -43,6 +43,33 @@ export default {
         title: "课时充值",
         roles: ["admin"]
       }
+    },
+    {
+      path: "/admin/student-groups",
+      name: "AdminStudentGroups",
+      component: () => import("@/views/admin/student-groups/index.vue"),
+      meta: {
+        title: "学员分组",
+        roles: ["admin"]
+      }
+    },
+    {
+      path: "/admin/time-slots",
+      name: "AdminTimeSlots",
+      component: () => import("@/views/admin/time-slots/index.vue"),
+      meta: {
+        title: "时段班课",
+        roles: ["admin"]
+      }
+    },
+    {
+      path: "/admin/slot-classes",
+      name: "AdminSlotClasses",
+      component: () => import("@/views/admin/slot-classes/index.vue"),
+      meta: {
+        title: "成班分配",
+        roles: ["admin"]
+      }
     }
   ]
 } satisfies RouteConfigsTable;

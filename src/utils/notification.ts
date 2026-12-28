@@ -26,6 +26,12 @@ export const NOTIFICATION_TYPE_MAP: Record<string, NotificationTypeMeta> = {
     title: "学生请假申请",
     notifyType: "warning"
   },
+  LEAVE_AUTO_APPROVED: {
+    label: "提前请假",
+    type: "info",
+    title: "学生提前请假",
+    notifyType: "info"
+  },
   BOOKING_CONFIRMED: {
     label: "预约已确认",
     type: "success",
@@ -77,6 +83,10 @@ export function buildNotificationContent(event: NotificationEvent): string {
       return event.studentName
         ? `学生 ${event.studentName} 申请请假`
         : "有新的请假申请，请及时处理";
+    case "LEAVE_AUTO_APPROVED":
+      return event.studentName
+        ? `学生 ${event.studentName} 已提前请假，课程已取消并退还 1 课时`
+        : "有学生提前请假，课程已取消并退还 1 课时";
     case "BOOKING_CONFIRMED":
       return event.coachName
         ? `教练 ${event.coachName} 已确认您的预约`

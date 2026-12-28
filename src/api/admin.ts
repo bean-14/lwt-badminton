@@ -55,6 +55,27 @@ export const addUserApi = (data: {
   return http.request<null>("post", "/admin/user", { data });
 };
 
+/** 启用/禁用用户（禁用后旧 token 立即失效） */
+export const updateUserStatusApi = (id: number, enable: boolean) => {
+  return http.request<null>("put", `/admin/user/${id}/status`, {
+    params: { enable }
+  });
+};
+
+/** 修改用户角色（修改后旧 token 立即失效） */
+export const updateUserRoleApi = (id: number, userType: string) => {
+  return http.request<null>("put", `/admin/user/${id}/role`, {
+    params: { userType }
+  });
+};
+
+/** 重置用户密码（重置后旧密码/旧 token 立即失效） */
+export const resetUserPasswordApi = (id: number, password: string) => {
+  return http.request<null>("put", `/admin/user/${id}/password`, {
+    data: { password }
+  });
+};
+
 /** 课时充值 */
 export const rechargeApi = (data: { userId: number; hours: number }) => {
   return http.request<null>("post", "/admin/recharge", { data });

@@ -32,6 +32,23 @@
                 </el-tag>
               </template>
             </el-table-column>
+            <el-table-column label="操作" min-width="250" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  size="small"
+                  :type="row.status === 1 ? 'warning' : 'success'"
+                  @click="handleToggleStatus(row)"
+                >
+                  {{ row.status === 1 ? "禁用" : "启用" }}
+                </el-button>
+                <el-button size="small" @click="handleResetPassword(row)">
+                  重置密码
+                </el-button>
+                <el-button size="small" @click="handleSwitchRole(row)">
+                  {{ row.userType === "coach" ? "转为学生" : "转为教练" }}
+                </el-button>
+              </template>
+            </el-table-column>
           </el-table>
         </el-tab-pane>
         <el-tab-pane label="学生列表" name="student">
@@ -61,6 +78,23 @@
                 >
                   {{ row.status === 1 ? "正常" : "禁用" }}
                 </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" min-width="250" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  size="small"
+                  :type="row.status === 1 ? 'warning' : 'success'"
+                  @click="handleToggleStatus(row)"
+                >
+                  {{ row.status === 1 ? "禁用" : "启用" }}
+                </el-button>
+                <el-button size="small" @click="handleResetPassword(row)">
+                  重置密码
+                </el-button>
+                <el-button size="small" @click="handleSwitchRole(row)">
+                  {{ row.userType === "coach" ? "转为学生" : "转为教练" }}
+                </el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -142,9 +176,16 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus } from "@element-plus/icons-vue";
-import { getCoachesApi, getStudentsApi, addUserApi } from "@/api/admin";
+import {
+  getCoachesApi,
+  getStudentsApi,
+  addUserApi,
+  updateUserStatusApi,
+  updateUserRoleApi,
+  resetUserPasswordApi
+} from "@/api/admin";
 import type { UserInfo } from "@/api/admin";
 import type { FormInstance } from "element-plus";
 import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
@@ -262,6 +303,85 @@ async function handleSubmit() {
       submitLoading.value = false;
     }
   });
+}
+
+async function handleToggleStatus(row: UserInfo) {
+  const enable = row.status !== 1;
+  try {
+    await ElMessageBox.confirm(
+      enable
+        ? `确定启用用户「${row.username}」？`
+        : `确定禁用用户「${row.username}」？禁用后该用户旧 token 立即失效，无法继续访问系统。`,
+      enable ? "启用用户" : "禁用用户",
+      {
+        type: "warning",
+        confirmButtonText: enable ? "启用" : "禁用",
+        cancelButtonText: "取消"
+      }
+    );
+  } catch {
+    return;
+  }
+  try {
+    await updateUserStatusApi(row.id, enable);
+    ElMessage.success(enable ? "已启用" : "已禁用");
+    fetchUsers();
+  } catch (e: any) {
+    ElMessage.error(e?.message || "操作失败");
+  }
+}
+
+async function handleResetPassword(row: UserInfo) {
+  let value = "";
+  try {
+    const res: any = await ElMessageBox.prompt(
+      `为用户「${row.username}」设置新密码（6-32 位）。重置后该用户需用新密码重新登录。`,
+      "重置密码",
+      {
+        inputType: "password",
+        inputPlaceholder: "请输入新密码",
+        inputPattern: /^.{6,32}$/,
+        inputErrorMessage: "密码长度需为 6-32 位",
+        confirmButtonText: "重置",
+        cancelButtonText: "取消"
+      }
+    );
+    value = String(res?.value ?? "");
+  } catch {
+    return;
+  }
+  if (!value) return;
+  try {
+    await resetUserPasswordApi(row.id, value);
+    ElMessage.success("密码已重置，旧会话已失效");
+  } catch (e: any) {
+    ElMessage.error(e?.message || "重置密码失败");
+  }
+}
+
+async function handleSwitchRole(row: UserInfo) {
+  const target = row.userType === "coach" ? "student" : "coach";
+  const label = target === "coach" ? "教练" : "学生";
+  try {
+    await ElMessageBox.confirm(
+      `确定将用户「${row.username}」的角色改为「${label}」？修改后该用户旧 token 立即失效，并会从当前列表移出。`,
+      "修改角色",
+      {
+        type: "warning",
+        confirmButtonText: "确认修改",
+        cancelButtonText: "取消"
+      }
+    );
+  } catch {
+    return;
+  }
+  try {
+    await updateUserRoleApi(row.id, target);
+    ElMessage.success(`已改为${label}角色`);
+    fetchUsers();
+  } catch (e: any) {
+    ElMessage.error(e?.message || "修改角色失败");
+  }
 }
 
 onMounted(() => {

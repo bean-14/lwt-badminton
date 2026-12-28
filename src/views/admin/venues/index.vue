@@ -4,7 +4,12 @@
       <template #header>
         <div class="flex items-center justify-between">
           <span class="font-semibold">场地管理</span>
-          <el-button type="primary" size="default" @click="showAddDialog">
+          <el-button
+            v-if="canManageVenue"
+            type="primary"
+            size="default"
+            @click="showAddDialog"
+          >
             <template #icon><Plus /></template>
             新增场地
           </el-button>
@@ -22,15 +27,28 @@
         <el-table-column label="状态" min-width="100">
           <template #default="{ row }">
             <el-switch
+              v-if="canManageVenue"
               :model-value="row.status === 1"
               :loading="row._switchLoading"
               @change="
                 (val: boolean | string | number) => toggleStatus(row, val)
               "
             />
+            <el-tag
+              v-else
+              :type="row.status === 1 ? 'success' : 'danger'"
+              size="small"
+            >
+              {{ row.status === 1 ? "可用" : "不可用" }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="170" fixed="right">
+        <el-table-column
+          v-if="canManageVenue"
+          label="操作"
+          min-width="170"
+          fixed="right"
+        >
           <template #default="{ row }">
             <el-button size="small" @click="showEditDialog(row)"
               >编辑</el-button
@@ -117,8 +135,12 @@ import {
 import type { Venue } from "@/api/admin";
 import type { FormInstance } from "element-plus";
 import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
+import { hasPerms } from "@/utils/auth";
 
 defineOptions({ name: "AdminVenues" });
+
+/** 场地新增/编辑/启停/删除需要 admin:venue:manage；无权限时仅展示只读状态 */
+const canManageVenue = hasPerms("admin:venue:manage");
 
 type VenueRow = Venue & { _switchLoading?: boolean };
 

@@ -26,6 +26,15 @@ function goNotifications() {
   router.push("/notifications");
 }
 
+/** 打开铃铛时校准未读数；若通知中心停留在第 2+ 页，则拉回第一页展示最近通知 */
+function handleVisibleChange(visible: boolean) {
+  if (!visible) return;
+  void store.fetchUnreadCount();
+  if (store.pageNum !== 1) {
+    void store.fetchList(1);
+  }
+}
+
 async function handleItemClick(item: NotificationItem) {
   if (Number(item.isRead) === 0) {
     try {
@@ -51,7 +60,12 @@ async function handleReadAll() {
 </script>
 
 <template>
-  <el-dropdown ref="dropdownRef" trigger="click" placement="bottom-end">
+  <el-dropdown
+    ref="dropdownRef"
+    trigger="click"
+    placement="bottom-end"
+    @visible-change="handleVisibleChange"
+  >
     <span
       :class="[
         'dropdown-badge',

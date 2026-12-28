@@ -15,7 +15,11 @@
           />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="showAddDialog">
+          <el-button
+            v-if="canManageSchedule"
+            type="primary"
+            @click="showAddDialog"
+          >
             <template #icon><Plus /></template>
             新增排课
           </el-button>
@@ -54,6 +58,7 @@
           <template #default="{ row }">
             <div class="flex items-center gap-2">
               <el-switch
+                v-if="canManageSchedule"
                 :model-value="row.status === 1"
                 :loading="togglingId === row.id"
                 :disabled="togglingId !== null && togglingId !== row.id"
@@ -61,7 +66,15 @@
                   (val: boolean | string | number) => handleToggle(row, !!val)
                 "
               />
+              <el-tag
+                v-else
+                :type="row.status === 1 ? 'success' : 'info'"
+                size="small"
+              >
+                {{ row.status === 1 ? "启用" : "禁用" }}
+              </el-tag>
               <span
+                v-if="canManageSchedule"
                 class="text-sm"
                 :class="row.status === 1 ? 'text-green-600' : 'text-gray-400'"
               >
@@ -70,7 +83,12 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="120" fixed="right">
+        <el-table-column
+          v-if="canManageSchedule"
+          label="操作"
+          min-width="120"
+          fixed="right"
+        >
           <template #default="{ row }">
             <el-button type="danger" size="small" @click="handleDelete(row)">
               删除
@@ -182,8 +200,12 @@ import type { FormInstance } from "element-plus";
 import { formatTimeRange } from "@/utils/date";
 import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
 import { emitter } from "@/utils/mitt";
+import { hasPerms } from "@/utils/auth";
 
 defineOptions({ name: "CoachSchedules" });
+
+/** 排课新增/启停/删除需要 coach:schedule:manage；无权限时为只读列表 */
+const canManageSchedule = hasPerms("coach:schedule:manage");
 
 const loading = ref(false);
 const scheduleList = ref<ScheduleVO[]>([]);

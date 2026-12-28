@@ -68,7 +68,7 @@
         <el-table-column label="操作" min-width="140" fixed="right">
           <template #default="{ row }">
             <el-button
-              v-if="row.status === 'pending'"
+              v-if="row.status === 'pending' && canCancelBooking"
               type="danger"
               size="small"
               @click="handleCancel(row)"
@@ -76,14 +76,16 @@
               取消预约
             </el-button>
             <el-button
-              v-else-if="row.status === 'confirmed'"
+              v-else-if="row.status === 'confirmed' && canLeaveBooking"
               type="warning"
               size="small"
               @click="handleLeave(row)"
             >
               请假
             </el-button>
-            <span v-else class="text-gray-400 text-sm">--</span>
+            <span v-if="!hasRowActions(row)" class="text-gray-400 text-sm">
+              --
+            </span>
           </template>
         </el-table-column>
       </el-table>
@@ -143,8 +145,21 @@ import {
 } from "@/utils/date";
 import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
 import { emitter } from "@/utils/mitt";
+import { hasPerms } from "@/utils/auth";
 
 defineOptions({ name: "StudentBookings" });
+
+/** 操作权限：取消预约 / 请假各自独立（静态角色权限码） */
+const canCancelBooking = hasPerms("student:booking:cancel");
+const canLeaveBooking = hasPerms("student:booking:leave");
+
+/** 当前行是否有可执行操作（无权限时展示 -- 占位） */
+function hasRowActions(row: BookingVO): boolean {
+  return (
+    (row.status === "pending" && canCancelBooking) ||
+    (row.status === "confirmed" && canLeaveBooking)
+  );
+}
 
 const loading = ref(false);
 const bookingList = ref<BookingVO[]>([]);

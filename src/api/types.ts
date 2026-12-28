@@ -36,6 +36,10 @@ export type UserInfo = {
   userType: string;
   remainingHours?: number;
   status: number;
+  /** 头像公开 URL（OSS 或 /uploads/...；服务端存储，跨设备同步） */
+  avatarUrl?: string | null;
+  /** 静态角色权限码（/auth/info 返回；登录响应也会下发） */
+  permissions?: string[];
 };
 
 /** 排课 VO（学生端/教练端共用） */
@@ -87,6 +91,8 @@ export type StudentInfo = {
   nickname: string;
   phone: string;
   remainingHours?: number;
+  avatarUrl?: string | null;
+  permissions?: string[];
 };
 
 /** 仪表盘统计（totalBookings/venueStats/coachStats 仅统计 completed） */
@@ -102,7 +108,7 @@ export type DashboardData = {
   totalStudents?: number;
 };
 
-/** 通知（GET /notifications 返回的持久化通知） */
+/** 通知（GET /notifications/page 返回的持久化通知） */
 export type NotificationItem = {
   id: number;
   userId?: number;

@@ -75,6 +75,7 @@
               </el-form-item>
               <el-form-item>
                 <el-button
+                  v-if="canRecharge"
                   type="primary"
                   :loading="submitLoading"
                   style="width: 100%"
@@ -82,6 +83,12 @@
                 >
                   确认充值 {{ form.hours }} 课时
                 </el-button>
+                <div
+                  v-else
+                  class="w-full py-2 text-center text-sm text-gray-400"
+                >
+                  当前账号无充值权限
+                </div>
               </el-form-item>
             </el-form>
           </div>
@@ -97,8 +104,12 @@ import { ElMessage } from "element-plus";
 import { getStudentsApi, rechargeApi } from "@/api/admin";
 import type { UserInfo } from "@/api/admin";
 import { fetchAllPages } from "@/utils/pagination";
+import { hasPerms } from "@/utils/auth";
 
 defineOptions({ name: "AdminRecharge" });
+
+/** 课时充值操作需要 admin:recharge 权限 */
+const canRecharge = hasPerms("admin:recharge");
 
 const loading = ref(false);
 const studentList = ref<UserInfo[]>([]);

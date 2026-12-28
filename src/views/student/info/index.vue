@@ -3,11 +3,17 @@
     <!-- 头像卡片 -->
     <el-card shadow="never" class="mb-4">
       <div class="flex items-center gap-6 py-4">
-        <div class="relative group cursor-pointer" @click="triggerUpload">
+        <div
+          v-loading="uploading"
+          class="relative group"
+          :class="canUploadAvatar ? 'cursor-pointer' : ''"
+          @click="triggerUpload"
+        >
           <el-avatar :size="80" :src="avatarUrl">
             <el-icon :size="36"><User /></el-icon>
           </el-avatar>
           <div
+            v-if="canUploadAvatar"
             class="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
           >
             <el-icon color="#fff" :size="20"><Camera /></el-icon>
@@ -19,7 +25,24 @@
           </div>
           <div class="text-gray-400 text-sm mt-1">学生</div>
           <div class="text-gray-400 text-xs mt-1">
-            {{ AVATAR_LOCAL_ONLY_HINT }}（图片 ≤ 300KB）
+            {{ AVATAR_UPLOAD_HINT }}
+          </div>
+          <div v-if="canUploadAvatar" class="mt-2 flex flex-wrap gap-2">
+            <el-button
+              size="small"
+              :loading="uploading"
+              @click.stop="triggerUpload"
+            >
+              更换头像
+            </el-button>
+            <el-button
+              v-if="avatarUrl"
+              size="small"
+              :loading="removingAvatar"
+              @click.stop="handleRemoveAvatar"
+            >
+              恢复默认头像
+            </el-button>
           </div>
         </div>
       </div>
@@ -60,11 +83,11 @@
       </el-descriptions>
     </el-card>
 
-    <!-- 隐藏的文件上传 -->
+    <!-- 隐藏的文件上传（JPG/PNG/WebP，≤2MB；上传到服务器，跨设备同步） -->
     <input
       ref="fileInputRef"
       type="file"
-      accept="image/*"
+      accept="image/jpeg,image/png,image/webp"
       class="hidden"
       @change="handleFileChange"
     />
@@ -73,22 +96,23 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { User, Camera } from "@element-plus/icons-vue";
 import { getMyInfoApi } from "@/api/student";
+import { uploadAvatarApi, deleteAvatarApi } from "@/api/user";
 import { useUserStoreHook } from "@/store/modules/user";
-import {
-  setAvatar,
-  getAvatar,
-  AVATAR_MAX_BYTES,
-  AVATAR_LOCAL_ONLY_HINT
-} from "@/utils/auth";
+import { hasPerms } from "@/utils/auth";
+import { resolveAssetUrl } from "@/utils/apiBase";
+import { AVATAR_UPLOAD_HINT, validateAvatarFile } from "@/utils/avatar";
 
 defineOptions({ name: "StudentInfo" });
 
 const loading = ref(false);
+const uploading = ref(false);
+const removingAvatar = ref(false);
 const fileInputRef = ref<HTMLInputElement>();
 const userStore = useUserStoreHook();
+const canUploadAvatar = hasPerms("avatar:upload");
 
 const userInfo = reactive({
   username: "",
@@ -97,13 +121,16 @@ const userInfo = reactive({
   remainingHours: 0
 });
 
-const avatarUrl = ref(getAvatar(userStore.userId) || "");
+/** 头像展示地址（服务端 avatarUrl 按 API origin 解析；不再读写 localStorage base64） */
+const avatarUrl = ref(resolveAssetUrl(userStore.avatar));
 
 async function fetchInfo() {
   loading.value = true;
   try {
-    const data = await getMyInfoApi();
+    // 剩余课时/资料取 /student/info；头像、权限以 /auth/info 为准（同步 store 与 localStorage）
+    const [data] = await Promise.all([getMyInfoApi(), userStore.getUserInfo()]);
     Object.assign(userInfo, data);
+    avatarUrl.value = resolveAssetUrl(userStore.avatar);
   } catch (e: any) {
     ElMessage.error(e?.message || "获取个人信息失败");
   } finally {
@@ -112,37 +139,69 @@ async function fetchInfo() {
 }
 
 function triggerUpload() {
+  if (!canUploadAvatar || uploading.value) return;
   fileInputRef.value?.click();
 }
 
-function handleFileChange(e: Event) {
+async function handleFileChange(e: Event) {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
-  if (!file) return;
+  // 允许重复选择同一文件
+  input.value = "";
+  if (!file || uploading.value) return;
 
-  if (file.size > AVATAR_MAX_BYTES) {
-    ElMessage.warning("图片大小不能超过 300KB（头像仅保存在本机浏览器）");
-    input.value = "";
+  // 前置校验：仅 JPG/PNG/WebP 且 ≤2MB（服务端会再次校验）
+  const invalid = validateAvatarFile(file);
+  if (invalid) {
+    ElMessage.warning(invalid);
     return;
   }
 
-  const reader = new FileReader();
-  reader.onload = () => {
-    const base64 = reader.result as string;
-    // 写入 localStorage 可能因配额不足失败：失败时不更新页面头像并给出中文提示
-    const result = setAvatar(userStore.userId, base64);
-    if (!result.ok) {
-      ElMessage.error(result.message || "头像保存失败");
+  uploading.value = true;
+  try {
+    const url = await uploadAvatarApi(file);
+    if (!url) {
+      ElMessage.error("头像上传失败：服务端未返回头像地址");
       return;
     }
-    avatarUrl.value = base64;
-    ElMessage.success("头像已更新（仅保存在本机浏览器）");
-  };
-  reader.onerror = () => {
-    ElMessage.error("图片读取失败，请重试");
-  };
-  reader.readAsDataURL(file);
-  input.value = "";
+    // 更新 store + localStorage(user-info.avatarUrl)，导航栏头像随之刷新
+    userStore.SET_AVATAR(url);
+    avatarUrl.value = resolveAssetUrl(url);
+    ElMessage.success("头像已更新");
+  } catch (e: any) {
+    ElMessage.error(e?.message || "头像上传失败，请稍后重试");
+  } finally {
+    uploading.value = false;
+  }
+}
+
+/** 恢复默认头像：删除服务端头像并清空本地 avatarUrl */
+async function handleRemoveAvatar() {
+  if (removingAvatar.value) return;
+  try {
+    await ElMessageBox.confirm(
+      "确定恢复默认头像吗？当前头像将被删除。",
+      "恢复默认头像",
+      {
+        type: "warning",
+        confirmButtonText: "恢复默认",
+        cancelButtonText: "取消"
+      }
+    );
+  } catch {
+    return;
+  }
+  removingAvatar.value = true;
+  try {
+    await deleteAvatarApi();
+    userStore.SET_AVATAR("");
+    avatarUrl.value = "";
+    ElMessage.success("已恢复默认头像");
+  } catch (e: any) {
+    ElMessage.error(e?.message || "恢复默认头像失败");
+  } finally {
+    removingAvatar.value = false;
+  }
 }
 
 onMounted(() => {

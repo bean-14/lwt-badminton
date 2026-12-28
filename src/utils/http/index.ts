@@ -62,6 +62,19 @@ class PureHttp {
       async (config: PureHttpRequestConfig): Promise<any> => {
         // 开启进度条动画
         NProgress.start();
+        // multipart 上传（FormData，如头像）：移除默认 application/json，
+        // 交由浏览器 / axios 自动生成带 boundary 的 Content-Type，避免后端解析失败
+        if (
+          typeof FormData !== "undefined" &&
+          config.data instanceof FormData
+        ) {
+          const headers: any = config.headers;
+          if (headers && typeof headers.delete === "function") {
+            headers.delete("Content-Type");
+          } else if (headers) {
+            delete headers["Content-Type"];
+          }
+        }
         // 优先判断post/get等方法是否传入回调，否则执行初始化设置等回调
         if (typeof config.beforeRequestCallback === "function") {
           config.beforeRequestCallback(config);

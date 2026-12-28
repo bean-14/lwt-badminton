@@ -10,7 +10,7 @@ import { router, remainingPaths } from "@/router";
 import { computed, type CSSProperties } from "vue";
 import { useAppStoreHook } from "@/store/modules/app";
 import { useUserStoreHook } from "@/store/modules/user";
-import { getAvatar } from "@/utils/auth";
+import { resolveAssetUrl } from "@/utils/apiBase";
 import { useGlobal, isAllEmpty } from "@pureadmin/utils";
 import { usePermissionStoreHook } from "@/store/modules/permission";
 import ExitFullscreen from "@iconify-icons/ri/fullscreen-exit-fill";
@@ -38,9 +38,9 @@ export function useNav() {
     };
   });
 
-  /** 头像（自定义头像 > 默认图片） */
+  /** 头像（服务端存储的头像 URL > 默认图片）；相对 `/uploads/...` 地址按 API origin 解析 */
   const userAvatar = computed(() => {
-    const customAvatar = getAvatar(useUserStoreHook()?.userId);
+    const customAvatar = resolveAssetUrl(useUserStoreHook()?.avatar);
     return customAvatar || Avatar;
   });
 

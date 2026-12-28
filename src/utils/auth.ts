@@ -14,6 +14,10 @@ export interface DataInfo<T> {
   nickname?: string;
   /** 角色列表（兼容模板） */
   roles?: Array<string>;
+  /** 静态角色权限码（Phase A：由 /auth/login 与 /auth/info 下发） */
+  permissions?: Array<string>;
+  /** 头像地址（服务端存储；OSS 或 /uploads/...，不存 base64） */
+  avatarUrl?: string;
 }
 
 export const userKey = "user-info";
@@ -35,12 +39,15 @@ export function getToken(): DataInfo<number> | undefined {
 /**
  * 设置token及用户信息
  * token仅存cookie（SameSite=Strict防CSRF），localStorage只存非敏感信息
+ * （含 permissions / avatarUrl：仅用于前端显隐与展示，接口权限以后端校验为准）
  */
 export function setToken(data: {
   token: string;
   userId: number;
   userType: string;
   nickname?: string;
+  permissions?: Array<string>;
+  avatarUrl?: string;
 }) {
   // 登录令牌有效期 24 小时，与后端 JWT / Redis 会话有效期保持一致
   const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
@@ -65,7 +72,9 @@ export function setToken(data: {
     userId: data.userId,
     userType: data.userType,
     nickname: data.nickname || "",
-    roles: [data.userType]
+    roles: [data.userType],
+    permissions: Array.isArray(data.permissions) ? data.permissions : [],
+    avatarUrl: data.avatarUrl || ""
   });
 }
 
@@ -81,55 +90,28 @@ export const formatToken = (token: string): string => {
   return "Bearer " + token;
 };
 
-/** 头像存储key前缀 */
-const AVATAR_KEY = "user-avatar-";
-
-/** 头像大小上限：300KB（base64 后约 400KB；避免撑爆 localStorage 约 5MB 的配额） */
-export const AVATAR_MAX_BYTES = 300 * 1024;
-
-/** 头像仅保存在当前浏览器 localStorage，不跨设备同步 */
-export const AVATAR_LOCAL_ONLY_HINT =
-  "头像仅保存在本机浏览器，不会同步到其他设备";
-
-export type AvatarSaveResult = { ok: boolean; message?: string };
-
-/** 保存头像（base64 存 localStorage，仅本机有效）；配额不足等异常转为失败结果，不抛出 */
-export function setAvatar(userId: number, base64: string): AvatarSaveResult {
-  try {
-    storageLocal().setItem(AVATAR_KEY + userId, base64);
-    return { ok: true };
-  } catch {
-    return {
-      ok: false,
-      message:
-        "头像保存失败：浏览器本地存储空间不足，请更换更小的图片（不超过 300KB）后重试"
-    };
-  }
-}
-
-/** 获取头像（本地存储损坏/不可用时返回 null，不影响页面） */
-export function getAvatar(userId: number): string | null {
-  try {
-    return storageLocal().getItem(AVATAR_KEY + userId) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/** 删除头像 */
-export function removeAvatar(userId: number) {
-  try {
-    storageLocal().removeItem(AVATAR_KEY + userId);
-  } catch {
-    // 本地存储不可用时忽略
-  }
-}
-
 /**
- * 是否有按钮级别的权限（兼容模板）。
- * 已知限制（TODO）：当前系统未实现按钮级权限码，恒返回 true；业务页面也未使用 v-perms / <Perms>。
- * 真正的访问控制由路由守卫（页面级 meta.roles）与后端 @RequireRole/会话校验保证。
+ * 静态角色权限判断（Phase A）。
+ *
+ * 权限码由后端 `/auth/login` 与 `/auth/info` 下发，并写入 localStorage 的
+ * `user-info.permissions`；`/auth/info` 在登录与刷新时同步。
+ * - string：用户权限码包含该值即通过；
+ * - string[]：用户权限码需全部包含（every）才通过；
+ * - 未同步到 permissions（未登录 / 旧后端 / 数据损坏）时返回 false，不再恒为 true。
+ *
+ * 说明：前端按钮显隐仅用于体验，接口级权限仍由后端 `@RequirePermission` 强制校验；
+ * `v-perms` 指令与 `<Perms>` 组件复用本函数，现在会真正生效。
  */
-export const hasPerms = (_value: string | Array<string>): boolean => {
-  return true;
+export const hasPerms = (value: string | Array<string>): boolean => {
+  if (!value || (Array.isArray(value) && value.length === 0)) return false;
+  let permissions: string[] | undefined;
+  try {
+    permissions =
+      storageLocal().getItem<DataInfo<number>>(userKey)?.permissions;
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(permissions) || permissions.length === 0) return false;
+  if (typeof value === "string") return permissions.includes(value);
+  return value.every(code => permissions.includes(code));
 };

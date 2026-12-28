@@ -75,6 +75,7 @@
         <el-table-column label="操作" min-width="120" fixed="right">
           <template #default="{ row }">
             <el-button
+              v-if="canCreateBooking"
               type="primary"
               size="small"
               :disabled="row.status !== 1"
@@ -82,6 +83,7 @@
             >
               预约
             </el-button>
+            <span v-else class="text-gray-400 text-sm">--</span>
           </template>
         </el-table-column>
       </el-table>
@@ -153,8 +155,12 @@ import type { ScheduleVO, CoachInfo } from "@/api/student";
 import { formatLocalDate, formatTimeRange } from "@/utils/date";
 import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
 import { emitter } from "@/utils/mitt";
+import { hasPerms } from "@/utils/auth";
 
 defineOptions({ name: "StudentSchedules" });
+
+/** 预约操作需要 student:booking:create；无权限时仅可浏览时段 */
+const canCreateBooking = hasPerms("student:booking:create");
 
 const loading = ref(false);
 const scheduleList = ref<ScheduleVO[]>([]);

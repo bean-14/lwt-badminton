@@ -82,10 +82,20 @@ server {
         proxy_set_header Connection "upgrade";
         proxy_read_timeout 3600s;
     }
+
+    # 本地上传文件（头像）：后端未配置 OSS 时 avatarUrl 为 /uploads/...，需同源反代到后端；
+    # 若后端已配置 OSS（返回绝对 URL），可省略此段。
+    location /uploads/ {
+        proxy_pass http://127.0.0.1:8080/uploads/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
 }
 ```
 
 - 若前后端不同源：构建时把 `VITE_API_URL` 设为完整地址（如 `https://api.example.com`）。此时 WS 为 `wss://api.example.com/ws-native`，需要后端 CORS 允许前端源（后端已配置允许来源，以实际部署为准）。
+- 头像：后端未配置 OSS 时落本地 `uploads/` 并返回 `/uploads/avatars/...`，前端会按 API 基地址的 origin 解析该相对地址（开发环境即 `http://localhost:8080/uploads/...`）；同源 `/api` 部署时需像上面一样反代 `/uploads/`，否则头像 404。配置 OSS（或后端 `AVATAR_PUBLIC_BASE_URL` 绝对地址）后为绝对 URL，不需要 `/uploads/` 反代。
 - 若同源但不想加 `/api` 前缀：把 `VITE_API_URL` 设为 `""` 或直接不配置（生产回退同源），并让 Nginx 直接把 `/auth/`、`/student/`、`/coach/`、`/admin/`、`/notifications`、`/user/`、`/ws-native` 等反代到后端。
 - 仓库自带 `Dockerfile` 只负责构建并把 `dist/` 放进 nginx 镜像；其内置 nginx 未配置 `/api` 反代，正式部署请按上面的配置补充（或把上述配置挂载进容器）。
 - 构建/部署后可用 `pnpm preview` 做静态资源自检，但 `/api` 仍需真实反代；**不要**用 `pnpm preview` 验证登录/WebSocket。
@@ -105,28 +115,56 @@ pnpm build:staging    # 预发布（.env.staging → VITE_API_URL=/api；VITE_CD
 | 学生 | `/student/schedules` | 可预约时段（分页、日期/教练筛选；显示 `已约 N 人`，`status` 仅表示排课启停，**不再有“已满”语义**） |
 | 学生 | `/student/bookings` | 我的预约（全部分页、日期筛选；展示时间段、`leaveReason/leaveTime`；待确认可取消、已确认可请假） |
 | 学生 | `/student/history` | 上课历史（`completed`，分页） |
-| 学生 | `/student/info` | 个人信息、剩余课时、本机头像 |
+| 学生 | `/student/info` | 个人信息、剩余课时、**服务器头像**（JPG/PNG/WebP ≤2MB，上传到 OSS/服务端，跨设备同步；可恢复默认头像） |
 | 教练 | `/coach/schedules` | 排课管理（分页、新增/删除/启停；场地下拉调用 `/coach/venues`，仅启用场地） |
 | 教练 | `/coach/bookings` | 学生预约（分页；待确认可确认/拒绝，`leave_pending` 可同意/拒绝请假） |
-| 教练 | `/coach/info` | 个人信息、本机头像 |
+| 教练 | `/coach/info` | 个人信息、**服务器头像**（上传/恢复默认，跨设备同步） |
 | 管理员 | `/admin/dashboard` | 数据看板（ECharts + 明细；**已上课仅统计 `completed`**，占比分母为已上课总量；场地/教练/学生为原始总数） |
 | 管理员 | `/admin/venues` | 场地管理（分页；新增/编辑/启停/删除；后端起止校验） |
 | 管理员 | `/admin/users` | 用户管理（教练/学生两个 Tab，分页；新增用户默认角色跟随当前 Tab；禁用/启用、重置密码、转为学生/教练） |
-| 管理员 | `/admin/recharge` | 课时充值（全量学生下拉，取 `pageSize=1000`） |
-| 所有角色 | `/notifications` | 通知中心（列表、未读、单条已读、全部已读、清空、实时状态）；顶部铃铛显示未读数并展示最近通知 |
+| 管理员 | `/admin/recharge` | 课时充值（全量学生列表由 `fetchAllPages` 按 `pageSize=100` 翻页拉取；确认充值需 `admin:recharge`） |
+| 管理员 | `/admin/student-groups` | 学员分组与分组分配（时段班课的成班依据） |
+| 管理员 | `/admin/time-slots` | 时段班课模板与时段实例（可报名档期）管理 |
+| 管理员 | `/admin/slot-classes` | 成班分配、教练分配、报名管理 |
+| 所有角色 | `/notifications` | 通知中心（分页列表、未读数、单条已读、全部已读、清空、实时状态）；顶部铃铛显示未读角标并展示最近通知 |
 | 所有角色 | `/welcome` | 首页概览（学生待确认预约数由分页列表计算；教练“待处理”含待确认与请假待审批；管理员总数取看板接口） |
 
-分页：8 个列表接口（`/student/schedules|bookings|history`、`/coach/schedules|bookings`、`/admin/venues|coaches|students`）均按后端 `PageHelper<T>` 消费（`data = { pageNum, pageSize, total, pages, list }`）；筛选变化重置 `pageNum=1`，删除/状态变化导致当前页为空时自动回退上一页（`src/utils/pagination.ts`）。`/student/coaches`、`/coach/venues` 不分页。
+分页：8 个列表接口（`/student/schedules|bookings|history`、`/coach/schedules|bookings`、`/admin/venues|coaches|students`）均按后端 `PageHelper<T>` 消费（`data = { pageNum, pageSize, total, pages, list }`）；筛选变化重置 `pageNum=1`，删除/状态变化导致当前页为空时自动回退上一页（`src/utils/pagination.ts`）。`/student/coaches`、`/coach/venues` 不分页。通知中心使用 `GET /notifications/page`（`pageNum`/`pageSize`，`pageSize` 1..100，UI 可选 10/20/50）同样按 `PageHelper` 分页，未读数来自 `GET /notifications/unread-count`。
 
 ## 5. 鉴权与会话
 
-- 登录有效期 **24 小时**（与后端 JWT / Redis 会话一致）。登录响应返回 `{ token, userId, userType }`；token 保存在 `authorized-token` Cookie（JS 可读），`user-info` localStorage 只存 `userId/userType/nickname/roles/expires`。
+- 登录有效期 **24 小时**（与后端 JWT / Redis 会话一致）。登录响应返回 `{ token, userId, userType, permissions }`；token 保存在 `authorized-token` Cookie（JS 可读），`user-info` localStorage 只存 `userId/userType/nickname/roles/permissions/avatarUrl/expires`。
 - 登录成功：保存 token → `POST /user/online` → 拉取 `/auth/info` → 初始化路由/菜单 → 建立通知 WebSocket。
 - 刷新/直接打开业务页：路由守卫**先调用 `/auth/info` 同步 `userType/roles`**（角色以服务端为准，降低 localStorage 被篡改的影响），再按 `meta.roles` 判定页面权限；网络异常时沿用本地角色，避免刷新即被误踢。运行期路由判定优先读取 Pinia 内存中的角色（登录/刷新时由服务端写入），不依赖可被随手修改的 localStorage。随后 `initRouter()` 恢复菜单并停留在当前页面（不再强制跳 `/welcome`）。
 - 登录失效：业务码 `401`（兼容旧码 `1004/1005`）或 HTTP 401 统一由 `src/utils/session.ts` 的 `handleAuthExpired()` 处理：清 token、清 Pinia 会话、断开 WebSocket、重置路由/页签并跳 `/login`；并发多次 401 只执行一次。本地 `expires` 已过期时**直接拒绝请求**（不再放行无 token 请求）。
 - 退出登录：先 `POST /user/offline`（失败忽略）→ `POST /auth/logout`（失败忽略，服务端会吊销 token 并清在线）→ 清本地会话、断 WS、跳登录页。
-- 权限分层：页面级由前端路由 `meta.roles` 控制，接口级由后端 `@RequireRole` + Redis 会话校验兜底；前端权限只影响可见性/体验，不能替代后端校验。
-- 已知限制（未改项）：token 仍存于非 `HttpOnly` Cookie，需要防 XSS 才能避免被脚本读取；改为后端下发 `HttpOnly` Cookie 会话 + CSRF 防护需后端配合，本轮未做。`hasPerms` 仍恒为 `true`（见第 8 节）。
+- **按钮级权限（Phase A · 静态角色权限码）**：`/auth/login` 与 `/auth/info` 下发 `permissions: string[]`；`userStore.permissions` 与 `user-info.permissions` 同步保存（登录写入；刷新/直达时路由守卫调用 `/auth/info` 重新同步）。`src/utils/auth.ts` 的 `hasPerms(value)` 读取 `user-info.permissions`：`string` 用 `includes`；数组用 `every`（全部包含）；**未同步到 `permissions` 时返回 `false`**（不再恒为 `true`）。页面关键操作按钮用 `v-if="hasPerms('...')"` 控制；`v-perms` 指令与 `<Perms>` 组件复用同一判断，现在会真正生效。
+
+  静态权限码（由后端 `PermissionCatalog` 按角色固定下发，前端不硬编码角色→权限映射）：
+
+  | 范围 | 权限码 |
+  |---|---|
+  | 通用 | `notification:view`、`profile:view`、`profile:edit`、`avatar:upload` |
+  | 学生 | `student:schedule:view`、`student:coach:view`、`student:booking:view`、`student:booking:create`、`student:booking:cancel`、`student:booking:leave` |
+  | 教练 | `coach:venue:view`、`coach:schedule:view`、`coach:schedule:manage`、`coach:booking:view`、`coach:booking:confirm`、`coach:booking:reject`、`coach:leave:handle` |
+  | 管理员 | `admin:dashboard:view`、`admin:venue:view`、`admin:venue:manage`、`admin:user:view`、`admin:user:manage`、`admin:recharge`、`admin:notification:view` |
+
+  页面按钮与权限码对照：
+
+  | 页面 | 受控操作 | 权限码 |
+  |---|---|---|
+  | `/admin/users` | 新增用户；操作列（禁用/启用、重置密码、转角色） | `admin:user:manage` |
+  | `/admin/venues` | 新增、编辑、删除、状态启停 | `admin:venue:manage` |
+  | `/admin/recharge` | 确认充值 | `admin:recharge` |
+  | `/coach/schedules` | 新增排课、删除、启停开关 | `coach:schedule:manage` |
+  | `/coach/bookings` | 确认预约 / 拒绝预约 / 请假审批（同意或拒绝） | `coach:booking:confirm` / `coach:booking:reject` / `coach:leave:handle` |
+  | `/student/schedules` | 预约 | `student:booking:create` |
+  | `/student/bookings` | 取消预约 / 请假 | `student:booking:cancel` / `student:booking:leave` |
+  | `/student/info`、`/coach/info` | 更换头像、恢复默认头像 | `avatar:upload` |
+
+  无权限时：按钮/操作列隐藏（无操作的行显示 `--`，场地的状态启停与排课的启停改为只读标签）；列表与详情仍可查看。部分权限（如只有 `coach:booking:confirm` 没有 `coach:booking:reject`）时仅显示对应按钮。
+- 权限分层：页面级由前端路由 `meta.roles` 控制；按钮级由静态权限码 + `hasPerms` 控制显隐；接口级由后端 `@RequireRole` + `@RequirePermission` + Redis 会话校验兜底；前端权限只影响可见性/体验，不能替代后端校验（接口无权限返回 403/1006，前端中文提示「无权限执行该操作」）。
+- 已知限制（未改项）：token 仍存于非 `HttpOnly` Cookie，需要防 XSS 才能避免被脚本读取；改为后端下发 `HttpOnly` Cookie 会话 + CSRF 防护需后端配合，本轮未做。静态权限码按角色固定，暂不支持按用户自定义/动态 RBAC（见第 8 节）。
 
 ## 6. 通知与 WebSocket
 
@@ -134,14 +172,15 @@ pnpm build:staging    # 预发布（.env.staging → VITE_API_URL=/api；VITE_CD
 - 连接流程：`WS open → CONNECT`（头：`accept-version:1.2`、`host:localhost`、`Authorization:Bearer <token>`）→ `CONNECTED` → `SUBSCRIBE /topic/{role}/{userId}`。仅订阅自己的频道（后端会校验 `SUBSCRIBE` 归属）。
 - 断线重连：指数退避（1s → 2s → 4s … 最长 30s），重连成功后自动重新订阅；收到认证/订阅权限类 `ERROR` 时停止重连（避免无意义刷屏）。
 - 事件类型映射（`src/utils/notification.ts`）：`BOOKING_NEW`、`BOOKING_CONFIRMED`、`BOOKING_REJECTED`、`LEAVE_NEW`、`LEAVE_APPROVED`、`LEAVE_REJECTED`、`LEAVE_AUTO_APPROVED`（学生提前请假，通知教练+管理员）。
-- 收到 `MESSAGE` 后：`ElNotification` 提示 → 刷新 `/notifications` 列表（铃铛未读数）→ 通过 mitt 广播 `notification` 事件，当前业务页（预约/排课/看板等）按需刷新。
-- 通知已落库：即使 WS 断开，进入通知中心或铃铛仍可通过 `GET /notifications` 查看；支持 `PUT /notifications/read/{id}`、`PUT /notifications/read-all`、`DELETE /notifications`。
-- 登录后/刷新恢复登录态时建立连接；退出/登录失效时断开并重置通知 store。
+- 收到 `MESSAGE` 后：`ElNotification` 提示 → 刷新未读数（`GET /notifications/unread-count`）与列表（`GET /notifications/page`：通知中心停留在当前页时刷新当前页，其他页面刷新第一页供铃铛展示）→ 通过 mitt 广播 `notification` 事件，当前业务页（预约/排课/看板等）按需刷新。
+- 通知已落库：即使 WS 断开，进入通知中心或铃铛仍可通过 `GET /notifications/page` 查看；支持 `PUT /notifications/read/{id}`、`PUT /notifications/read-all`、`DELETE /notifications`。旧 `GET /notifications?limit=` 后端保留兼容，但 Web 端已不再使用（不再一次拉全量）。
+- **通知分页与未读数（Phase A）**：`/notifications` 列表使用 `el-pagination`（`total` 来自 `PageHelper.total`；当前页/每页条数绑定 `store.pageNum`/`store.pageSize`，可选 10/20/50；切页调用 `store.fetchList(page)`，刷新调用 `store.refreshAll(store.pageNum)`）；空页自动回退到有效页；`total≤pageSize` 时分页控件仍保留显示。**未读角标/“未读 N 条”使用接口 `unreadCount`**，不再由当前页 `list` 推导：`markRead` 先本地减 1 再以接口校准；`markAllRead` 后当前页全已读且 `unreadCount=0`；`clearAll` 重置 `list/total/pages/pageNum/unreadCount`。铃铛仍用 `store.list.slice(0, 8)` 展示最近通知；打开铃铛时若通知中心停留在第 2+ 页会拉回第一页并校准未读数。`store.unreadList` 仅保留为“当前页未读项”的兼容 getter。
+- 登录后/刷新恢复登录态时建立连接，同时拉取第一页通知 + 未读数；退出/登录失效时断开并重置通知 store。
 
 ## 7. 错误提示与日期
 
 - 错误提示统一中文化：`src/utils/http/error.ts` 维护业务码（401/1001/1002/1003/1004/1005/1006 等）与常见英文消息的映射；后端返回的中文业务原因（如“课时不足，请先充值”“该预约已处理”）原样透出；网络异常/超时给出中文提示。
-- 403：接口级 403 以中文友好提示展示（不打断当前页面）；页面级无权限由路由守卫跳 `/error/403`。
+- 403 / 1006：接口级无权限（`@RequirePermission` 返回 403 或业务码 1006）以中文友好提示展示（不打断当前页面，`1006` 映射为「无权限执行该操作」）；页面级无权限由路由守卫跳 `/error/403`。
 - 日期统一使用本地时区（`src/utils/date.ts`）：`formatLocalDate()` 替代 `toISOString().slice(0, 10)`，避免 UTC+8 的 00:00–07:59 取到“昨天”；时间展示 `formatTimeRange()`（如 `09:00-10:00`）、`formatDateTime()`。
 
 ## 8. 已知限制 / 未改项
@@ -149,10 +188,10 @@ pnpm build:staging    # 预发布（.env.staging → VITE_API_URL=/api；VITE_CD
 | 项 | 现状 | 原因 / 后续 |
 |---|---|---|
 | token 存非 HttpOnly Cookie | JS 可读，存在 XSS 窃取风险 | 改为 HttpOnly Cookie 会话 + CSRF 需后端改造；前端已做本地过期拒绝、401 清会话、退出吊销与在线清理 |
-| 头像 | 仅保存在当前浏览器 localStorage（`user-avatar-{userId}`），不跨设备同步；限制 ≤300KB，写入失败（配额不足）有中文提示 | 后端暂无头像上传接口；后续可改头像上传 + 对象存储 |
-| 按钮级权限 `hasPerms` | 恒返回 `true`；`v-perms` / `<Perms>` 仍保留（模板兼容），当前业务页面未使用 | 未实现权限码体系；实际权限由页面级路由守卫 + 后端 `@RequireRole` 保证 |
+| 头像存储依赖后端配置 | 后端未配置 OSS 时落本地 `uploads/` 并返回 `/uploads/avatars/...`；同源 `/api` 部署需 Nginx 额外反代 `/uploads/`（见第 3 节），否则头像 404；配置 OSS（或 `AVATAR_PUBLIC_BASE_URL` 绝对地址）后为绝对 URL | 前端按 API origin 解析相对头像地址；头像不再以 base64 存 localStorage（旧的 `user-avatar-*` 缓存不再读写，可忽略/清理） |
+| 静态角色权限 | 权限码按角色固定（学生/教练/管理员），暂不支持按用户自定义权限或动态 RBAC；前端按 `permissions` 做按钮显隐，接口仍由后端 `@RequirePermission` 校验 | 后续若换数据库 RBAC，只需后端继续下发 `permissions`，前端 `hasPerms` 无需改 |
+| 昵称/手机号编辑 | 当前 Web 个人信息页只展示资料与头像，无编辑保存表单（此前版本即无）；后端 `POST /auth/profile`（`profile:edit`）已就绪 | 本轮 Phase A 未要求新增；如需可在信息页补编辑弹窗并调用 `updateProfileApi`（前端已封装） |
 | 微信服务通知 | 后端仍为 Mock，Web 端不涉及 | 小程序/后端后续真实对接 |
-| 运维分页/通知分页 | `/notifications` 为全量列表（不分页）；8 个列表已分页 | 通知量很大时可后续加分页 |
 | 生产/预发布默认 `/api` | 需要 Nginx 同源反代（见第 3 节） | 若独立部署后端域名，构建时覆盖 `VITE_API_URL` 为完整地址 |
 
 ## 9. 目录结构（主要）
@@ -162,10 +201,11 @@ src/
 ├── api/                  # 接口封装与公共类型（types.ts：PageResult、BookingVO、NotificationItem 等）
 ├── layout/               # 布局（导航栏、侧边栏、通知铃铛 lay-notice）
 ├── router/               # 路由与守卫（modules/* 为角色路由；notifications.ts 为通知中心）
-├── store/modules/        # Pinia：user（会话）、notification（通知/WS）、permission、multiTags 等
+├── store/modules/        # Pinia：user（会话/权限/头像）、notification（通知分页/未读/WS）、permission、multiTags 等
 ├── utils/
-│   ├── apiBase.ts        # VITE_API_URL / WS 端点解析
-│   ├── auth.ts           # token / 用户信息 / 本机头像 / hasPerms（已知）
+│   ├── apiBase.ts        # VITE_API_URL / WS 端点 / 头像等资源 URL 解析
+│   ├── auth.ts           # token / 用户信息（含 permissions、avatarUrl）/ hasPerms（静态角色权限）
+│   ├── avatar.ts         # 头像上传前置校验（JPG/PNG/WebP、≤2MB）与提示文案
 │   ├── bookingStatus.ts  # 7 种预约状态标签与颜色（+ 旧 leave）
 │   ├── date.ts           # 本地时区日期/时间格式化
 │   ├── http/             # axios 封装 + error.ts 中文错误映射
@@ -179,7 +219,9 @@ src/
 ## 10. 排查提示
 
 - **登录后页面空白 / 菜单为空**：确认后端 `/auth/info` 可用、token 未过期；刷新后由路由守卫同步角色并 `initRouter()`。
-- **通知不弹 / 铃铛无未读**：确认 `VITE_API_URL` 推导出的 WS 地址浏览器可达（`ws://localhost:8080/ws-native` 或 `wss://<域名>/api/ws-native`）；即使 WS 不可用，通知仍会落库，刷新通知中心可见；检查浏览器控制台 WebSocket 握手与 STOMP `CONNECTED`。
+- **按钮不显示（新增/编辑/删除/充值/确认/取消/请假等）**：确认登录响应与 `/auth/info` 返回 `permissions` 数组、且 localStorage `user-info.permissions` 含对应权限码（可对照第 5 节）。Phase A 后端未上线/未返回 `permissions` 时 `hasPerms` 返回 `false`，按钮会隐藏；重新登录或刷新页面触发 `/auth/info` 同步。即使按钮可见，接口无权限仍会返回 403/1006。
+- **头像上传失败 / 头像 404**：前端仅允许 JPG/PNG/WebP、≤2MB（`src/utils/avatar.ts`）；上传走 `POST /user/avatar`（multipart 字段 `file`），返回地址写入 `user-info.avatarUrl` 并同步 Pinia。若返回 `/uploads/...`，确认 Nginx 已反代 `/uploads/`（第 3 节）或后端已配置 OSS / 绝对 `AVATAR_PUBLIC_BASE_URL`；413 请检查后端/网关的 multipart 大小限制。
+- **通知不弹 / 未读数不对**：确认 `VITE_API_URL` 推导出的 WS 地址浏览器可达（`ws://localhost:8080/ws-native` 或 `wss://<域名>/api/ws-native`）；即使 WS 不可用，通知仍会落库，刷新通知中心可见（`GET /notifications/page` + `GET /notifications/unread-count`）；检查浏览器控制台 WebSocket 握手与 STOMP `CONNECTED`。
 - **生产登录 404 / 请求打到前端**：检查 Nginx `/api/` 反代与末尾 `/`（去前缀）；只有静态文件没有反代时，`/api/auth/login` 会落到前端路由。
 - **`/auth/info` 401 后一直跳登录**：属正常失效处理；重新登录即可。若刚登录就 401，检查后端 Redis 中 `user:token:{userId}` 与会话是否一致（例：在别处重新登录会使旧 token 失效）。
 - **页面出现 `[vue-tsc] Definitions of the following identifiers conflict with those in another file: __VLS_IntrinsicElements ... __VLS_PrettifyGlobal`（TS6200）**：

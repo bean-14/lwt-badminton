@@ -4,7 +4,12 @@
       <template #header>
         <div class="flex items-center justify-between">
           <span class="font-semibold">用户管理</span>
-          <el-button type="primary" size="default" @click="showAddDialog">
+          <el-button
+            v-if="canManageUser"
+            type="primary"
+            size="default"
+            @click="showAddDialog"
+          >
             <template #icon><Plus /></template>
             新增用户
           </el-button>
@@ -32,7 +37,12 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" min-width="250" fixed="right">
+            <el-table-column
+              v-if="canManageUser"
+              label="操作"
+              min-width="250"
+              fixed="right"
+            >
               <template #default="{ row }">
                 <el-button
                   size="small"
@@ -80,7 +90,12 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" min-width="250" fixed="right">
+            <el-table-column
+              v-if="canManageUser"
+              label="操作"
+              min-width="250"
+              fixed="right"
+            >
               <template #default="{ row }">
                 <el-button
                   size="small"
@@ -189,8 +204,12 @@ import {
 import type { UserInfo } from "@/api/admin";
 import type { FormInstance } from "element-plus";
 import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
+import { hasPerms } from "@/utils/auth";
 
 defineOptions({ name: "AdminUsers" });
+
+/** 用户管理操作（新增/禁用启用/重置密码/改角色）需要 admin:user:manage */
+const canManageUser = hasPerms("admin:user:manage");
 
 const loading = ref(false);
 const activeTab = ref("coach");

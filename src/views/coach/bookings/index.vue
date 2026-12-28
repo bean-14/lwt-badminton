@@ -70,18 +70,25 @@
           <template #default="{ row }">
             <template v-if="row.status === 'pending'">
               <el-button
+                v-if="canConfirmBooking"
                 type="success"
                 size="small"
                 @click="handleConfirm(row)"
               >
                 确认预约
               </el-button>
-              <el-button type="danger" size="small" @click="handleReject(row)">
+              <el-button
+                v-if="canRejectBooking"
+                type="danger"
+                size="small"
+                @click="handleReject(row)"
+              >
                 拒绝
               </el-button>
             </template>
             <template v-else-if="row.status === 'leave_pending'">
               <el-button
+                v-if="canHandleLeave"
                 type="success"
                 size="small"
                 @click="handleLeave(row, 'approve')"
@@ -89,6 +96,7 @@
                 同意请假
               </el-button>
               <el-button
+                v-if="canHandleLeave"
                 type="danger"
                 size="small"
                 @click="handleLeave(row, 'reject')"
@@ -96,7 +104,9 @@
                 拒绝
               </el-button>
             </template>
-            <span v-else class="text-gray-400 text-sm">--</span>
+            <span v-if="!hasRowActions(row)" class="text-gray-400 text-sm">
+              --
+            </span>
           </template>
         </el-table-column>
       </el-table>
@@ -131,8 +141,21 @@ import { getBookingStatus } from "@/utils/bookingStatus";
 import { formatDateTime, formatTimeRange } from "@/utils/date";
 import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
 import { emitter } from "@/utils/mitt";
+import { hasPerms } from "@/utils/auth";
 
 defineOptions({ name: "CoachBookings" });
+
+/** 操作权限：确认/拒绝预约、处理请假各自独立（静态角色权限码） */
+const canConfirmBooking = hasPerms("coach:booking:confirm");
+const canRejectBooking = hasPerms("coach:booking:reject");
+const canHandleLeave = hasPerms("coach:leave:handle");
+
+/** 当前行是否有可执行操作（无权限时展示 -- 占位） */
+function hasRowActions(row: BookingVO): boolean {
+  if (row.status === "pending") return canConfirmBooking || canRejectBooking;
+  if (row.status === "leave_pending") return canHandleLeave;
+  return false;
+}
 
 const loading = ref(false);
 const bookingList = ref<BookingVO[]>([]);

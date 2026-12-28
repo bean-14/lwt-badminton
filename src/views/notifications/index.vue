@@ -35,7 +35,7 @@
           <el-button
             type="danger"
             plain
-            :disabled="store.list.length === 0"
+            :disabled="store.total === 0 && store.list.length === 0"
             @click="handleClear"
           >
             清空通知
@@ -109,6 +109,19 @@
           </template>
         </el-table-column>
       </el-table>
+
+      <div class="flex justify-end mt-4">
+        <el-pagination
+          :current-page="store.pageNum"
+          :page-size="store.pageSize"
+          :total="store.total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="handlePageChange"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </el-card>
   </div>
 </template>
@@ -131,7 +144,19 @@ function rowClassName({ row }: { row: NotificationItem }) {
 }
 
 async function handleRefresh() {
-  await store.fetchList();
+  // 刷新当前页 + 未读数
+  await store.refreshAll(store.pageNum);
+}
+
+/** 切页：拉取对应页（未读数保持不变，由接口/WS 维护） */
+function handlePageChange(page: number) {
+  void store.fetchList(page);
+}
+
+/** 修改每页条数：回到第一页重新拉取 */
+function handleSizeChange(size: number) {
+  store.pageSize = size;
+  void store.fetchList(1);
 }
 
 async function handleRead(row: NotificationItem) {

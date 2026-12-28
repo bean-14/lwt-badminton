@@ -28,3 +28,33 @@ export function resolveWsUrl(): string {
   const prefix = url.pathname.replace(/\/+$/, "");
   return `${protocol}//${url.host}${prefix}/ws-native`;
 }
+
+/**
+ * 把后端返回的资源地址（如头像 `/uploads/avatars/xxx.png`）解析为浏览器可访问的地址：
+ * - 绝对地址（http/https/协议相对）、data:、blob: 原样返回；
+ * - 相对地址（`/uploads/...`）按 API 基地址的 origin 解析：
+ *   开发环境 `http://localhost:8080/uploads/...`；生产同源 `/api` 反代时为 `https://<当前域名>/uploads/...`
+ *   （生产需 Nginx 同时反代 `/uploads/`，或后端配置 OSS/绝对 `AVATAR_PUBLIC_BASE_URL`）。
+ */
+export function resolveAssetUrl(url?: string | null): string {
+  const value = String(url ?? "").trim();
+  if (!value) return "";
+  if (
+    /^(https?:)?\/\//i.test(value) ||
+    value.startsWith("data:") ||
+    value.startsWith("blob:")
+  ) {
+    return value;
+  }
+  try {
+    const base = resolveApiBaseUrl();
+    if (base) {
+      const baseUrl = new URL(base, window.location.origin);
+      const path = value.startsWith("/") ? value : `/${value}`;
+      return `${baseUrl.origin}${path}`;
+    }
+    return new URL(value, window.location.origin).toString();
+  } catch {
+    return value;
+  }
+}

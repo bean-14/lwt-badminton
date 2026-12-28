@@ -2,7 +2,7 @@
   <div class="p-6">
     <el-row :gutter="20">
       <!-- 学生列表 -->
-      <el-col :span="16">
+      <el-col :xs="24" :lg="16" class="mb-4 lg:mb-0">
         <el-card shadow="never">
           <template #header>
             <div class="flex items-center justify-between">
@@ -41,7 +41,7 @@
       </el-col>
 
       <!-- 充值面板 -->
-      <el-col :span="8">
+      <el-col :xs="24" :lg="8">
         <el-card shadow="never">
           <template #header>
             <span class="font-semibold">充值操作</span>

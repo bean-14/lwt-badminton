@@ -83,12 +83,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column
-          v-if="canManageSchedule"
-          label="操作"
-          min-width="120"
-          fixed="right"
-        >
+        <el-table-column v-if="canManageSchedule" label="操作" min-width="120">
           <template #default="{ row }">
             <el-button type="danger" size="small" @click="handleDelete(row)">
               删除

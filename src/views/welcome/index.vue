@@ -9,20 +9,28 @@
 
     <!-- 统计卡片 -->
     <el-row :gutter="20" class="mb-6">
-      <el-col v-for="card in statsCards" :key="card.label" :span="6">
-        <el-card shadow="never">
-          <div class="flex items-center gap-4">
+      <el-col
+        v-for="card in statsCards"
+        :key="card.label"
+        :xs="12"
+        :sm="12"
+        :md="6"
+      >
+        <el-card shadow="never" class="welcome-stat-card">
+          <div class="flex items-center gap-2 sm:gap-4">
             <div
-              class="w-12 h-12 rounded-lg flex items-center justify-center"
+              class="w-9 h-9 sm:w-12 sm:h-12 rounded-lg flex items-center justify-center shrink-0"
               :style="{ backgroundColor: card.bg }"
             >
-              <el-icon :size="22" :color="card.color">
+              <el-icon :size="20" :color="card.color">
                 <component :is="card.icon" />
               </el-icon>
             </div>
-            <div>
+            <div class="min-w-0">
               <div class="text-2xl font-bold">{{ card.value }}</div>
-              <div class="text-gray-400 text-sm">{{ card.label }}</div>
+              <div class="text-gray-400 text-xs whitespace-nowrap sm:text-sm">
+                {{ card.label }}
+              </div>
             </div>
           </div>
         </el-card>
@@ -35,7 +43,13 @@
         <span class="font-semibold">快捷操作</span>
       </template>
       <el-row :gutter="20">
-        <el-col v-for="action in quickActions" :key="action.title" :span="6">
+        <el-col
+          v-for="action in quickActions"
+          :key="action.title"
+          :xs="12"
+          :sm="12"
+          :md="6"
+        >
           <el-card
             shadow="hover"
             class="cursor-pointer text-center py-4"

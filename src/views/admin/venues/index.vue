@@ -43,12 +43,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column
-          v-if="canManageVenue"
-          label="操作"
-          min-width="170"
-          fixed="right"
-        >
+        <el-table-column v-if="canManageVenue" label="操作" min-width="170">
           <template #default="{ row }">
             <el-button size="small" @click="showEditDialog(row)"
               >编辑</el-button

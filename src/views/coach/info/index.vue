@@ -2,7 +2,7 @@
   <div class="p-6">
     <!-- 头像卡片 -->
     <el-card shadow="never" class="mb-4">
-      <div class="flex items-center gap-6 py-4">
+      <div class="avatar-card-row flex items-center gap-4 py-4 sm:gap-6">
         <div
           v-loading="uploading"
           class="relative group"
@@ -19,7 +19,7 @@
             <el-icon color="#fff" :size="20"><Camera /></el-icon>
           </div>
         </div>
-        <div>
+        <div class="min-w-0 flex-1">
           <div class="text-lg font-semibold">
             {{ userInfo.nickname || userInfo.username }}
           </div>

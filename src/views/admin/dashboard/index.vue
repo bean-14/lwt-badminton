@@ -2,7 +2,7 @@
   <div class="p-6">
     <!-- 概览卡片 -->
     <el-row :gutter="16" class="mb-4">
-      <el-col :xs="24" :sm="12" :lg="6">
+      <el-col :xs="12" :sm="12" :lg="6">
         <el-card shadow="never">
           <div class="text-center py-3">
             <div class="text-gray-400 text-xs">已上课（已完成）</div>
@@ -13,7 +13,7 @@
           </div>
         </el-card>
       </el-col>
-      <el-col :xs="24" :sm="12" :lg="6">
+      <el-col :xs="12" :sm="12" :lg="6">
         <el-card shadow="never">
           <div class="text-center py-3">
             <div class="text-gray-400 text-xs">场地总数</div>
@@ -24,7 +24,7 @@
           </div>
         </el-card>
       </el-col>
-      <el-col :xs="24" :sm="12" :lg="6">
+      <el-col :xs="12" :sm="12" :lg="6">
         <el-card shadow="never">
           <div class="text-center py-3">
             <div class="text-gray-400 text-xs">教练总数</div>
@@ -35,7 +35,7 @@
           </div>
         </el-card>
       </el-col>
-      <el-col :xs="24" :sm="12" :lg="6">
+      <el-col :xs="12" :sm="12" :lg="6">
         <el-card shadow="never">
           <div class="text-center py-3">
             <div class="text-gray-400 text-xs">学生总数</div>

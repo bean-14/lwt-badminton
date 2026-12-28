@@ -65,7 +65,7 @@
             {{ formatDateTime(row.createTime) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="140" fixed="right">
+        <el-table-column label="操作" min-width="140">
           <template #default="{ row }">
             <el-button
               v-if="row.status === 'pending' && canCancelBooking"

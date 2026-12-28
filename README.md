@@ -131,6 +131,26 @@ pnpm build:staging    # 预发布（.env.staging → VITE_API_URL=/api；VITE_CD
 
 分页：8 个列表接口（`/student/schedules|bookings|history`、`/coach/schedules|bookings`、`/admin/venues|coaches|students`）均按后端 `PageHelper<T>` 消费（`data = { pageNum, pageSize, total, pages, list }`）；筛选变化重置 `pageNum=1`，删除/状态变化导致当前页为空时自动回退上一页（`src/utils/pagination.ts`）。`/student/coaches`、`/coach/venues` 不分页。通知中心使用 `GET /notifications/page`（`pageNum`/`pageSize`，`pageSize` 1..100，UI 可选 10/20/50）同样按 `PageHelper` 分页，未读数来自 `GET /notifications/unread-count`。
 
+### 4.1 移动端适配（≤ 768px，2026-12-28）
+
+- 入口：`src/style/mobile.scss` 在 `src/main.ts` 中于 Tailwind / Element Plus 样式**之后**导入（保证覆盖组件库默认样式生效），仅 `@media (max-width: 768px)` 生效，不影响桌面端。
+- 适配内容：
+  - 页面/卡片留白收窄；`el-card` 头部在窄屏允许换行，标题 + 操作按钮不再被裁切。
+  - 欢迎页统计卡/快捷操作 2 列排布；统计标签不折行（≥ 360px 小屏也放得下）；看板统计卡 2×2。
+  - 课时充值：学生列表与“充值操作”由左右 16/8 改为上下堆叠（`:xs="24" :lg="16"` / `:lg="8"`）。
+  - 筛选表单（`el-form--inline`）纵向铺满；日期范围控件占满一行；M12 分组/时段/成班页的头部筛选与按钮换行。
+  - 表格保留完整列；10 个页面移除了 `fixed="right"` 固定操作列，窄屏下**横向滑动**查看全部列（列宽超出时，卡片内自动出现“左右滑动表格查看完整内容 →”提示；`el-table` 内部滚动容器可滑动，脚本已校验可滚到最后一列）。
+  - 分页：窄屏隐藏“每页条数/跳转”，保留总数、页码、上下页并居中换行，不再被卡片裁切。
+  - 对话框/确认框宽度 `calc(100vw - 20px)` 自适应；对话框内表单项改为纵向堆叠（label 在上、控件在下）；通知铃铛下拉面板不超出屏幕。
+- 已知取舍：**桌面端也取消了固定操作列**（宽表在窄桌面会横向滚动）；移动端表格采用横向滚动而非卡片式重排，以保留全部字段；顶部标签栏本身可横向滚动。真机仅按 390 / 360 CSS 像素在无头 Edge 中验证，未在实体手机浏览器逐一验证。
+- 自动验证：`scripts/ui-mobile-smoke.mjs`（390×844，三角色 20 个路由 + 对话框 + 登录页，共 67 项）；另做 360 px 小屏无整页横向溢出检查。截图对比见仓库根 `review/mobile-2026-12-28/`，说明见 `review/mobile-adaptation-2026-12-28.md`。
+
+```powershell
+# 需先启动后端与前端（8849 或 8848），并启动带 --remote-debugging-port=9250 的 Edge（参考 ui-smoke）
+$env:LWT_UI_URL='http://127.0.0.1:8849'; $env:LWT_CDP_URL='http://127.0.0.1:9250'
+node scripts/ui-mobile-smoke.mjs
+```
+
 ## 5. 鉴权与会话
 
 - 登录有效期 **24 小时**（与后端 JWT / Redis 会话一致）。登录响应返回 `{ token, userId, userType, permissions }`；token 保存在 `authorized-token` Cookie（JS 可读），`user-info` localStorage 只存 `userId/userType/nickname/roles/permissions/avatarUrl/expires`。
@@ -193,6 +213,8 @@ pnpm build:staging    # 预发布（.env.staging → VITE_API_URL=/api；VITE_CD
 | 昵称/手机号编辑 | 当前 Web 个人信息页只展示资料与头像，无编辑保存表单（此前版本即无）；后端 `POST /auth/profile`（`profile:edit`）已就绪 | 本轮 Phase A 未要求新增；如需可在信息页补编辑弹窗并调用 `updateProfileApi`（前端已封装） |
 | 微信服务通知 | 后端仍为 Mock，Web 端不涉及 | 小程序/后端后续真实对接 |
 | 生产/预发布默认 `/api` | 需要 Nginx 同源反代（见第 3 节） | 若独立部署后端域名，构建时覆盖 `VITE_API_URL` 为完整地址 |
+| 移动端宽表横向滚动 | 表格保留全部列，窄屏左右滑动查看（有提示）；不是卡片式列表 | 固定操作列在窄屏会把内容挤没，因此统一取消 `fixed`；后续可按页改为卡片列表 |
+| 桌面固定操作列 | 已移除 10 个页面的 `fixed="right"`，窄桌面宽表也会横向滚动 | 如确需桌面固定列，可用 ≥769px 媒体查询单独启用，避免移动端挤压 |
 
 ## 9. 目录结构（主要）
 
@@ -229,3 +251,4 @@ src/
   - 本项目已在开发用 checker 中**关闭 `vueTsc`**（`build/plugins.ts`：仍保留 `typescript` 与 `eslint` 检查），因此该 `[vue-tsc]` 覆盖层不会再出现；SFC 类型检查请用 `pnpm typecheck`。
   - 若你本地仍出现：确认已拉取最新 `develop`（`1c451bc` 起），并检查是否残留重复目录 `src/src/`（此前一次误提交已 force-push 修正）；`src/src/` 会让同一批 `.vue` 被扫描两份，删除后重启 `pnpm dev`。
 - **页面提示“pageSize 不能超过 100”**：后端分页上限为 100；客户端不要传 `pageSize: 1000`。需要全量数据（课时充值页学生列表、欢迎页待确认统计）请使用 `src/utils/pagination.ts` 的 `fetchAllPages()`（按 100 循环翻页）。
+- **手机/窄屏页面出现横向溢出或组件相互挤压**：移动端样式在 `src/style/mobile.scss`（≤768px），并已做成 2 列卡片、上下堆叠与表格横向滚动；若新增页面使用了固定像素宽度的筛选控件或超宽表格，请在 360/390 px 下检查（可参照 `scripts/ui-mobile-smoke.mjs`），并复用 `el-form :inline`、`el-row`/`el-col :xs/:sm/:lg` 或 `mobile.scss` 的模式，避免写死 `width: 500px` 之类。

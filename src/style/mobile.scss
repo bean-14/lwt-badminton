@@ -1,0 +1,252 @@
+/**
+ * 移动端适配（手机/窄屏 ≤ 768px）
+ * 目标：窄屏下卡片/表单/筛选/分页不相互挤压；表格保留完整列，横向滑动查看。
+ * 说明：各页面根容器多使用 Tailwind 的 p-6、el-row/el-col；这里在媒体查询中统一收窄留白、
+ *       让筛选控件与按钮换行，并覆盖 Element Plus 的固定宽度/固定列/分页/对话框。
+ */
+@media screen and (width <= 768px) {
+  /* ---------- 页面留白 ---------- */
+  .p-6 {
+    padding: 12px !important;
+  }
+
+  .p-4 {
+    padding: 12px !important;
+  }
+
+  /* ---------- 卡片 ---------- */
+  .el-card {
+    border-radius: 8px;
+  }
+
+  .el-card__header {
+    padding: 12px 14px;
+  }
+
+  .el-card__body {
+    padding: 12px 14px;
+  }
+
+  /* 欢迎页统计卡片：小屏下进一步收窄内边距，保证“待确认预约”等 5 字标签不折行/不截断 */
+  .welcome-stat-card .el-card__body {
+    padding: 10px;
+  }
+
+  /* 卡片头部的标题 + 按钮/筛选组在窄屏允许换行，避免按钮被裁切 */
+  .el-card__header .flex {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .el-card__header .flex > .flex {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  /* 栅格换行后增加垂直间距（如 2x2 卡片、充值页上下两块） */
+  .el-row {
+    row-gap: 12px;
+  }
+
+  /* ---------- 筛选表单（el-form inline） ---------- */
+  .el-form--inline {
+    display: flex;
+    flex-direction: column;
+    row-gap: 8px;
+    align-items: stretch;
+  }
+
+  .el-form--inline .el-form-item {
+    display: flex;
+    width: 100%;
+    margin-right: 0;
+    margin-bottom: 0;
+  }
+
+  .el-form--inline .el-form-item__label {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .el-form--inline .el-form-item__content {
+    flex: 1;
+    flex-wrap: wrap;
+    row-gap: 8px;
+    min-width: 0;
+  }
+
+  .el-form--inline .el-form-item__content > .el-input,
+  .el-form--inline .el-form-item__content > .el-select,
+  .el-form--inline .el-form-item__content > .el-date-editor {
+    width: 100% !important;
+  }
+
+  .el-form--inline .el-button + .el-button {
+    margin-left: 0;
+  }
+
+  /* 日期范围选择器在手机宽度下占满一行，不溢出卡片 */
+  .el-date-editor--daterange {
+    width: 100% !important;
+    max-width: 100%;
+  }
+
+  .el-select,
+  .el-input {
+    max-width: 100%;
+  }
+
+  /* ---------- 表格：完整列 + 横向滚动，不再让固定操作列把内容挤没 ---------- */
+  .el-table {
+    font-size: 12px;
+  }
+
+  /* 兜底：即使某处仍写了 fixed，窄屏也改为普通列，交给横向滚动 */
+  .el-table .el-table-fixed-column--left,
+  .el-table .el-table-fixed-column--right {
+    position: static !important;
+  }
+
+  .el-table th.el-table-fixed-column--right,
+  .el-table td.el-table-fixed-column--right {
+    right: auto !important;
+  }
+
+  .el-table .cell {
+    line-height: 1.45;
+    word-break: break-word;
+  }
+
+  .el-table .el-button {
+    height: auto;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .el-table .el-button + .el-button {
+    margin-left: 4px;
+  }
+
+  /* 卡片内出现表格时，在表格上方提示可横向滑动（现代浏览器支持 :has，不支持时不影响布局） */
+  .el-card__body:has(.el-table)::before {
+    display: block;
+    margin: 0 0 8px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--el-text-color-secondary);
+    content: "左右滑动表格查看完整内容 →";
+  }
+
+  /* 表格下方滚动提示（可选，不影响布局） */
+  .mobile-table-tip {
+    display: block;
+    margin: 6px 2px 0;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  /* ---------- 分页：隐藏每页条数/跳转，允许换行并居中 ---------- */
+  .el-pagination {
+    flex-wrap: wrap;
+    gap: 6px 4px;
+    justify-content: center;
+    padding: 0 2px;
+  }
+
+  .el-pagination__sizes,
+  .el-pagination__jump {
+    display: none !important;
+  }
+
+  .el-pagination__total {
+    margin-right: 4px;
+    font-size: 12px;
+  }
+
+  .el-pager li {
+    min-width: 26px;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+
+  .el-pagination button {
+    min-width: 26px;
+  }
+
+  /* ---------- 对话框 / 确认框：不超出屏幕；表单项纵向堆叠 ---------- */
+  .el-dialog {
+    width: calc(100vw - 20px) !important;
+    max-width: 720px;
+    margin: 3vh auto 20px !important;
+  }
+
+  .el-dialog__header {
+    padding: 14px 16px 8px;
+  }
+
+  .el-dialog__body {
+    padding: 12px 14px;
+  }
+
+  .el-dialog__footer {
+    padding: 8px 14px 14px;
+  }
+
+  .el-message-box {
+    width: calc(100vw - 24px) !important;
+    max-width: 420px;
+  }
+
+  .el-dialog .el-form-item {
+    display: block;
+  }
+
+  .el-dialog .el-form-item__label {
+    display: block;
+    width: auto !important;
+    height: auto;
+    margin-bottom: 4px;
+    line-height: 1.5;
+    text-align: left;
+  }
+
+  .el-dialog .el-form-item__content {
+    margin-left: 0 !important;
+  }
+
+  .el-dialog .el-input,
+  .el-dialog .el-select,
+  .el-dialog .el-date-editor,
+  .el-dialog .el-input-number {
+    max-width: 100%;
+  }
+
+  .el-dialog .el-input-number {
+    width: 100%;
+  }
+
+  /* ---------- 通知铃铛下拉 ---------- */
+  .notice-panel {
+    width: min(340px, calc(100vw - 16px)) !important;
+    max-width: calc(100vw - 16px);
+  }
+
+  /* ---------- 其他细节 ---------- */
+  .el-alert__title {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .el-descriptions__cell {
+    word-break: break-word;
+  }
+
+  .el-message {
+    max-width: calc(100vw - 24px);
+  }
+
+  /* 信息页头像卡片：过窄时可换行 */
+  .avatar-card-row {
+    flex-wrap: wrap;
+  }
+}

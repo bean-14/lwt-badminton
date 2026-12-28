@@ -71,7 +71,7 @@
                     m.excludedReason || "-"
                   }}</template>
                 </el-table-column>
-                <el-table-column label="操作" width="160" fixed="right">
+                <el-table-column label="操作" width="160">
                   <template #default="{ row: m }">
                     <el-button
                       v-if="
@@ -137,7 +137,7 @@
             }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="190" fixed="right">
+        <el-table-column label="操作" width="190">
           <template #default="{ row }">
             <template
               v-if="row.status === 'FORMED' || row.status === 'BLOCKED'"

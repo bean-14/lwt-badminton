@@ -37,12 +37,7 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column
-              v-if="canManageUser"
-              label="操作"
-              min-width="250"
-              fixed="right"
-            >
+            <el-table-column v-if="canManageUser" label="操作" min-width="250">
               <template #default="{ row }">
                 <el-button
                   size="small"
@@ -90,12 +85,7 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column
-              v-if="canManageUser"
-              label="操作"
-              min-width="250"
-              fixed="right"
-            >
+            <el-table-column v-if="canManageUser" label="操作" min-width="250">
               <template #default="{ row }">
                 <el-button
                   size="small"

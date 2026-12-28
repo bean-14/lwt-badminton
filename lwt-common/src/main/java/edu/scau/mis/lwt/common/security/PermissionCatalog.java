@@ -16,6 +16,8 @@ public final class PermissionCatalog {
     public static final String PROFILE_VIEW = "profile:view";
     public static final String PROFILE_EDIT = "profile:edit";
     public static final String AVATAR_UPLOAD = "avatar:upload";
+    /** 管理员导出上课统计 Excel 报表 */
+    public static final String ADMIN_REPORT_EXPORT = "admin:report:export";
 
     private static final List<String> COMMON = List.of(
             NOTIFICATION_VIEW, PROFILE_VIEW, PROFILE_EDIT, AVATAR_UPLOAD);
@@ -43,6 +45,7 @@ public final class PermissionCatalog {
             "admin", List.of(
                     NOTIFICATION_VIEW, PROFILE_VIEW, PROFILE_EDIT, AVATAR_UPLOAD,
                     "admin:dashboard:view",
+                    ADMIN_REPORT_EXPORT,
                     "admin:venue:view",
                     "admin:venue:manage",
                     "admin:user:view",

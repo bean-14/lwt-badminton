@@ -193,11 +193,20 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **问题**：390px 下欢迎页 4 张卡片并排逐字换行、课时充值 16/8 两列挤压、表格 `fixed="right"` 操作列把其余列挤没、分页被裁、M12 头部按钮溢出、对话框固定 860/380px 超出屏幕。
 - **方案**：新增 `src/style/mobile.scss`（在 `main.ts` 中位于 Tailwind / Element Plus CSS **之后**导入才生效）；收窄页面/卡片留白、卡片头部换行、`el-form :inline` 纵向铺满、分页隐藏每页条数/跳转并居中换行、对话框自适应且表单项纵向堆叠、通知面板不超屏；欢迎页统计/快捷操作 2 列、看板 2×2、课时充值上下堆叠、信息页头像行可换行；10 个页面移除 `fixed="right"`，宽表保留全部列并横向滚动（卡片内自动提示“左右滑动表格查看完整内容 →”）。
 - **取舍**：移动端宽表为横向滚动（非卡片重排）；桌面端也不再固定操作列，窄桌面宽表会横向滚动；`:has` 提示旧浏览器不显示（不影响功能）；未在实体手机实测（无头 Edge 390 / 360）。
-- **测试**：新增 `scripts/ui-mobile-smoke.mjs`（390×844，三角色 20 路由 + 对话框 + 登录页，67 项全过）；360px 小屏全部页面无整页横向溢出；桌面 UI 冒烟 48/48；详见 `review/mobile-adaptation-2026-12-28.md`，改前/改后截图见 `review/mobile-2026-12-28/`。
+- **测试**：新增 `scripts/ui-mobile-smoke.mjs`（390×844，三角色 20 路由 + 对话框 + 登录页 + 看板导出按钮，68 项全过）；360px 小屏全部页面无整页横向溢出；桌面 UI 冒烟 49/49；详见 `review/mobile-adaptation-2026-12-28.md`，改前/改后截图见 `review/mobile-2026-12-28/`。
+
+### 2026-12-28 上课统计 Excel 报表导出（管理员数据看板）
+
+- **入口**：管理员 `/admin/dashboard` 筛选栏“导出 Excel 报表”按钮（权限 `admin:report:export`，仅 admin 角色；`hasPerms` 控制显隐）；跟随当前日期筛选（当日/本周/本月/本季/全部/自定义范围）。
+- **接口**：`GET /admin/report/export?startDate=&endDate=` → `.xlsx` 附件（`Content-Disposition` UTF-8 文件名、`Cache-Control: no-store`；`Content-Length`）。日期不合法（start > end / 格式错）→ 业务码 400；学生/未登录 → 403/401（统一 JSON，前端已按 Blob 类型解析为中文提示，不会把 JSON 当 xlsx 下载）。
+- **工作簿 5 个 sheet**：`报表概览`（统计区间、导出时间/人、口径、总体指标、工作表说明）、`场地使用统计`、`教练上课统计`、`学生上课统计`、`已上课明细`；含表头样式、冻结表头、自动筛选、合计行、百分比格式；空范围仍输出表头 + “暂无…”提示。
+- **数据口径**：与看板一致，仅 `completed` 预约、按 `booking.schedule_date` 过滤；场地/教练/学生总数为全量原始总数（教练/学生仅启用）；学生表补充 用户名/手机号/学员分组/剩余课时；教练表补充 用户名/手机号；明细按上课日期、开始时间、预约 ID 升序。占比分母为筛选范围内已上课总次数。
+- **实现**：后端 `AdminReportController` + `ClassReportService` + `ClassReportExcelWriter`（Apache POI 5.2.5，`poi-ooxml`）；权限 `admin:report:export` 加入 `PermissionCatalog`；前端 `exportClassReportApi`（blob）+ 看板按钮 + 文件名生成。详见 `API.md` §4.8 / `review/export-2026-12-28.md`。
+- **验证**：`scripts/export-smoke.mjs` **21/21**（权限、响应头、xlsx 签名、日期筛选、错误码、CORS）；JUnit `ClassReportExcelWriterTest` 3 项（5 sheets/字段/合计/空表/冻结筛选/空数据拒收）；无头 Edge 实际点击下载 + openpyxl 核对（全部：6 次已上课/1 场地/2 教练/6 学生；本月为空表）；UI 冒烟 49/49、移动冒烟 68/68。
 
 ## 测试 / 验证
 
-仓库提供三个可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：
+仓库提供多种可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：
 
 ```powershell
 # 先重置演示库
@@ -225,13 +234,20 @@ $env:LWT_CDP_URL = 'http://127.0.0.1:9250'
 node scripts/ui-mobile-smoke.mjs
 ```
 
-最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**；2026-12-28 复跑 UI 冒烟 **48/48 通过**（含 24h 令牌、WS 连接、刷新保持当前页、看板三图表、用户管理操作按钮、篡改 localStorage 角色被拦截、课时充值全量学生列表、学生欢迎页统计、admin 权限码、通知中心分页控件、服务端头像上传入口）。Phase A 另新增 JUnit 8 项、通知/头像 API 19 项、WS 多标签 14 项，详见 `review/phase-a-2026-12-28.md`。2026-12-28 移动端适配：**移动冒烟 67/67 通过**（390×844，最新 master `3781006` 构建后端 8081 + develop `e3cde72` 预览 8849），360px 小屏审计通过；详见 `review/mobile-adaptation-2026-12-28.md`。
+上课统计 Excel 导出冒烟（HTTP 级；需后端运行，默认 8080，可用 `LWT_API_URL` 覆盖）：
+
+```powershell
+$env:LWT_API_URL = 'http://127.0.0.1:8080'
+node scripts/export-smoke.mjs      # 21 项：权限/响应头/xlsx 签名/日期筛选/错误码/CORS
+```
+
+最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**；2026-12-28 复跑 UI 冒烟 **49/49 通过**（含 24h 令牌、WS 连接、刷新保持当前页、看板三图表、用户管理操作按钮、篡改 localStorage 角色被拦截、课时充值全量学生列表、学生欢迎页统计、admin 权限码、通知中心分页控件、服务端头像上传入口、看板导出 Excel 按钮）。Phase A 另新增 JUnit 8 项、通知/头像 API 19 项、WS 多标签 14 项，详见 `review/phase-a-2026-12-28.md`。2026-12-28 移动端适配：**移动冒烟 68/68 通过**（390×844，最新 master `3781006` 构建后端 8081 + develop `e3cde72` 预览 8849），360px 小屏审计通过；详见 `review/mobile-adaptation-2026-12-28.md`。2026-12-28 导出：**导出冒烟 21/21**、JUnit 新增 3 项（共 **11** 项）；详见 `review/export-2026-12-28.md`。
 
 > 2026-12-28 补充：课时充值/欢迎页的全量数据改用 `fetchAllPages`（每页 100 循环），修复后端 pageSize 上限 100 后的 `pageSize 不能超过 100`；开发 checker 关闭 `vueTsc`（保留 `typescript`/eslint），避免 vue-tsc 2.0.29 watch 模式的 `[vue-tsc] __VLS_* 冲突` 误报，SFC 类型检查使用 `pnpm typecheck`。详见 `review/fix-vuetsc-pagesize-2026-12-28.md`。
 
 - Web 前端：`pnpm typecheck`（`tsc --noEmit && vue-tsc --noEmit --skipLibCheck`）通过；`pnpm exec vite build` 通过。
 - 小程序：全部 JS `node --check` 通过（未在微信开发者工具/真机运行）。
-- JUnit 5 单元测试：`lwt-common/src/test`（JwtUtils 4 + PageHelper 1 + PermissionCatalog 2）与 `lwt-server/src/test`（OSS SDK 加载 1）= 8 项；其余为上述脚本级冒烟。
+- JUnit 5 单元测试：`lwt-common/src/test`（JwtUtils 4 + PageHelper 1 + PermissionCatalog 2）与 `lwt-server/src/test`（OSS SDK 加载 1 + ClassReportExcelWriter 3）= 11 项；其余为上述脚本级冒烟。
 
 ## 时段班课（学员分组）——2026-12-28 移植
 
@@ -242,6 +258,7 @@ node scripts/ui-mobile-smoke.mjs
 - 前端权限为**三角色静态权限**（`PermissionCatalog` 写死映射），尚未做按用户/角色动态配置的 RBAC；`hasPerms` 已按服务端 `permissions` 生效。
 - 在线状态标记仍仅作参考（不决定推送）；多标签页已按 WS 会话集合精确计数（Phase A）。
 - 头像上 OSS 需要你提供并配置 `OSS_ENDPOINT/OSS_BUCKET/OSS_ACCESS_KEY_ID/OSS_ACCESS_KEY_SECRET`（`AVATAR_STORAGE=oss`）；未配置时自动本地 `uploads/` 兜底（仅本机验证用，生产不持久）。
+- Excel 导出当前仅覆盖**已上课（completed）统计 + 已上课明细**（与看板口径一致）；未包含非 completed 预约流水、用户列表、充值记录。如后续需要“全部预约明细/用户/充值”导出，可按 `ClassReportExcelWriter` 模式扩展 sheet；导出文件较大时请留意浏览器下载与后端内存（当前全量数据量小，未做流式导出）。
 - **重要安全提醒**：git 历史初始提交（`5781da9`）曾误含真实 MySQL 口令（公开仓库可见），请尽快修改本机 MySQL 口令并更新 `application-local.yml`；`JWT_SECRET` 也建议轮换。gitleaks 默认规则未命中该短口令，但人工应处理。
 - 默认 `DB_PASSWORD` 已留空（不再内置 `123456`）；首次运行请按上文配置 `application-local.yml` 或 `DB_PASSWORD`。
 - 本次修复前的完整审查与逐条证据见 `review/summary.md` 及三份子报告。

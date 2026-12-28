@@ -41,6 +41,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .allowedOriginPatterns(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
+                // 导出 Excel 时前端/调用方可读取文件名（Content-Disposition）
+                .exposedHeaders("Content-Disposition")
                 .allowCredentials(true);
     }
 

@@ -155,7 +155,7 @@ check('登录后 WebSocket 已连接 /ws-native', events.webSockets.some(u => u.
 const adminUserInfo = await evaluate(`(() => { try { const u = JSON.parse(localStorage.getItem('user-info') || 'null'); return { perms: u?.permissions || [], avatarUrl: u?.avatarUrl ?? null }; } catch { return null; } })()`);
 check(
   '登录后 user-info 含 admin 权限码（hasPerms 数据源）',
-  Array.isArray(adminUserInfo?.perms) && ['admin:user:manage', 'admin:recharge', 'avatar:upload'].every(p => adminUserInfo.perms.includes(p)),
+  Array.isArray(adminUserInfo?.perms) && ['admin:user:manage', 'admin:recharge', 'avatar:upload', 'admin:report:export'].every(p => adminUserInfo.perms.includes(p)),
   JSON.stringify(adminUserInfo)
 );
 
@@ -194,6 +194,13 @@ check(
   /演示馆/.test(dashInfo.text) && /黄教练/.test(dashInfo.text) && /王小明/.test(dashInfo.text),
   (dashInfo.text || '').slice(0, 300)
 );
+const exportBtnInfo = await evaluate(`(() => {
+  const b = [...document.querySelectorAll('button')].find(b => (b.innerText || '').replace(/\\s+/g, ' ').trim().includes('导出 Excel 报表'));
+  if (!b) return null;
+  const r = b.getBoundingClientRect();
+  return { text: (b.innerText || '').replace(/\\s+/g, ' ').trim(), w: Math.round(r.width), h: Math.round(r.height) };
+})()`);
+check('看板显示“导出 Excel 报表”按钮（admin:report:export）', !!exportBtnInfo && exportBtnInfo.text.includes('导出 Excel 报表'), JSON.stringify(exportBtnInfo));
 const dashIssues = drainErrors('dashboard-charts');
 check('看板图表渲染无控制台异常/失败请求', dashIssues === 0, `issues=${dashIssues}`);
 

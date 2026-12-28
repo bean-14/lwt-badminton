@@ -83,6 +83,8 @@
 | `develop`（Web 前端，19 文件） | `e3cde72` feat(web): 移动端适配（≤768px）… |
 | `master`（冒烟脚本 + 截图 + 本记录） | 本次文档提交（`scripts/ui-mobile-smoke.mjs`、`scripts/ui-smoke.mjs`、`review/mobile-2026-12-28/`、`review/mobile-adaptation-2026-12-28.md`、README） |
 
+> 后续（2026-12-28 晚）：管理员看板新增“导出 Excel 报表”按钮（`admin:report:export`）后，移动冒烟增加 1 项（看板导出按钮不超屏）→ **68/68**，桌面 UI 冒烟 **49/49**；详见 `review/export-2026-12-28.md`。移动端适配本身未改动。
+
 ## 6. 后续建议（可选）
 
 1. 在真机（Android Chrome / 微信内置浏览器）走一遍：360–430px 宽，重点看表格滑动是否顺手、对话框滚动是否受底部安全区影响。

@@ -218,3 +218,17 @@
 - [ ] 权限按用户/角色动态配置（当前静态映射）
 - [ ] 真实 OSS 凭证联调（代码已实现，需配置 `OSS_*`；无凭证时本机 fallback）
 - [ ] 安全：git 历史初始提交曾含真实 MySQL 口令，请轮换本机 MySQL 口令与 JWT_SECRET；开启 GitHub Dependabot alerts/Secret scanning/push protection
+
+## 11. 2026-12-28 移动端适配 + 上课统计 Excel 报表导出
+
+### 已完成
+- [x] Web 移动端适配（≤768px）：`src/style/mobile.scss`（在 main.ts 中晚于 Tailwind/Element Plus 导入）；欢迎页 2 列/看板 2×2/充值上下堆叠；筛选纵向铺满、分页收拢、对话框自适应且表单项纵向堆叠；10 个页面取消 `fixed="right"`，宽表保留全部列横向滑动（有提示）；桌面 UI 冒烟 49、移动冒烟 68；详见 `review/mobile-adaptation-2026-12-28.md`
+- [x] 管理员数据看板“导出 Excel 报表”：`GET /admin/report/export`（`admin:report:export`，Apache POI 5.2.5）→ 5 sheets（报表概览/场地使用统计/教练上课统计/学生上课统计/已上课明细）；跟随当前日期筛选，仅 `completed` 口径；含用户名/手机号/学员分组/剩余课时、合计、冻结表头、自动筛选、空范围提示；错误 JSON 按 Blob 类型解析，不误下载
+- [x] 导出验证：JUnit 11（新增 `ClassReportExcelWriterTest` 3 项）、`scripts/export-smoke.mjs` 21/21、无头 Edge 实际下载 + openpyxl 核对（全部 6 次已上课 / 9 月范围 6 / 本月空表）；样例与截图 `review/export-2026-12-28/`、说明 `review/export-2026-12-28.md`
+- [x] 权限：`PermissionCatalog` admin 增加 `admin:report:export`；前端看板按钮按 `hasPerms` 显示；API/README/前端 README 同步
+
+### 后续可选
+- [ ] 扩展导出范围：全部预约流水（含 pending/confirmed/cancelled/leave 等）、用户列表、充值记录；或按 sheet/日期区间单独导出
+- [ ] 大数据量时改 SXSSF/流式或异步导出；导出审计日志（操作人/时间/范围）
+- [ ] 真机（Android Chrome / 微信内置浏览器）验证移动端表格横向滑动与对话框；按需把学生/教练列表改手机卡片式
+- [ ] 继续 Phase B（HttpOnly/部署）与 Phase C（微信真实 AppID）；轮换历史泄露的 MySQL 口令/JWT_SECRET

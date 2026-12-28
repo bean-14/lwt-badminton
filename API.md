@@ -57,7 +57,8 @@ http://localhost:8080
 > 22. **静态角色权限**：`POST /auth/login` 的 data 与 `GET /auth/info` 的用户对象增加 `permissions: string[]`（权限码见第 14 节）。后端接口用 `@RequirePermission` 校验；无权限返回 `code=1006`（PERMISSION_DENIED）。前端 `hasPerms`/`v-perms` 按 permissions 生效。
 > 23. **头像（服务端/OSS，跨设备）**：`POST /user/avatar`（multipart，字段 `file`）→ `Result<String>`（头像公开 URL）；`DELETE /user/avatar`；`/auth/info` 返回 `avatarUrl`。支持 JPG/PNG/WebP、默认 ≤2MB；存储见 `app.avatar.storage`（`auto`：OSS 配置齐全用 OSS，否则本地 `uploads`；`oss` 强制 OSS；`local` 本地）。本地模式 `/uploads/**` 公开静态访问（不需 JWT）；替换/删除时删除旧对象。
 > 24. **多标签页在线精确计数**：STOMP CONNECT 把 sessionId 加入 Redis Set `user_ws_sessions:{userId}` 并置在线；DISCONNECT 仅移除该 sessionId，**最后一个会话断开才删除 `user_online:{userId}`**；`POST /user/offline` 与 `/auth/logout` 清空全部会话与在线标记。`/user/online`/登录仍可置在线（兼容）；在线标记仍不参与推送决策。
-> 25. **CI/依赖/密钥扫描**：master 增加 GitHub Actions `backend-ci`（mvn clean package + JUnit + gitleaks）；develop 增加 `web-ci`（ESLint + typecheck + vite build）；wechat 增加 `wechat-ci`（JS 语法/JSON 检查）；`.github/dependabot.yml` 每周检查 Maven / npm（target develop）/ GitHub Actions。
+> 25. **CI/依赖/密钥扫描**：master 增加 GitHub Actions `backend-ci`（mvn clean package + JUnit + gitleaks）；develop 增加 `web-ci`（ESLint + typecheck + vite build）；wechat 增加 `wechat-ci`（JS 语法/JSON 检查）。`.github/dependabot.yml` 曾添加后因自动创建 14 个升级 PR（含 major）已移除；已创建 PR 需手动关闭/评估。
+> 26. **上课统计 Excel 导出（2026-12-28）**：新增 `GET /admin/report/export?startDate=&endDate=`（权限 `admin:report:export`）返回 `.xlsx` 多工作表报表：报表概览 / 场地使用统计 / 教练上课统计 / 学生上课统计 / 已上课明细；统计口径与看板一致（仅 `completed`，按 `schedule_date` 过滤）。详见 4.8 节。
 
 ## Authentication
 所有需要登录的接口需在请求头携带：
@@ -125,6 +126,7 @@ Authorization: Bearer <token>
 | GET | `/admin/stats/venue` | 场地使用统计 |
 | GET | `/admin/stats/coach` | 教练上课统计 |
 | GET | `/admin/stats/student` | 学生上课统计 |
+| GET | `/admin/report/export` | 导出上课统计 Excel 报表（xlsx 多工作表；`admin:report:export`） |
 
 > 说明：`/admin/venues`、`/admin/coaches`、`/admin/students` 返回 `PageHelper` 分页结构；`totalBookings`、`venueStats`、`coachStats`、`usageCount`、`classCount` 均只统计 `completed`；dashboard 额外返回 `totalVenues`、`totalCoaches`、`totalStudents`。`DELETE /admin/venue/{id}` 在有排课/预约引用时返回 400。
 
@@ -658,6 +660,43 @@ Authorization: Bearer <token>
 
 ---
 
+### 4.8 导出上课统计 Excel 报表
+**GET** `/admin/report/export`
+
+> **说明**：按当前日期筛选导出 `.xlsx` 报表（Apache POI 生成，5 个工作表）。统计口径与数据看板一致：已上课次数/占比/明细仅统计 `completed` 预约，日期按 `booking.schedule_date` 过滤；场地/教练/学生总数为全量原始总数（教练/学生仅启用账号），不受日期影响。
+
+**权限**：`admin:report:export`（仅 `admin` 角色拥有；无权限时 `code=1006`，非 admin 角色访问 `/admin/**` 返回 `code=403`）。
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| startDate | String | 否 | 开始日期（`yyyy-MM-dd`）；不传 = 不限开始 |
+| endDate | String | 否 | 结束日期（`yyyy-MM-dd`）；不传 = 不限结束 |
+
+**成功响应**：HTTP 200，`Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`；`Content-Disposition: attachment`；`Cache-Control: no-store`；`Content-Length`。
+
+文件名：`LWT-上课统计报表-{全部|2026-09-01至2026-09-30|2026-09-01起|至2026-09-30}-{yyyyMMdd-HHmmss}.xlsx`（`Content-Disposition` 同时带 `filename*` UTF-8 与 ASCII fallback）。
+
+**工作簿结构**（工作表名固定）：
+
+| 工作表 | 内容 |
+|---|---|
+| `报表概览` | 标题、统计区间、导出时间、导出人、统计口径；总体概览（已上课总次数、有上课记录的场地/教练/学生数、场地/教练/学生全量总数）；工作表说明 |
+| `场地使用统计` | 序号、场地名称、位置、已上课次数、占已上课比例；含合计行（合计次数 + 100.0%） |
+| `教练上课统计` | 序号、教练姓名、用户名、手机号、已上课次数、占已上课比例；含合计行 |
+| `学生上课统计` | 序号、学生姓名、用户名、手机号、学员分组、剩余课时、已上课次数、占已上课比例；剩余课时为空显示 `—`，未分组显示“未分组”；含合计行 |
+| `已上课明细` | 序号、上课日期、开始时间、结束时间、场地、位置、教练、学生、状态、预约ID；按上课日期、开始时间、预约ID 升序 |
+
+- 表格样式：深蓝标题、蓝底白字表头、冻结表头（`freezePane`）、数据区自动筛选、细边框、百分比格式 `0.0"%"`、合计行浅绿加粗；无数据时输出表头 + “筛选范围内暂无…”提示（概览仍为 0）。
+- 日期校验：`startDate > endDate` → `code=400`，`msg="开始日期不能晚于结束日期"`；非法日期格式 → `code=400`（`参数格式错误: startDate`）。错误响应仍为 JSON（HTTP 200 + 统一 `Result` 约定），**前端需按 Blob 类型识别并解析为错误提示，不能当 xlsx 下载**（`exportClassReportApi` 已处理）。
+- 前端：管理员数据看板筛选栏“导出 Excel 报表”按钮（`v-if="hasPerms('admin:report:export')"`），导出参数与当前“当日/本周/本月/本季/全部/日期范围”一致；下载文件名由前端按同一规则生成。
+
+**错误示例**：
+```json
+{ "code": 400, "msg": "开始日期不能晚于结束日期", "data": null }
+```
+
+---
+
 ## 5. 预约状态说明
 
 | 状态 | 说明 | 前端标签 |
@@ -953,7 +992,7 @@ confirmed → 当天请假（日期 == 今天） → leave_pending
 | 通用（三角色） | `notification:view`、`profile:view`、`profile:edit`、`avatar:upload` |
 | student | `student:schedule:view`、`student:coach:view`、`student:booking:view`、`student:booking:create`、`student:booking:cancel`、`student:booking:leave` |
 | coach | `coach:venue:view`、`coach:schedule:view`、`coach:schedule:manage`、`coach:booking:view`、`coach:booking:confirm`、`coach:booking:reject`、`coach:leave:handle` |
-| admin | `admin:dashboard:view`、`admin:venue:view`、`admin:venue:manage`、`admin:user:view`、`admin:user:manage`、`admin:recharge`、`admin:notification:view` |
+| admin | `admin:dashboard:view`、`admin:report:export`、`admin:venue:view`、`admin:venue:manage`、`admin:user:view`、`admin:user:manage`、`admin:recharge`、`admin:notification:view` |
 
 - 后端：用户对象（`/auth/info`、`/auth/login` data）返回 `permissions`；Controller 使用 `@RequirePermission("码")` 校验（无权限 `code=1006`）。角色仍由 `@RequireRole` 粗粒度控制；若要按用户动态配置权限，后续把 `PermissionCatalog` 改为数据库 RBAC 查询。
 - 前端：`hasPerms(code)` 读取登录后写入 `user-info` 的 `permissions`；数组按“全部满足”（`every`）判断；`v-perms`/`<Perms>` 组件生效；关键操作按钮按权限显示。

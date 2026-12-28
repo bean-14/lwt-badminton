@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import edu.scau.mis.lwt.pojo.entity.SysUser;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
 
 /**
  * 用户表 Mapper
@@ -47,4 +48,12 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
      * @return 影响行数（1 成功，0 用户不存在）
      */
     int addHours(@Param("id") Long id, @Param("hours") int hours);
+
+    /**
+     * 设置 / 清空学员的时段班课分组（groupId=null 表示未分组）。
+     * 仅允许对 student 角色更新；返回 0 表示学员不存在或角色不是 student。
+     */
+    @Update("UPDATE sys_user SET group_id = #{groupId,jdbcType=BIGINT}, update_time = NOW() " +
+            "WHERE id = #{studentId} AND user_type = 'student' AND deleted = 0")
+    int updateStudentGroup(@Param("studentId") Long studentId, @Param("groupId") Long groupId);
 }

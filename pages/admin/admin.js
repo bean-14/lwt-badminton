@@ -552,10 +552,10 @@ Page({
     })
   },
 
-  // WebSocket：管理员频道 /topic/admin/{userId} 的 BOOKING_NEW / LEAVE_NEW 到达后刷新
+  // WebSocket：管理员频道 /topic/admin/{userId} 的 BOOKING_NEW / LEAVE_NEW / LEAVE_AUTO_APPROVED 到达后刷新
   onWebSocketMessage(msg) {
     const type = msg && msg.type
-    if (type === 'BOOKING_NEW' || type === 'LEAVE_NEW') {
+    if (type === 'BOOKING_NEW' || type === 'LEAVE_NEW' || type === 'LEAVE_AUTO_APPROVED') {
       if (this.data.activeTab === 'dashboard') this.loadDashboard()
     }
     if (this.data.activeTab === 'notification') {

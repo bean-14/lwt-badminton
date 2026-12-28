@@ -309,6 +309,7 @@ function subscribeNotifications(callback) {
       BOOKING_CONFIRMED: '预约已确认',
       BOOKING_REJECTED: '预约被拒绝',
       LEAVE_NEW: '学生请假申请',
+      LEAVE_AUTO_APPROVED: '学生提前请假',
       LEAVE_APPROVED: '请假已批准',
       LEAVE_REJECTED: '请假被拒绝'
     }
@@ -317,6 +318,7 @@ function subscribeNotifications(callback) {
       BOOKING_CONFIRMED: msg.coachName ? '教练 ' + msg.coachName + ' 已确认预约' : '',
       BOOKING_REJECTED: '教练拒绝了您的预约',
       LEAVE_NEW: msg.studentName ? '学生 ' + msg.studentName + ' 申请请假' : '',
+      LEAVE_AUTO_APPROVED: msg.studentName ? '学生 ' + msg.studentName + ' 已提前请假，课程已取消并退还 1 课时' : '有学生提前请假，课程已取消并退还 1 课时',
       LEAVE_APPROVED: '您的请假已通过',
       LEAVE_REJECTED: '您的请假被拒绝'
     }

@@ -478,7 +478,7 @@ Page({
   // WebSocket消息自动刷新
   onWebSocketMessage(msg) {
     const type = msg && msg.type
-    if (type === 'BOOKING_NEW' || type === 'LEAVE_NEW') {
+    if (type === 'BOOKING_NEW' || type === 'LEAVE_NEW' || type === 'LEAVE_AUTO_APPROVED') {
       if (this.data.activeTab === 'bookings') this.loadBookings()
       if (this.data.activeTab === 'schedules') this.loadSchedules()
     }

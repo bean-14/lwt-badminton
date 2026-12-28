@@ -179,7 +179,7 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **多标签页在线**：WS CONNECT 注册 sessionId 到 Redis Set `user_ws_sessions:{userId}`；DISCONNECT 仅移除自己，最后一个会话断开才清除 `user_online:{userId}`；`/user/offline` 与登出清空全部会话（实测 2 个 WS 关 1 个仍在线）。
 - **静态角色权限**：`PermissionCatalog` 定义三角色权限码；`/auth/login`、`/auth/info` 下发 `permissions`；后端关键接口加 `@RequirePermission`（无权限 1006）；前端 `hasPerms`/`v-perms` 按服务端 permissions 生效，按钮按权限显示（不再恒 true）。
 - **头像跨设备（OSS/本地）**：新增 `sys_user.avatar_url`（`sql/migration_phase_a_20261228.sql` 可重复执行）；`POST/DELETE /user/avatar`；JPG/PNG/WebP ≤2MB（文件头魔数校验）；`AVATAR_STORAGE=auto` 时 OSS 配置齐全走阿里云 OSS，否则本地 `uploads/` 兜底（生产建议 `AVATAR_STORAGE=oss` + `OSS_*`，见 API.md §14）；替换/删除会删除旧对象；前端移除 localStorage base64 头像。
-- **CI / 依赖 / 密钥扫描**：master `backend-ci`（`mvn clean package` + JUnit + gitleaks）、develop `web-ci`（ESLint + typecheck + vite build）、wechat `wechat-ci`（JS/JSON 检查）；`.github/dependabot.yml` 每周检查 Maven / npm（target develop）/ GitHub Actions。GitHub 仓库为 public，Actions/Dependabot 免费；需在仓库设置中开启 Dependabot alerts / Secret scanning & push protection（public 仓库免费）。
+- **CI / 依赖 / 密钥扫描**：master `backend-ci`（`mvn clean package` + JUnit + gitleaks）、develop `web-ci`（ESLint + typecheck + `pnpm run build`）、wechat `wechat-ci`（JS/JSON 检查）。三端已在 GitHub Actions 实际跑通（web-ci 曾因干净克隆缺少空 `mock/` 目录失败，已补 `mock/.gitkeep` 修复）。`.github/dependabot.yml` 曾添加、因自动创建 14 个 PR（含 jjwt 0.13/actions 大版本，需人工评估）已移除；已打开 PR 需手动关闭/评估。GitHub public 仓库的 Actions/gitleaks 免费；可在 Settings→Security 手动开启 Dependabot alerts / Secret scanning / push protection。
 - **测试**：JUnit 8（JwtUtils 4 + PageHelper 1 + PermissionCatalog 2 + OSS SDK 加载 1）；Phase A API 回归（通知分页/未读、头像上传/替换/删除/校验、权限下发）与 WS 多标签在线 14 项通过；详见 `review/phase-a-2026-12-28.md`。
 
 ## 测试 / 验证

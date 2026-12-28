@@ -31,4 +31,21 @@ jobs:
       # 使用 package.json 的 build 脚本：rimraf dist + cross-env NODE_OPTIONS=--max-old-space-size=8192 vite build
       # （直接 pnpm exec vite build 在 GitHub Runner 默认 Node 堆内存下可能 OOM：首次 web-ci 即因此失败）
       - name: Build (vite production, build script sets NODE_OPTIONS heap)
-        run: pnpm run build
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm run build > build.log 2>&1
+          code=$?
+          tail -n 80 build.log
+          if [ "$code" -ne 0 ]; then
+            MSG=$(tail -n 40 build.log | tr '\n' ' ' | tr -d '\r' | cut -c1-3500)
+            echo "::error title=Vite build failed::${MSG}"
+          fi
+          exit $code
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build-log
+          path: build.log
+          if-no-files-found: ignore

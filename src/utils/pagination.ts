@@ -43,3 +43,34 @@ export function getFallbackPageNum(
   const lastPage = Math.max(1, Math.ceil(total / Math.max(pageSize, 1)));
   return Math.min(currentPage - 1, lastPage);
 }
+
+/** 后端允许的最大 pageSize（管理员列表等接口对 pageSize > 100 返回 400） */
+export const MAX_PAGE_SIZE = 100;
+
+/**
+ * 拉取分页接口的全部数据（按 pageSize=100 循环翻页）。
+ * 用于“需要全量数据”的场景（如充值页学生列表、欢迎页待确认统计），
+ * 避免直接传 pageSize=1000 触发后端“pageSize 不能超过 100”的校验错误。
+ */
+export async function fetchAllPages<T>(
+  fetchPage: (params: {
+    pageNum: number;
+    pageSize: number;
+  }) => Promise<PageResult<T> | T[] | null | undefined>,
+  pageSize = MAX_PAGE_SIZE
+): Promise<T[]> {
+  const size = Math.min(Math.max(1, pageSize), MAX_PAGE_SIZE);
+  const all: T[] = [];
+  let pageNum = 1;
+  let pages = 1;
+  // 最多翻 1000 页，防止后端异常 total/pages 造成死循环
+  while (pageNum <= pages && pageNum <= 1000) {
+    const raw = await fetchPage({ pageNum, pageSize: size });
+    const page = normalizePageResult(raw, pageNum, size);
+    all.push(...page.list);
+    pages = page.pages;
+    if (page.list.length === 0) break;
+    pageNum++;
+  }
+  return all;
+}

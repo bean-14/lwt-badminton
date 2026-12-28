@@ -182,3 +182,8 @@ src/
 - **通知不弹 / 铃铛无未读**：确认 `VITE_API_URL` 推导出的 WS 地址浏览器可达（`ws://localhost:8080/ws-native` 或 `wss://<域名>/api/ws-native`）；即使 WS 不可用，通知仍会落库，刷新通知中心可见；检查浏览器控制台 WebSocket 握手与 STOMP `CONNECTED`。
 - **生产登录 404 / 请求打到前端**：检查 Nginx `/api/` 反代与末尾 `/`（去前缀）；只有静态文件没有反代时，`/api/auth/login` 会落到前端路由。
 - **`/auth/info` 401 后一直跳登录**：属正常失效处理；重新登录即可。若刚登录就 401，检查后端 Redis 中 `user:token:{userId}` 与会话是否一致（例：在别处重新登录会使旧 token 失效）。
+- **页面出现 `[vue-tsc] Definitions of the following identifiers conflict with those in another file: __VLS_IntrinsicElements ... __VLS_PrettifyGlobal`（TS6200）**：
+  - 这是 `vue-tsc 2.0.29` 在 **watch 模式**下生成 Volar 全局类型时与 `vite-plugin-checker 0.7.2` 组合的已知问题（参见 [vuejs/language-tools#4620](https://github.com/vuejs/language-tools/issues/4620)），不是场地管理等业务页面的代码错误；`pnpm typecheck`（非 watch）和 `vite build` 可以正常通过。
+  - 本项目已在开发用 checker 中**关闭 `vueTsc`**（`build/plugins.ts`：仍保留 `typescript` 与 `eslint` 检查），因此该 `[vue-tsc]` 覆盖层不会再出现；SFC 类型检查请用 `pnpm typecheck`。
+  - 若你本地仍出现：确认已拉取最新 `develop`（`1c451bc` 起），并检查是否残留重复目录 `src/src/`（此前一次误提交已 force-push 修正）；`src/src/` 会让同一批 `.vue` 被扫描两份，删除后重启 `pnpm dev`。
+- **页面提示“pageSize 不能超过 100”**：后端分页上限为 100；客户端不要传 `pageSize: 1000`。需要全量数据（课时充值页学生列表、欢迎页待确认统计）请使用 `src/utils/pagination.ts` 的 `fetchAllPages()`（按 100 循环翻页）。

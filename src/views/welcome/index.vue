@@ -71,6 +71,7 @@ import { getMyInfoApi, getMyBookingsApi } from "@/api/student";
 import { getCoachBookingsApi } from "@/api/coach";
 import { getDashboardApi } from "@/api/admin";
 import { formatLocalDate } from "@/utils/date";
+import { fetchAllPages } from "@/utils/pagination";
 import {
   Calendar,
   Tickets,
@@ -296,25 +297,22 @@ async function fetchData() {
   try {
     const type = userType.value;
     if (type === "student") {
-      // 待确认预约：用分页列表的 list 字段计算（pageSize 取大值以覆盖全部待确认记录）
+      // 待确认预约：按 100/页翻完所有分页后统计（不能传 pageSize=1000，后端上限 100）
       const [info, bookings] = await Promise.all([
         getMyInfoApi(),
-        getMyBookingsApi({ pageNum: 1, pageSize: 1000 })
+        fetchAllPages(getMyBookingsApi)
       ]);
       remainingHours.value = info.remainingHours ?? 0;
-      upcomingBookings.value = (bookings.list || []).filter(
+      upcomingBookings.value = bookings.filter(
         b => b.status === "pending"
       ).length;
     } else if (type === "coach") {
       // 本地时区“今天”，避免 UTC+8 凌晨取到昨天
       const today = formatLocalDate();
-      const bookings = await getCoachBookingsApi({
-        date: today,
-        pageNum: 1,
-        pageSize: 1000
-      });
-      const list = bookings.list || [];
-      todayBookings.value = Number(bookings.total ?? list.length);
+      const list = await fetchAllPages(params =>
+        getCoachBookingsApi({ date: today, ...params })
+      );
+      todayBookings.value = list.length;
       // 待处理 = 待确认预约 + 待审批的请假申请
       pendingConfirm.value = list.filter(
         b => b.status === "pending" || b.status === "leave_pending"

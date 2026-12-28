@@ -26,7 +26,13 @@ export function getPluginsList(
     vueJsx(),
     checker({
       typescript: true,
-      vueTsc: true,
+      // 注意：不启用 vite-plugin-checker 的 vueTsc（即 vue-tsc --watch）。
+      // vue-tsc 2.0.29 在 watch 模式下会报告 Volar 全局类型 TS6200 冲突
+      // （__VLS_IntrinsicElements ...；与 vuejs/language-tools#4620 同类问题），
+      // 会以 [vue-tsc] 覆盖层挡住页面；该错误不影响实际类型与构建。
+      // SFC 类型检查请使用 `pnpm typecheck`（tsc --noEmit && vue-tsc --noEmit --skipLibCheck），
+      // 它在非 watch 模式下可正常通过（build 前建议执行）。
+      vueTsc: false,
       eslint: {
         lintCommand: `eslint "${pathResolve("../{src,mock,build}/**/*.{vue,js,ts,tsx}")}"`,
         useFlatConfig: true

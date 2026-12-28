@@ -96,6 +96,7 @@ import { ref, reactive, onMounted } from "vue";
 import { ElMessage } from "element-plus";
 import { getStudentsApi, rechargeApi } from "@/api/admin";
 import type { UserInfo } from "@/api/admin";
+import { fetchAllPages } from "@/utils/pagination";
 
 defineOptions({ name: "AdminRecharge" });
 
@@ -111,9 +112,8 @@ const form = reactive({
 async function fetchStudents() {
   loading.value = true;
   try {
-    // 充值的下拉/列表需要全量学生：分页接口取 pageSize=1000
-    const res = await getStudentsApi({ pageNum: 1, pageSize: 1000 });
-    studentList.value = res.list || [];
+    // 充值页需要全量学生：后端 pageSize 上限为 100，这里按 100 循环翻页取全量
+    studentList.value = await fetchAllPages(getStudentsApi);
   } catch (e: any) {
     ElMessage.error(e?.message || "获取学生列表失败");
   } finally {

@@ -6,6 +6,8 @@ dist-ssr
 .eslintcache
 report.html
 vite.config.*.timestamp*
+# 防止误把 src 再复制成 src/src（会导致同名 .vue 被重复扫描）
+src/src/
 
 yarn.lock
 npm-debug.log*

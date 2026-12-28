@@ -180,7 +180,7 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **静态角色权限**：`PermissionCatalog` 定义三角色权限码；`/auth/login`、`/auth/info` 下发 `permissions`；后端关键接口加 `@RequirePermission`（无权限 1006）；前端 `hasPerms`/`v-perms` 按服务端 permissions 生效，按钮按权限显示（不再恒 true）。
 - **头像跨设备（OSS/本地）**：新增 `sys_user.avatar_url`（`sql/migration_phase_a_20261228.sql` 可重复执行）；`POST/DELETE /user/avatar`；JPG/PNG/WebP ≤2MB（文件头魔数校验）；`AVATAR_STORAGE=auto` 时 OSS 配置齐全走阿里云 OSS，否则本地 `uploads/` 兜底（生产建议 `AVATAR_STORAGE=oss` + `OSS_*`，见 API.md §14）；替换/删除会删除旧对象；前端移除 localStorage base64 头像。
 - **CI / 依赖 / 密钥扫描**：master `backend-ci`（`mvn clean package` + JUnit + gitleaks）、develop `web-ci`（ESLint + typecheck + vite build）、wechat `wechat-ci`（JS/JSON 检查）；`.github/dependabot.yml` 每周检查 Maven / npm（target develop）/ GitHub Actions。GitHub 仓库为 public，Actions/Dependabot 免费；需在仓库设置中开启 Dependabot alerts / Secret scanning & push protection（public 仓库免费）。
-- **测试**：JUnit 5（JwtUtils 4 + PageHelper 1 + PermissionCatalog 2 + OSS SDK 加载 1 = 8）；Phase A API 回归（通知分页/未读、头像上传/替换/删除/校验、权限下发）与 WS 多标签在线 14 项通过；详见 `review/phase-a-2026-12-28.md`。
+- **测试**：JUnit 8（JwtUtils 4 + PageHelper 1 + PermissionCatalog 2 + OSS SDK 加载 1）；Phase A API 回归（通知分页/未读、头像上传/替换/删除/校验、权限下发）与 WS 多标签在线 14 项通过；详见 `review/phase-a-2026-12-28.md`。
 
 ## 测试 / 验证
 
@@ -203,13 +203,13 @@ $env:LWT_CDP_URL = 'http://127.0.0.1:9231'
 node scripts/ui-smoke.mjs
 ```
 
-最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**；2026-12-28 复跑 UI 冒烟 **44/44 通过**（含 24h 令牌、WS 连接、刷新保持当前页、看板三图表、用户管理操作按钮、篡改 localStorage 角色被拦截、课时充值全量学生列表、学生欢迎页统计）。
+最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**；2026-12-28 复跑 UI 冒烟 **48/48 通过**（含 24h 令牌、WS 连接、刷新保持当前页、看板三图表、用户管理操作按钮、篡改 localStorage 角色被拦截、课时充值全量学生列表、学生欢迎页统计、admin 权限码、通知中心分页控件、服务端头像上传入口）。Phase A 另新增 JUnit 8 项、通知/头像 API 19 项、WS 多标签 14 项，详见 `review/phase-a-2026-12-28.md`。
 
 > 2026-12-28 补充：课时充值/欢迎页的全量数据改用 `fetchAllPages`（每页 100 循环），修复后端 pageSize 上限 100 后的 `pageSize 不能超过 100`；开发 checker 关闭 `vueTsc`（保留 `typescript`/eslint），避免 vue-tsc 2.0.29 watch 模式的 `[vue-tsc] __VLS_* 冲突` 误报，SFC 类型检查使用 `pnpm typecheck`。详见 `review/fix-vuetsc-pagesize-2026-12-28.md`。
 
 - Web 前端：`pnpm typecheck`（`tsc --noEmit && vue-tsc --noEmit --skipLibCheck`）通过；`pnpm exec vite build` 通过。
 - 小程序：全部 JS `node --check` 通过（未在微信开发者工具/真机运行）。
-- JUnit 5 单元测试：`lwt-common/src/test`（JwtUtils 4 项 + PageHelper 1 项）；其余为上述脚本级冒烟。
+- JUnit 5 单元测试：`lwt-common/src/test`（JwtUtils 4 + PageHelper 1 + PermissionCatalog 2）与 `lwt-server/src/test`（OSS SDK 加载 1）= 8 项；其余为上述脚本级冒烟。
 
 ## 时段班课（学员分组）——2026-12-28 移植
 

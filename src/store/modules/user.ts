@@ -9,7 +9,13 @@ import {
 import { useMultiTagsStoreHook } from "./multiTags";
 import { useNotificationStoreHook } from "./notification";
 import { disconnectNotificationSocket } from "@/utils/stomp";
-import { loginApi, logoutApi, setOnlineApi, getUserInfoApi } from "@/api/user";
+import {
+  loginApi,
+  logoutApi,
+  setOnlineApi,
+  setOfflineApi,
+  getUserInfoApi
+} from "@/api/user";
 import { type DataInfo, setToken, removeToken, userKey } from "@/utils/auth";
 
 export const useUserStore = defineStore({
@@ -96,6 +102,12 @@ export const useUserStore = defineStore({
     },
     /** 退出登录：先调用后端吊销 token（失败也继续），再清理本地会话并断开 WS */
     async logOut() {
+      // 先标记离线（/auth/logout 也会清理在线标记，这里双保险）；失败不阻塞退出
+      try {
+        await setOfflineApi();
+      } catch {
+        // token 已失效 / 网络异常时继续 logout 与本地清理
+      }
       try {
         await logoutApi();
       } catch {

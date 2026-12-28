@@ -1,0 +1,184 @@
+# LWT 羽毛球课程预约系统 · Web 前端
+
+基于 [pure-admin-thin](https://github.com/pure-admin/pure-admin-thin)（Vue 3 + Vite + TypeScript + Element Plus + Pinia + Vue Router）实现的课程预约 Web 端，包含**学生端、教练端、管理端**与**通知中心**。
+
+> 后端仓库、数据库脚本与完整接口文档见 `C:\Users\Lenovo\Desktop\lwt` 的 `README.md` / `API.md`。本文件只描述 Web 前端。
+
+## 1. 快速开始
+
+环境要求：Node.js ≥ 18.18（推荐 20 LTS，见 `.nvmrc`）、pnpm ≥ 9（推荐 10）。
+
+```bash
+pnpm install
+pnpm dev          # 开发服务 http://localhost:8848（端口由 VITE_PORT 控制）
+```
+
+- 开发环境默认直连本机后端 `http://localhost:8080`（见 `.env.development` 的 `VITE_API_URL`），WebSocket 自动推导为 `ws://localhost:8080/ws-native`。
+- 启动前请先启动后端（8080）及 MySQL / Redis / RabbitMQ；后端启动方式见后端 README。
+- 演示账号（以数据库当前数据为准）：`admin / admin123`、`coach1 / coach123`、`student1 / student123`。
+
+常用脚本：
+
+| 命令 | 说明 |
+|---|---|
+| `pnpm dev` | 启动 Vite 开发服务（8848） |
+| `pnpm build` | 生产构建（读取 `.env.production`），产物在 `dist/` |
+| `pnpm build:staging` | 预发布构建（读取 `.env.staging`），产物在 `dist/` |
+| `pnpm typecheck` | `tsc --noEmit` + `vue-tsc --noEmit --skipLibCheck` |
+| `pnpm exec eslint --max-warnings 0 "src/**/*.{vue,js,ts,tsx}"` | 代码规范检查（不自动修复；`pnpm lint:eslint` 会 `--fix` 并可写缓存） |
+| `pnpm preview` | 预览 `dist/`（注意：`/api` 反代需由真实 Nginx 提供，见第 3 节） |
+
+## 2. 环境变量
+
+Vite 只暴露以 `VITE_` 开头的变量。相关文件：`.env`（公共）、`.env.development`、`.env.production`、`.env.staging`。
+
+| 变量 | 说明 | 默认值 |
+|---|---|---|
+| `VITE_API_URL` | 后端 API 基地址。可为完整地址（`http://localhost:8080`、`https://api.example.com`）或同源路径前缀（`/api`）。**WebSocket 端点由它自动推导**（http→ws、https→wss，保留路径前缀后追加 `/ws-native`）。 | 开发：`http://localhost:8080`；生产/预发布：`/api` |
+| `VITE_PORT` | 开发服务端口 | `8848` |
+| `VITE_PUBLIC_PATH` | 静态资源部署路径 | `/` |
+| `VITE_ROUTER_HISTORY` | 路由模式，当前使用 `hash`（`#/xxx`）；如需 `h5` 需由服务器配置 history fallback | `hash` |
+| `VITE_HIDE_HOME` | 是否隐藏 `/welcome` 首页菜单（`true` 时直接访问 `/welcome` 会跳 404） | `false` |
+| `VITE_CDN` | 构建时是否用 CDN 替换本地库（staging 默认 `true`；内网/离线环境请设为 `false`） | `false` |
+| `VITE_COMPRESSION` | gzip/brotli 压缩策略 | `none` |
+
+`VITE_API_URL` 的解析逻辑统一在 `src/utils/apiBase.ts`：
+
+- 已配置且非空 → 直接使用；
+- 未配置/为空 → 开发环境回退 `http://localhost:8080`，生产构建回退空字符串（即同源相对路径，直接请求当前域名下的 `/auth/login` 等）。
+
+> 不要再把生产/预发布配成 `http://localhost:8080`：用户浏览器会去请求用户自己的电脑。生产/预发布请使用同源 `/api`（见下节）或真实后端域名。
+
+## 3. 部署 / 反向代理
+
+推荐部署方式：**静态文件由 Nginx 托管，`/api/` 同源反代到后端**。生产/预发布默认 `VITE_API_URL = "/api"`，构建后：
+
+- HTTP：`/api/auth/login` → 后端 `/auth/login`（Nginx 去掉 `/api` 前缀）；
+- WebSocket：`wss://<域名>/api/ws-native` → 后端 `/ws-native`（需 `Upgrade`/`Connection` 头）。
+
+示例 Nginx 配置（按实际路径/域名调整）：
+
+```nginx
+server {
+    listen 80;
+    server_name your-domain.example;
+    root /usr/share/nginx/html;          # 拷贝 dist/ 下的内容
+    index index.html;
+
+    # 前端为 hash 路由，一般无需 history fallback；保留也无妨
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # HTTP API + WebSocket 同源反代（注意 proxy_pass 末尾的 / 会去掉 /api 前缀）
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+    }
+}
+```
+
+- 若前后端不同源：构建时把 `VITE_API_URL` 设为完整地址（如 `https://api.example.com`）。此时 WS 为 `wss://api.example.com/ws-native`，需要后端 CORS 允许前端源（后端已配置允许来源，以实际部署为准）。
+- 若同源但不想加 `/api` 前缀：把 `VITE_API_URL` 设为 `""` 或直接不配置（生产回退同源），并让 Nginx 直接把 `/auth/`、`/student/`、`/coach/`、`/admin/`、`/notifications`、`/user/`、`/ws-native` 等反代到后端。
+- 仓库自带 `Dockerfile` 只负责构建并把 `dist/` 放进 nginx 镜像；其内置 nginx 未配置 `/api` 反代，正式部署请按上面的配置补充（或把上述配置挂载进容器）。
+- 构建/部署后可用 `pnpm preview` 做静态资源自检，但 `/api` 仍需真实反代；**不要**用 `pnpm preview` 验证登录/WebSocket。
+
+构建：
+
+```bash
+pnpm build            # 生产（.env.production → VITE_API_URL=/api）
+pnpm build:staging    # 预发布（.env.staging → VITE_API_URL=/api；VITE_CDN=true 建议按内网情况改为 false）
+# 也可在 CI 中覆盖变量，例如：VITE_API_URL=https://api.example.com pnpm build
+```
+
+## 4. 功能与页面
+
+| 角色 | 路由 | 说明 |
+|---|---|---|
+| 学生 | `/student/schedules` | 可预约时段（分页、日期/教练筛选；显示 `已约 N 人`，`status` 仅表示排课启停，**不再有“已满”语义**） |
+| 学生 | `/student/bookings` | 我的预约（全部分页、日期筛选；展示时间段、`leaveReason/leaveTime`；待确认可取消、已确认可请假） |
+| 学生 | `/student/history` | 上课历史（`completed`，分页） |
+| 学生 | `/student/info` | 个人信息、剩余课时、本机头像 |
+| 教练 | `/coach/schedules` | 排课管理（分页、新增/删除/启停；场地下拉调用 `/coach/venues`，仅启用场地） |
+| 教练 | `/coach/bookings` | 学生预约（分页；待确认可确认/拒绝，`leave_pending` 可同意/拒绝请假） |
+| 教练 | `/coach/info` | 个人信息、本机头像 |
+| 管理员 | `/admin/dashboard` | 数据看板（ECharts + 明细；**已上课仅统计 `completed`**，占比分母为已上课总量；场地/教练/学生为原始总数） |
+| 管理员 | `/admin/venues` | 场地管理（分页；新增/编辑/启停/删除；后端起止校验） |
+| 管理员 | `/admin/users` | 用户管理（教练/学生两个 Tab，分页；新增用户默认角色跟随当前 Tab；禁用/启用、重置密码、转为学生/教练） |
+| 管理员 | `/admin/recharge` | 课时充值（全量学生下拉，取 `pageSize=1000`） |
+| 所有角色 | `/notifications` | 通知中心（列表、未读、单条已读、全部已读、清空、实时状态）；顶部铃铛显示未读数并展示最近通知 |
+| 所有角色 | `/welcome` | 首页概览（学生待确认预约数由分页列表计算；教练“待处理”含待确认与请假待审批；管理员总数取看板接口） |
+
+分页：8 个列表接口（`/student/schedules|bookings|history`、`/coach/schedules|bookings`、`/admin/venues|coaches|students`）均按后端 `PageHelper<T>` 消费（`data = { pageNum, pageSize, total, pages, list }`）；筛选变化重置 `pageNum=1`，删除/状态变化导致当前页为空时自动回退上一页（`src/utils/pagination.ts`）。`/student/coaches`、`/coach/venues` 不分页。
+
+## 5. 鉴权与会话
+
+- 登录有效期 **24 小时**（与后端 JWT / Redis 会话一致）。登录响应返回 `{ token, userId, userType }`；token 保存在 `authorized-token` Cookie（JS 可读），`user-info` localStorage 只存 `userId/userType/nickname/roles/expires`。
+- 登录成功：保存 token → `POST /user/online` → 拉取 `/auth/info` → 初始化路由/菜单 → 建立通知 WebSocket。
+- 刷新/直接打开业务页：路由守卫**先调用 `/auth/info` 同步 `userType/roles`**（角色以服务端为准，降低 localStorage 被篡改的影响），再按 `meta.roles` 判定页面权限；网络异常时沿用本地角色，避免刷新即被误踢。运行期路由判定优先读取 Pinia 内存中的角色（登录/刷新时由服务端写入），不依赖可被随手修改的 localStorage。随后 `initRouter()` 恢复菜单并停留在当前页面（不再强制跳 `/welcome`）。
+- 登录失效：业务码 `401`（兼容旧码 `1004/1005`）或 HTTP 401 统一由 `src/utils/session.ts` 的 `handleAuthExpired()` 处理：清 token、清 Pinia 会话、断开 WebSocket、重置路由/页签并跳 `/login`；并发多次 401 只执行一次。本地 `expires` 已过期时**直接拒绝请求**（不再放行无 token 请求）。
+- 退出登录：先 `POST /user/offline`（失败忽略）→ `POST /auth/logout`（失败忽略，服务端会吊销 token 并清在线）→ 清本地会话、断 WS、跳登录页。
+- 权限分层：页面级由前端路由 `meta.roles` 控制，接口级由后端 `@RequireRole` + Redis 会话校验兜底；前端权限只影响可见性/体验，不能替代后端校验。
+- 已知限制（未改项）：token 仍存于非 `HttpOnly` Cookie，需要防 XSS 才能避免被脚本读取；改为后端下发 `HttpOnly` Cookie 会话 + CSRF 防护需后端配合，本轮未做。`hasPerms` 仍恒为 `true`（见第 8 节）。
+
+## 6. 通知与 WebSocket
+
+- 前端零新依赖，手写原生 STOMP 1.2 客户端：`src/utils/stomp.ts`。端点 `/ws-native`（**不使用 SockJS**），地址由 `VITE_API_URL` 自动推导。
+- 连接流程：`WS open → CONNECT`（头：`accept-version:1.2`、`host:localhost`、`Authorization:Bearer <token>`）→ `CONNECTED` → `SUBSCRIBE /topic/{role}/{userId}`。仅订阅自己的频道（后端会校验 `SUBSCRIBE` 归属）。
+- 断线重连：指数退避（1s → 2s → 4s … 最长 30s），重连成功后自动重新订阅；收到认证/订阅权限类 `ERROR` 时停止重连（避免无意义刷屏）。
+- 事件类型映射（`src/utils/notification.ts`）：`BOOKING_NEW`、`BOOKING_CONFIRMED`、`BOOKING_REJECTED`、`LEAVE_NEW`、`LEAVE_APPROVED`、`LEAVE_REJECTED`、`LEAVE_AUTO_APPROVED`（学生提前请假，通知教练+管理员）。
+- 收到 `MESSAGE` 后：`ElNotification` 提示 → 刷新 `/notifications` 列表（铃铛未读数）→ 通过 mitt 广播 `notification` 事件，当前业务页（预约/排课/看板等）按需刷新。
+- 通知已落库：即使 WS 断开，进入通知中心或铃铛仍可通过 `GET /notifications` 查看；支持 `PUT /notifications/read/{id}`、`PUT /notifications/read-all`、`DELETE /notifications`。
+- 登录后/刷新恢复登录态时建立连接；退出/登录失效时断开并重置通知 store。
+
+## 7. 错误提示与日期
+
+- 错误提示统一中文化：`src/utils/http/error.ts` 维护业务码（401/1001/1002/1003/1004/1005/1006 等）与常见英文消息的映射；后端返回的中文业务原因（如“课时不足，请先充值”“该预约已处理”）原样透出；网络异常/超时给出中文提示。
+- 403：接口级 403 以中文友好提示展示（不打断当前页面）；页面级无权限由路由守卫跳 `/error/403`。
+- 日期统一使用本地时区（`src/utils/date.ts`）：`formatLocalDate()` 替代 `toISOString().slice(0, 10)`，避免 UTC+8 的 00:00–07:59 取到“昨天”；时间展示 `formatTimeRange()`（如 `09:00-10:00`）、`formatDateTime()`。
+
+## 8. 已知限制 / 未改项
+
+| 项 | 现状 | 原因 / 后续 |
+|---|---|---|
+| token 存非 HttpOnly Cookie | JS 可读，存在 XSS 窃取风险 | 改为 HttpOnly Cookie 会话 + CSRF 需后端改造；前端已做本地过期拒绝、401 清会话、退出吊销与在线清理 |
+| 头像 | 仅保存在当前浏览器 localStorage（`user-avatar-{userId}`），不跨设备同步；限制 ≤300KB，写入失败（配额不足）有中文提示 | 后端暂无头像上传接口；后续可改头像上传 + 对象存储 |
+| 按钮级权限 `hasPerms` | 恒返回 `true`；`v-perms` / `<Perms>` 仍保留（模板兼容），当前业务页面未使用 | 未实现权限码体系；实际权限由页面级路由守卫 + 后端 `@RequireRole` 保证 |
+| 微信服务通知 | 后端仍为 Mock，Web 端不涉及 | 小程序/后端后续真实对接 |
+| 运维分页/通知分页 | `/notifications` 为全量列表（不分页）；8 个列表已分页 | 通知量很大时可后续加分页 |
+| 生产/预发布默认 `/api` | 需要 Nginx 同源反代（见第 3 节） | 若独立部署后端域名，构建时覆盖 `VITE_API_URL` 为完整地址 |
+
+## 9. 目录结构（主要）
+
+```
+src/
+├── api/                  # 接口封装与公共类型（types.ts：PageResult、BookingVO、NotificationItem 等）
+├── layout/               # 布局（导航栏、侧边栏、通知铃铛 lay-notice）
+├── router/               # 路由与守卫（modules/* 为角色路由；notifications.ts 为通知中心）
+├── store/modules/        # Pinia：user（会话）、notification（通知/WS）、permission、multiTags 等
+├── utils/
+│   ├── apiBase.ts        # VITE_API_URL / WS 端点解析
+│   ├── auth.ts           # token / 用户信息 / 本机头像 / hasPerms（已知）
+│   ├── bookingStatus.ts  # 7 种预约状态标签与颜色（+ 旧 leave）
+│   ├── date.ts           # 本地时区日期/时间格式化
+│   ├── http/             # axios 封装 + error.ts 中文错误映射
+│   ├── notification.ts   # 通知事件类型映射与兜底文案
+│   ├── pagination.ts     # PageHelper 适配、空页回退
+│   ├── session.ts        # 登录失效统一处理
+│   └── stomp.ts          # 原生 WebSocket STOMP 1.2 客户端
+└── views/                # student/*、coach/*、admin/*、notifications、welcome、login、register
+```
+
+## 10. 排查提示
+
+- **登录后页面空白 / 菜单为空**：确认后端 `/auth/info` 可用、token 未过期；刷新后由路由守卫同步角色并 `initRouter()`。
+- **通知不弹 / 铃铛无未读**：确认 `VITE_API_URL` 推导出的 WS 地址浏览器可达（`ws://localhost:8080/ws-native` 或 `wss://<域名>/api/ws-native`）；即使 WS 不可用，通知仍会落库，刷新通知中心可见；检查浏览器控制台 WebSocket 握手与 STOMP `CONNECTED`。
+- **生产登录 404 / 请求打到前端**：检查 Nginx `/api/` 反代与末尾 `/`（去前缀）；只有静态文件没有反代时，`/api/auth/login` 会落到前端路由。
+- **`/auth/info` 401 后一直跳登录**：属正常失效处理；重新登录即可。若刚登录就 401，检查后端 Redis 中 `user:token:{userId}` 与会话是否一致（例：在别处重新登录会使旧 token 失效）。

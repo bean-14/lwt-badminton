@@ -1,13 +1,9 @@
-<h1>vue-pure-admin Lite Edition</h1>
+# LWT Badminton Course Booking · Web Frontend
 
-[![license](https://img.shields.io/github/license/pure-admin/vue-pure-admin.svg)](LICENSE)
+Vue 3 + Vite + TypeScript + Element Plus + Pinia (based on [pure-admin-thin](https://github.com/pure-admin/pure-admin-thin)).
 
 **English** | [中文](./README.md)
 
-## Introduce
+This is the Web frontend for the LWT badminton course booking system: student, coach and admin portals plus a notification center (native STOMP WebSocket `/ws-native`).
 
-Modify based on [pure-admin-thin](https://github.com/pure-admin/pure-admin-thin)
-
-## Nanny-level documents
-
-[Click me to view vue-pure-admin documentation](https://pure-admin.github.io/pure-admin-doc)  
+For setup, environment variables, deployment / reverse-proxy configuration, session handling, error mapping and known limitations, see the Chinese [README.md](./README.md) (authoritative and kept in sync with the code).

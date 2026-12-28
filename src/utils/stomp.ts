@@ -1,4 +1,7 @@
 import { getToken } from "@/utils/auth";
+import { resolveWsUrl } from "@/utils/apiBase";
+
+export { resolveWsUrl } from "@/utils/apiBase";
 
 /**
  * 原生 WebSocket STOMP 1.2 客户端（零新依赖，手写帧解析）。
@@ -29,18 +32,6 @@ export type NotificationSocketOptions = {
 const NULL_CHAR = "\u0000";
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 30000;
-
-/** 由 VITE_API_URL 推导原生 WebSocket 地址：http→ws，https→wss，路径固定 /ws-native */
-export function resolveWsUrl(): string {
-  const raw = (import.meta.env.VITE_API_URL || "http://localhost:8080").trim();
-  const base =
-    /^https?:\/\//i.test(raw) || raw.startsWith("ws")
-      ? raw
-      : window.location.origin;
-  const url = new URL(base);
-  const protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  return `${protocol}//${url.host}/ws-native`;
-}
 
 /** STOMP 1.2 头部转义（CONNECT/CONNECTED 按规范不转义，其余帧需要） */
 function escapeHeaderValue(value: string): string {

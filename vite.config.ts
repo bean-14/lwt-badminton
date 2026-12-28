@@ -24,11 +24,14 @@ export default ({ mode }: ConfigEnv): UserConfigExport => {
       port: VITE_PORT,
       host: "0.0.0.0",
       // 本地跨域代理 https://cn.vitejs.dev/config/server-options.html#server-proxy
+      // 开发环境默认通过 VITE_API_URL 直连 http://localhost:8080（见 .env.development），不依赖代理。
+      // 如需同源代理（把 VITE_API_URL 配成 "/api"），可使用下面的 /api → 8080 代理（已打开 ws 以支持 /api/ws-native）。
       proxy: {
         "/api": {
-          // 这里填写后端地址
-          target: "http://127.0.0.1:8081",
+          // 与后端默认端口保持一致（原 8081 为历史遗留，已修正）
+          target: "http://127.0.0.1:8080",
           changeOrigin: true,
+          ws: true,
           rewrite: path => path.replace(/^\/api/, "")
         }
       },

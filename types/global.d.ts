@@ -67,6 +67,8 @@ declare global {
     VITE_PORT: number;
     VITE_PUBLIC_PATH: string;
     VITE_ROUTER_HISTORY: string;
+    /** 后端 API 基地址：完整地址或同源前缀（如 `/api`）；未配置时按 apiBase.ts 规则回退 */
+    VITE_API_URL?: string;
     VITE_CDN: boolean;
     VITE_HIDE_HOME: string;
     VITE_COMPRESSION: ViteCompression;

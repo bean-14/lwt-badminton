@@ -18,6 +18,9 @@
             {{ userInfo.nickname || userInfo.username }}
           </div>
           <div class="text-gray-400 text-sm mt-1">教练</div>
+          <div class="text-gray-400 text-xs mt-1">
+            {{ AVATAR_LOCAL_ONLY_HINT }}（图片 ≤ 300KB）
+          </div>
         </div>
       </div>
     </el-card>
@@ -61,7 +64,12 @@ import { ElMessage } from "element-plus";
 import { User, Camera } from "@element-plus/icons-vue";
 import { getUserInfoApi } from "@/api/user";
 import { useUserStoreHook } from "@/store/modules/user";
-import { setAvatar, getAvatar } from "@/utils/auth";
+import {
+  setAvatar,
+  getAvatar,
+  AVATAR_MAX_BYTES,
+  AVATAR_LOCAL_ONLY_HINT
+} from "@/utils/auth";
 
 defineOptions({ name: "CoachInfo" });
 
@@ -98,17 +106,26 @@ function handleFileChange(e: Event) {
   const file = input.files?.[0];
   if (!file) return;
 
-  if (file.size > 2 * 1024 * 1024) {
-    ElMessage.warning("图片大小不能超过 2MB");
+  if (file.size > AVATAR_MAX_BYTES) {
+    ElMessage.warning("图片大小不能超过 300KB（头像仅保存在本机浏览器）");
+    input.value = "";
     return;
   }
 
   const reader = new FileReader();
   reader.onload = () => {
     const base64 = reader.result as string;
+    // 写入 localStorage 可能因配额不足失败：失败时不更新页面头像并给出中文提示
+    const result = setAvatar(userStore.userId, base64);
+    if (!result.ok) {
+      ElMessage.error(result.message || "头像保存失败");
+      return;
+    }
     avatarUrl.value = base64;
-    setAvatar(userStore.userId, base64);
-    ElMessage.success("头像已更新");
+    ElMessage.success("头像已更新（仅保存在本机浏览器）");
+  };
+  reader.onerror = () => {
+    ElMessage.error("图片读取失败，请重试");
   };
   reader.readAsDataURL(file);
   input.value = "";

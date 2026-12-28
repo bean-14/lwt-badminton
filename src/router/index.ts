@@ -102,7 +102,10 @@ const whiteList = ["/login", "/register"];
 
 const { VITE_HIDE_HOME } = import.meta.env;
 
-router.beforeEach((to: ToRouteType, _from, next) => {
+/** 本次页面加载是否已用服务端 /auth/info 同步过角色（降低 localStorage 中 roles 被篡改的影响） */
+let roleSynced = false;
+
+router.beforeEach(async (to: ToRouteType, _from, next) => {
   if (to.meta?.keepAlive) {
     handleAliveRoute(to, "add");
     // 页面整体刷新和点击标签页刷新
@@ -126,14 +129,45 @@ router.beforeEach((to: ToRouteType, _from, next) => {
     whiteList.includes(to.fullPath) ? next(_from.fullPath) : next();
   }
   if (Cookies.get(multipleTabsKey) && userInfo) {
+    // 角色以会话为准：登录 / 刷新时由服务端 /auth/info 写入 Pinia 与 localStorage；
+    // 运行期优先读取 Pinia 内存角色，避免仅靠可篡改的 localStorage 判定路由权限。
+    let currentRoles: string[] = userInfo.roles || [];
+    try {
+      const { useUserStoreHook } = await import("@/store/modules/user");
+      const userStore = useUserStoreHook();
+      if (userStore.roles?.length) currentRoles = userStore.roles;
+      // 刷新/直接输入 URL 时先同步 userType/roles，再判定路由权限。
+      // （登录后的首次跳转在登录页已调用 getUserInfo；此处仅覆盖页面刷新/收藏链接直达的场景。）
+      if (!_from?.name && !roleSynced) {
+        roleSynced = true;
+        try {
+          const info = await userStore.getUserInfo();
+          if (info?.userType) {
+            userInfo.userType = info.userType;
+            userInfo.roles = [info.userType];
+            currentRoles = [info.userType];
+          }
+        } catch {
+          // 登录失效时 HTTP 拦截器已同步清除 token 与用户信息：若会话已失效则回登录页
+          const latest = storageLocal().getItem<DataInfo<number>>(userKey);
+          if (!latest || !Cookies.get(multipleTabsKey)) {
+            next({ path: "/login", replace: true });
+            return;
+          }
+          // 网络/后端暂不可用：沿用本地/内存角色，避免刷新即被误踢出登录态
+        }
+      }
+    } catch {
+      // Pinia store 尚未就绪时回退 localStorage 角色（不阻断导航）
+    }
     // 无权限跳转403页面
-    if (to.meta?.roles && !isOneOfArray(to.meta?.roles, userInfo?.roles)) {
+    if (to.meta?.roles && !isOneOfArray(to.meta?.roles, currentRoles)) {
       next({ path: "/error/403" });
       return;
     }
     // 已登录用户访问登录页或首页根路径，重定向到角色专属页面
     if (to.path === "/login" || to.path === "/register" || to.path === "/") {
-      const userRole = userInfo?.roles?.[0] || "";
+      const userRole = currentRoles[0] || "";
       const homeMap: Record<string, string> = {
         student: "/student/schedules",
         coach: "/coach/schedules",

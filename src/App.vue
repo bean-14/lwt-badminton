@@ -11,7 +11,6 @@ import { ElConfigProvider } from "element-plus";
 import { storageLocal } from "@pureadmin/utils";
 import { ReDialog } from "@/components/ReDialog";
 import { getToken, userKey, type DataInfo } from "@/utils/auth";
-import { useUserStoreHook } from "@/store/modules/user";
 import { useNotificationStoreHook } from "@/store/modules/notification";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
 
@@ -27,7 +26,8 @@ export default defineComponent({
     }
   },
   mounted() {
-    // 刷新恢复登录态：补齐用户信息（昵称/角色以服务端为准）并确保 WebSocket 已连接
+    // 刷新恢复登录态：确保 WebSocket 已连接。
+    // 用户信息与角色已在路由守卫首次导航时通过 /auth/info 同步（以服务端为准）。
     const token = getToken();
     const user = storageLocal().getItem<DataInfo<number>>(userKey);
     if (
@@ -35,9 +35,6 @@ export default defineComponent({
       Number(token.expires) > Date.now() &&
       user?.userId
     ) {
-      void useUserStoreHook()
-        .getUserInfo()
-        .catch(() => {});
       useNotificationStoreHook().connect();
     }
   }

@@ -12,6 +12,7 @@ import type {
 import { stringify } from "qs";
 import NProgress from "../progress";
 import { getToken, formatToken } from "@/utils/auth";
+import { resolveApiBaseUrl } from "@/utils/apiBase";
 import { handleAuthExpired } from "@/utils/session";
 import {
   isAuthErrorCode,
@@ -21,8 +22,8 @@ import {
 
 // 相关配置请参考：www.axios-js.com/zh-cn/docs/#axios-request-config-1
 const defaultConfig: AxiosRequestConfig = {
-  // 后端API地址
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:8080",
+  // 后端API地址：优先 VITE_API_URL；未配置时开发环境回退 localhost:8080，生产环境走同源相对路径
+  baseURL: resolveApiBaseUrl(),
   // 请求超时时间
   timeout: 10000,
   headers: {

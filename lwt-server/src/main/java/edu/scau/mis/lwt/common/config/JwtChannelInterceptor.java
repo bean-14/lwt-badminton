@@ -7,6 +7,7 @@ import edu.scau.mis.lwt.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -46,6 +47,13 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
     @Autowired
     private UserSessionValidator userSessionValidator;
 
+    /**
+     * @Lazy 打破构造器循环依赖：
+     * SlotClassNotifier -> SimpMessagingTemplate -> WebSocketConfig -> JwtChannelInterceptor
+     * -> NotificationServiceImpl -> SimpMessagingTemplate。该字段只在 STOMP CONNECT 时使用，
+     * 延迟注入不影响鉴权逻辑。
+     */
+    @Lazy
     @Autowired
     private NotificationService notificationService;
 

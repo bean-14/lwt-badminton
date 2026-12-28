@@ -266,6 +266,17 @@ for (const [hash, name] of [['#/student/schedules', '可预约时段'], ['#/stud
   check(`学生端 ${name} 无控制台异常/失败请求`, issues === 0, `issues=${issues}`);
 }
 
+// P2-4：运行期篡改 localStorage 的 roles 不应越权进入管理端（路由以 Pinia/服务端角色为准）
+const tamper = await evaluate(`(() => { const k = 'user-info'; const raw = localStorage.getItem(k); if (!raw) return { ok: false, keys: Object.keys(localStorage) }; const d = JSON.parse(raw); d.roles = ['admin']; d.userType = 'admin'; localStorage.setItem(k, JSON.stringify(d)); return { ok: true }; })()`);
+if (tamper && tamper.ok) {
+  await navigate(BASE + '/#/admin/dashboard', 2600);
+  s = await snapshot();
+  check('篡改 localStorage 角色无法进入管理端（以服务端/内存角色为准）', s.hash.includes('/error/403'), `hash=${s.hash} text=${(s.text || '').slice(0, 100)}`);
+  drainErrors('role-tamper');
+} else {
+  check('篡改 localStorage 角色无法进入管理端（以服务端/内存角色为准）', false, `user-info not found: ${JSON.stringify(tamper)}`);
+}
+
 console.log('\n============================================================');
 console.log(`UI 冒烟汇总：PASS=${pass}  FAIL=${fail}`);
 if (fail) { console.log('失败项：\n - ' + failures.join('\n - ')); process.exitCode = 1; }

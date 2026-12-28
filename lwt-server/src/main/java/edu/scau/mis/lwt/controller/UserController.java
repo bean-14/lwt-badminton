@@ -9,11 +9,9 @@ import org.springframework.web.bind.annotation.*;
 /**
  * 用户在线状态管理控制器
  * <p>
- * 为什么需要在线状态？
- *   学员预约后，系统尝试通过 WebSocket 实时推送给教练。
- *   但如果教练不在线（没打开页面），推送会失败。
- *   通过 Redis 中的 user_online:{userId} 标记，
- *   可以在推送前先判断用户是否在线，避免无效推送。
+ * 说明（2026-12-28 起）：在线标记仅用于状态参考/运维观察，
+ *   不再用于决定是否推送——所有通知始终 WebSocket 推送并落库，
+ *   离线用户也能在通知中心看到记录；isUserOnline 死代码已移除。
  * <p>
  * 在线状态的生命周期：
  *   1. 用户登录成功 → AuthController 自动标记在线
@@ -21,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
  *   3. WebSocket 断开 → WebSocketEventListener 自动清除在线标记
  *   4. 用户关闭页面 → 前端调用 POST /user/offline（可选）
  *   5. 24 小时无活动 → Redis TTL 到期自动清除（兜底）
+ *   6. 多标签页关闭其中一个 WebSocket 可能提前清除标记，仅影响参考状态，不影响通知
  */
 @RestController
 @RequestMapping("/user")

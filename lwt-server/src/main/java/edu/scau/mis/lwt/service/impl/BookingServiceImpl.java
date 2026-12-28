@@ -40,7 +40,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -540,61 +543,6 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
     // ==================== 查询 ====================
 
     @Override
-    public List<BookingVO> getStudentBookings(Long studentId, LocalDate date) {
-        processExpiredBookings();
-        LambdaQueryWrapper<Booking> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(Booking::getStudentId, studentId);
-        if (date != null) {
-            wrapper.eq(Booking::getScheduleDate, date);
-        }
-        wrapper.orderByDesc(Booking::getCreateTime);
-        List<BookingVO> vos = buildBookingVOs(list(wrapper));
-        vos.sort((a, b) -> {
-            int wa = weight(a.getStatus());
-            int wb = weight(b.getStatus());
-            if (wa != wb) return Integer.compare(wa, wb);
-            return b.getCreateTime().compareTo(a.getCreateTime());
-        });
-        return vos;
-    }
-
-    @Override
-    public List<BookingVO> getCoachBookings(Long coachId, LocalDate date) {
-        processExpiredBookings();
-        LambdaQueryWrapper<Booking> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(Booking::getCoachId, coachId);
-        if (date != null) {
-            wrapper.eq(Booking::getScheduleDate, date);
-        }
-        wrapper.orderByDesc(Booking::getCreateTime);
-        List<BookingVO> vos = buildBookingVOs(list(wrapper));
-        vos.sort((a, b) -> {
-            int wa = weight(a.getStatus());
-            int wb = weight(b.getStatus());
-            if (wa != wb) return Integer.compare(wa, wb);
-            return b.getCreateTime().compareTo(a.getCreateTime());
-        });
-        return vos;
-    }
-
-    private int weight(String status) {
-        if ("leave_pending".equals(status)) return 0;
-        if ("pending".equals(status)) return 1;
-        if ("confirmed".equals(status)) return 2;
-        return 3;
-    }
-
-    @Override
-    public List<BookingVO> getHistory(Long studentId) {
-        processExpiredBookings();
-        LambdaQueryWrapper<Booking> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(Booking::getStudentId, studentId)
-               .eq(Booking::getStatus, "completed")
-               .orderByDesc(Booking::getCreateTime);
-        return buildBookingVOs(list(wrapper));
-    }
-
-    @Override
     public PageHelper<BookingVO> getStudentBookings(Long studentId, LocalDate date, Integer pageNum, Integer pageSize) {
         processExpiredBookings();
         int safePageNum = pageNum == null || pageNum < 1 ? 1 : pageNum;
@@ -639,21 +587,36 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
     }
 
     private List<BookingVO> buildBookingVOs(List<Booking> bookings) {
+        if (bookings == null || bookings.isEmpty()) {
+            return Collections.emptyList();
+        }
+        // 批量取学生/教练/场地名称，避免每条预约 3 次额外查询（N+1）
+        List<Long> userIds = bookings.stream()
+                .flatMap(b -> java.util.stream.Stream.of(b.getStudentId(), b.getCoachId()))
+                .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        Map<Long, SysUser> userMap = userIds.isEmpty() ? new HashMap<>()
+                : sysUserMapper.selectBatchIds(userIds).stream()
+                .collect(Collectors.toMap(SysUser::getId, u -> u));
+        List<Long> venueIds = bookings.stream().map(Booking::getVenueId)
+                .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        Map<Long, Venue> venueMap = venueIds.isEmpty() ? new HashMap<>()
+                : venueMapper.selectBatchIds(venueIds).stream()
+                .collect(Collectors.toMap(Venue::getId, v -> v));
         return bookings.stream().map(booking -> {
             BookingVO vo = new BookingVO();
             BeanUtils.copyProperties(booking, vo);
 
-            SysUser student = sysUserMapper.selectById(booking.getStudentId());
+            SysUser student = userMap.get(booking.getStudentId());
             if (student != null) {
                 vo.setStudentName(student.getNickname());
             }
 
-            SysUser coach = sysUserMapper.selectById(booking.getCoachId());
+            SysUser coach = userMap.get(booking.getCoachId());
             if (coach != null) {
                 vo.setCoachName(coach.getNickname());
             }
 
-            Venue venue = venueMapper.selectById(booking.getVenueId());
+            Venue venue = venueMap.get(booking.getVenueId());
             if (venue != null) {
                 vo.setVenueName(venue.getName());
             }

@@ -74,9 +74,11 @@ mysql -u root -p < sql/schema.sql
 |---|---|---|
 | `DB_URL` | `jdbc:mysql://localhost:3306/lwt_booking?...` | 数据库连接（默认 `lwt_booking`） |
 | `DB_USERNAME` | `root` | MySQL 用户 |
-| `DB_PASSWORD` | `123456` | MySQL 密码（请按本机实际设置） |
+| `DB_PASSWORD` | 空 | MySQL 密码（默认不再内置弱口令；本机由 `application-local.yml` 或环境变量提供） |
 | `JWT_SECRET` | 内置开发密钥 | JWT 签名密钥，**生产必须配置 ≥32 字节随机值** |
 | `JWT_EXPIRATION` | `86400000` | JWT 有效期（毫秒，默认 **24h**；Web 端 Cookie / Redis 会话同步为 24h） |
+| `CORS_ALLOWED_ORIGINS` | 本地 Vite 端口 + `https://servicewechat.com` | CORS / WebSocket 允许的 Origin 白名单（逗号分隔）；生产改为实际前端域名 |
+| `MQ_CONSUME_DLQ` | `false` | 是否消费死信队列；默认 `false` 时失败消息保留在 `booking.notify.dlq` 供人工重放 |
 
 **本机开箱即用（推荐）**：`application.yml` 默认激活 `local` profile，会读取同目录下被 `.gitignore` 忽略的 `application-local.yml`。
 本机已经创建该文件（写入本机 MySQL 口令），所以**直接启动即可，不需要手动设置 `DB_PASSWORD`**。
@@ -86,6 +88,7 @@ mysql -u root -p < sql/schema.sql
 > 常见故障：管理端登录提示“请求失败”，且各列表页都报错——通常是后端连不上 MySQL（`/auth/login` 返回 `code:500 "System error"`）。
 > 检查后端日志里的 `Access denied for user 'root'` / Hikari 连接错误，确认 `application-local.yml`（或 `DB_PASSWORD`）与本机 MySQL 口令一致；改完重启后端即可。
 > 注意不要再用“旧 jar / 旧 target”启动；修改配置或代码后请重新构建。
+> `target/` 已被 `.gitignore` 忽略；本机构建产物/可执行 jar 会包含 `application-local.yml`，请勿提交或对外分发。
 
 依赖的中间件需提前启动：**MySQL 8、Redis（默认 localhost:6379）、RabbitMQ（默认 guest/guest，localhost:5672）**。
 登录会把会话令牌写入 Redis（`user:token:{userId}`），退出登录会吊销；Redis 不可用会导致登录/鉴权失败。
@@ -124,16 +127,16 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 > 迁移脚本 `scripts/migrate_lwt_to_lwt_booking.sql`（只增不删、可重复执行）。源 `lwt` 库未被修改。
 
 > 默认口令是公开的初始化口令，仅用于本地演示/验收；正式环境请修改口令与 `JWT_SECRET`。
-> 管理员在后台新增的用户由后端做 MD5 哈希后入库，可直接登录。
+> 管理员在后台新增的用户由后端做 **BCrypt** 哈希后入库，可直接登录。历史账号的 MD5 口令仍可登录，首次登录成功后自动升级为 BCrypt。
 
 ## 主要接口（完整见 API.md）
 
 - Auth：`POST /auth/login`、`POST /auth/register`（student/coach）、`POST /auth/logout`、`GET /auth/info`（需登录）、`POST /auth/profile`
 - Student：`GET /student/schedules|bookings|history`（分页 `PageHelper`）、`POST /student/book/{scheduleId}`、`POST /student/cancel/{bookingId}`、`POST /student/leave/{bookingId}?reason=`、`GET /student/coaches`、`GET /student/info`
 - Coach：`GET /coach/venues`、`POST /coach/schedule`、`GET /coach/schedules|bookings`（分页）、`PUT /coach/schedule/{id}/toggle?enable=`、`DELETE /coach/schedule/{id}`（归属校验+有效预约拦截）、`POST /coach/confirm/{id}`、`POST /coach/reject/{id}`、`POST /coach/handle-leave/{id}?action=approve|reject`
-- Admin：`GET /admin/venues|coaches|students`（分页）、`POST/PUT /admin/venue`、`DELETE /admin/venue/{id}`、`POST /admin/user`（自动哈希）、`PUT /admin/user/{id}/status?enable=`、`PUT /admin/user/{id}/role?userType=`、`PUT /admin/user/{id}/password`、`POST /admin/recharge`（1–999）、`GET /admin/dashboard`、`GET /admin/stats/venue|coach|student`（仅 `completed`）
-- 通知：`GET /notifications`、`PUT /notifications/read/{id}`（归属校验）、`PUT /notifications/read-all`、`DELETE /notifications`
-- 在线状态：`POST /user/online`、`POST /user/offline`
+- Admin：`GET /admin/venues|coaches|students`（分页，`pageSize≤100`；`coaches|students` 支持 `status=0|1` 且默认包含被禁用用户）、`POST/PUT /admin/venue`（DTO：`name` 必填且不可重名、`location` 可选；不可改 `status/id/createTime`）、`DELETE /admin/venue/{id}`（有排课/预约记录时拦截）、`POST /admin/user`（BCrypt）、`PUT /admin/user/{id}/status?enable=`、`PUT /admin/user/{id}/role?userType=`、`PUT /admin/user/{id}/password`、`POST /admin/recharge`（1–999）、`GET /admin/dashboard`、`GET /admin/stats/venue|coach|student`（仅 `completed`）
+- 通知：`GET /notifications?limit=`（默认 100、最大 200）、`PUT /notifications/read/{id}`（归属校验、重复标记幂等）、`PUT /notifications/read-all`（单条 UPDATE，无 body）、`DELETE /notifications`
+- 在线状态：`POST /user/online`、`POST /user/offline`（仅状态标记，**不决定是否推送**；通知始终 WS + 落库，离线用户也能在通知中心看到）
 - WebSocket：STOMP 原生端点 `/ws-native`（Web/小程序均用此端点；`/ws` 为 SockJS 兼容端点）
   - 学生 `/topic/student/{id}`、教练 `/topic/coach/{id}`、管理员 `/topic/admin/{id}`；CONNECT 需 `Authorization: Bearer <token>`；只允许订阅自己的频道，禁止客户端向 `/topic/**` 发送消息
 - 消息类型：`BOOKING_NEW`、`BOOKING_CONFIRMED`、`BOOKING_REJECTED`、`LEAVE_NEW`、`LEAVE_AUTO_APPROVED`、`LEAVE_APPROVED`、`LEAVE_REJECTED`
@@ -146,7 +149,21 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 { "code": 200, "msg": "success", "data": { "pageNum": 1, "pageSize": 10, "total": 23, "pages": 3, "list": [ ... ] } }
 ```
 
-查询参数：`pageNum`（默认 1）、`pageSize`（默认 10）；Web/小程序均已适配分页。
+查询参数：`pageNum`（默认 1，≥1）、`pageSize`（默认 10，1–100）；越界/类型错误返回 `code=400` 中文提示。Web/小程序均已适配分页。
+
+### 2026-12-28 P2 加固摘要
+
+- **输入校验与错误响应**：DTO 加 Jakarta Validation + `@Valid`；`MethodArgumentNotValid`/`ConstraintViolation`/缺参/类型错误/坏 JSON 统一 `code=400` 中文提示；错误消息全部中文化；方法不支持 405、登录限流 429。
+- **登录安全**：用户名不存在与密码错误统一 `1003 用户名或密码错误`；同一用户名连续失败 5 次锁定 15 分钟（Redis，首次失败起 10 分钟窗口）；密码改 BCrypt，兼容旧 MD5 并在登录成功后自动升级。
+- **CORS / WS 来源**：由 `CORS_ALLOWED_ORIGINS` 白名单控制（默认本地 Vite 端口 + `https://servicewechat.com`），不再 `*` + credentials。
+- **通知**：列表上限（默认 100/最大 200）；`read-all` 单条 UPDATE；`markRead` 归属校验并幂等。
+- **场地/用户管理**：场地新增/更新改 DTO（字段白名单、名称非空/去重/长度校验）；管理员用户列表包含禁用用户并支持 `status` 筛选；`/admin/user` 管理接口已在 12-27 补齐。
+- **性能/代码质量**：预约/排课 VO 组装由 N+1 改批量查询；历史/可预约/教练排课均按日期+时间排序；移除未使用的非分页重载与 `getStudents()`。
+- **MQ / DLQ**：DLQ 默认不消费（消息保留供人工查看/重放，`MQ_CONSUME_DLQ=true` 才记录并 ACK）；开启 publisher confirms/returns 日志；`max-attempts=3` 明确为“首次 + 2 次重试”。
+- **微信通知**：`RestTemplate` 连接 3s/读取 5s 超时；`access_token` Redis 缓存（提前 5 分钟刷新）；JSON 解析 `errcode`；修正模板文案/跳转页。**真实对接仍需 AppID/模板与用户 openId 绑定，当前配置为空时仍为 Mock。**
+- **在线状态**：移除未使用的 `isUserOnline`；文档明确在线标记不参与推送决策。
+- **测试**：新增 JUnit 5 单元测试 `lwt-common/src/test`（JwtUtils 4 + PageHelper 1）；其余沿用三端冒烟脚本。
+- **未做/限制**：MQ 仍只覆盖“新预约”事件，未做本地消息表/outbox；`touser` 仍为 `OPENID` 占位；`hasPerms` 仍恒 true；微信真实对接、HTTPS/正式域名部署待办。
 
 ## 测试 / 验证
 
@@ -169,16 +186,16 @@ $env:LWT_CDP_URL = 'http://127.0.0.1:9231'
 node scripts/ui-smoke.mjs
 ```
 
-最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**，含 17 条场地数据下点击翻到第 2 页的验证。
+最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**；2026-12-28 复跑 UI 冒烟 **40/40 通过**（含 24h 令牌、WS 连接、刷新保持当前页、看板三图表、用户管理操作按钮、篡改 localStorage 角色被拦截）。
 
 - Web 前端：`pnpm typecheck`（`tsc --noEmit && vue-tsc --noEmit --skipLibCheck`）通过；`pnpm exec vite build` 通过。
 - 小程序：全部 JS `node --check` 通过（未在微信开发者工具/真机运行）。
-- 仓库暂无 JUnit 自动化测试（`src/test` 不存在）；当前验证为上述脚本级冒烟 + 只读审查。
+- JUnit 5 单元测试：`lwt-common/src/test`（JwtUtils 4 项 + PageHelper 1 项）；其余为上述脚本级冒烟。
 
 ## 已知限制 / 后续待办
 
-- 微信订阅消息仍为 Mock：`application.yml` 的 `wechat.app-id/app-secret/template-id` 为空，`touser=OPENID`，未做 `wx.requestSubscribeMessage` / openId 绑定；真实对接与小程序正式 AppID/合法域名待后续处理。
-- 密码仍为 MD5（与既有种子数据兼容）；后续建议升级 BCrypt/Argon2 并轮换默认口令。
-- 前端 `hasPerms` 仍恒为 true（UI 按钮级权限未做）；`TODO.md` 保留原始进度记录。
-- 管理员无禁用/改角色/重置密码接口；场地删除在有排课/预约记录时会被拦截。
+- 微信订阅消息仍为 Mock：`application.yml` 的 `wechat.app-id/app-secret/template-id` 为空，`touser=OPENID`，未做 `wx.requestSubscribeMessage` / openId 绑定；真实对接与小程序正式 AppID/合法域名待后续处理。MQ 仅覆盖“新预约”，未做 outbox/本地消息表。
+- 前端 `hasPerms` 仍恒为 true（UI 按钮级权限未做）；`TODO.md` 保留原始进度记录与 2026-12-28 补充记录。
+- 在线状态标记（`user_online:{id}`）仅参考；多标签页关闭一个可能提前清除标记，但不影响 WS+落库通知。
+- 默认 `DB_PASSWORD` 已留空（不再内置 `123456`）；首次运行请按上文配置 `application-local.yml` 或 `DB_PASSWORD`。
 - 本次修复前的完整审查与逐条证据见 `review/summary.md` 及三份子报告。

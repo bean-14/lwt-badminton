@@ -17,6 +17,7 @@ import edu.scau.mis.lwt.pojo.entity.SysUser;
 import edu.scau.mis.lwt.service.SysUserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.DigestUtils;
@@ -35,8 +36,17 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     /** 与 JwtInterceptor 中的会话 key 保持一致 */
     private static final String USER_TOKEN_PREFIX = "user:token:";
     private static final String USER_ONLINE_PREFIX = "user_online:";
+    private static final String LOGIN_FAIL_PREFIX = "login:fail:";
+    private static final String LOGIN_LOCK_PREFIX = "login:lock:";
+    /** 连续失败 5 次锁定 15 分钟（防暴力破解 / 撞库） */
+    private static final int MAX_LOGIN_FAILURES = 5;
+    private static final int LOGIN_FAIL_WINDOW_MINUTES = 10;
+    private static final int LOGIN_LOCK_MINUTES = 15;
     /** 登录令牌有效期（小时），与 jwt.expiration / 前端 Web 登录有效期保持一致（24h） */
     private static final int TOKEN_TTL_HOURS = 24;
+
+    /** 新口令统一使用 BCrypt（带盐、慢哈希）；旧数据的 MD5 在登录成功时自动升级为 BCrypt */
+    private static final BCryptPasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder();
 
     /** 允许自助注册的角色：管理员只能由初始化数据或后台创建 */
     private static final Set<String> SELF_REGISTER_ROLES = Set.of("student", "coach");
@@ -52,7 +62,41 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     private JwtUtils jwtUtils;
 
     private String hashPassword(String rawPassword) {
-        return DigestUtils.md5DigestAsHex(rawPassword.getBytes(StandardCharsets.UTF_8));
+        return PASSWORD_ENCODER.encode(rawPassword);
+    }
+
+    /** 兼容旧 MD5 口令与新 BCrypt 口令的校验 */
+    private boolean matchesPassword(String rawPassword, String storedPassword) {
+        if (rawPassword == null || storedPassword == null) {
+            return false;
+        }
+        if (isBcrypt(storedPassword)) {
+            try {
+                return PASSWORD_ENCODER.matches(rawPassword, storedPassword);
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+        }
+        // 旧版 MD5（UTF-8）；仅用于兼容历史账号，成功后会在 login 中升级为 BCrypt
+        String md5 = DigestUtils.md5DigestAsHex(rawPassword.getBytes(StandardCharsets.UTF_8));
+        return md5.equalsIgnoreCase(storedPassword);
+    }
+
+    private boolean isBcrypt(String storedPassword) {
+        return storedPassword != null
+                && (storedPassword.startsWith("$2a$") || storedPassword.startsWith("$2b$") || storedPassword.startsWith("$2y$"));
+    }
+
+    private void recordLoginFailure(String username) {
+        String failKey = LOGIN_FAIL_PREFIX + username;
+        Long count = stringRedisTemplate.opsForValue().increment(failKey);
+        if (count != null && count == 1L) {
+            stringRedisTemplate.expire(failKey, LOGIN_FAIL_WINDOW_MINUTES, TimeUnit.MINUTES);
+        }
+        if (count != null && count >= MAX_LOGIN_FAILURES) {
+            stringRedisTemplate.opsForValue().set(LOGIN_LOCK_PREFIX + username, "1", LOGIN_LOCK_MINUTES, TimeUnit.MINUTES);
+            stringRedisTemplate.delete(failKey);
+        }
     }
 
     @Override
@@ -61,21 +105,33 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 || !StringUtils.hasText(loginDTO.getPassword())) {
             throw new BusinessException(400, "用户名和密码不能为空");
         }
+        String username = loginDTO.getUsername().trim();
+        // 登录限流：连续失败达到阈值后短时锁定，阻止暴力破解
+        Long lockTtl = stringRedisTemplate.getExpire(LOGIN_LOCK_PREFIX + username, TimeUnit.SECONDS);
+        if (lockTtl != null && lockTtl > 0) {
+            long minutes = Math.max(1, (lockTtl + 59) / 60);
+            throw new BusinessException(429, "登录失败次数过多，请 " + minutes + " 分钟后再试");
+        }
         LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(SysUser::getUsername, loginDTO.getUsername());
+        wrapper.eq(SysUser::getUsername, username);
         SysUser user = getOne(wrapper);
 
-        if (user == null) {
-            throw new BusinessException(ErrorCode.USER_NOT_EXIST);
+        // 用户不存在与密码错误返回完全一致的错误，避免用户名枚举
+        if (user == null || !matchesPassword(loginDTO.getPassword(), user.getPassword())) {
+            recordLoginFailure(username);
+            throw new BusinessException(ErrorCode.PASSWORD_ERROR);
         }
         if (user.getStatus() == null || user.getStatus() != 1) {
             throw new BusinessException(403, "账号已被禁用，请联系管理员");
         }
-
-        String encryptPassword = hashPassword(loginDTO.getPassword());
-        if (!encryptPassword.equals(user.getPassword())) {
-            throw new BusinessException(ErrorCode.PASSWORD_ERROR);
+        // 旧 MD5 账号首次成功登录后自动升级为 BCrypt
+        if (!isBcrypt(user.getPassword())) {
+            update(new LambdaUpdateWrapper<SysUser>()
+                    .eq(SysUser::getId, user.getId())
+                    .set(SysUser::getPassword, hashPassword(loginDTO.getPassword())));
         }
+        stringRedisTemplate.delete(LOGIN_FAIL_PREFIX + username);
+        stringRedisTemplate.delete(LOGIN_LOCK_PREFIX + username);
 
         String token = jwtUtils.generateToken(user.getId(), user.getUsername(), user.getUserType());
         stringRedisTemplate.opsForValue().set(USER_TOKEN_PREFIX + user.getId(), token, TOKEN_TTL_HOURS, TimeUnit.HOURS);
@@ -300,11 +356,4 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         return list(wrapper);
     }
 
-    @Override
-    public List<SysUser> getStudents() {
-        LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(SysUser::getUserType, "student")
-               .eq(SysUser::getStatus, 1);
-        return list(wrapper);
-    }
 }

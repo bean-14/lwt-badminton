@@ -3,6 +3,8 @@
 > 最后更新：2026-06-29
 
 > **2026-12-24 更新**：已完成一轮三端（后端 / Web / 小程序）一致性修复，审查见 `review/`，修复与验证记录见文末第 8 节。下文 1–7 节是历史进度记录，其中与现状冲突处（如“前端分页未适配”“deleteSchedule 无归属校验”“小程序 WS 未做”）以第 8 节为准。
+>
+> **2026-12-28 更新**：已完成 P1 收尾、管理员用户管理接口、提前请假通知（教练+管理员）与 P2 加固，详见文末第 9 节；1–7 节仅作历史记录。
 
 ---
 
@@ -40,7 +42,7 @@
 
 ### 1.4 前端对接
 - [x] **Vue 前端**：所有业务页面已接入真实后端 API。
-- [ ] **小程序前端**：WebSocket 连接与微信服务通知对接（需配置真实 AppID）。
+- [x] **小程序前端**：WebSocket 连接已接入（2026-12-24）；微信订阅服务通知真实对接仍需 AppID/模板/openId（未完成）。
 
 ---
 
@@ -114,10 +116,10 @@
 
 ## 7. 待办事项 (未来工作)
 
-- [ ] **微信服务通知真实对接**：配置真实 `app-id`/`app-secret`/`template-id`，对接用户真实 `openId`。
-- [ ] **前端分页适配**：前端列表页面需从 `data` 数组改为 `data.list` + 分页组件。
-- [ ] **`deleteSchedule` 归属校验**：当前 `DELETE /coach/schedule/{id}` 未校验排课是否属于当前教练。
-- [ ] **小程序前端开发**：WebSocket 连接、微信订阅消息授权。
+- [ ] **微信服务通知真实对接**：配置真实 `app-id`/`app-secret`/`template-id`，对接用户真实 `openId`（当前仍 Mock/占位）。
+- [x] **前端分页适配**：Web/小程序已完成（2026-12-24）。
+- [x] **`deleteSchedule` 归属校验**：已加归属校验与有效预约拦截（2026-12-24）。
+- [x] **小程序前端开发**：WebSocket 已接；微信订阅消息授权仍未做（依赖真实 AppID）。
 - [ ] **接口级按钮权限**：前端 `hasPerms` 当前恒返回 `true`，如需细粒度按钮控制需后端下发权限标识。
 
 ---
@@ -166,3 +168,34 @@
 - [ ] 密码升级为 BCrypt/Argon2（当前保持 MD5 兼容种子数据）；轮换默认口令与 JWT_SECRET
 - [ ] 管理员禁用/改角色/重置密码接口；`hasPerms` 按钮级权限
 - [ ] JUnit 自动化测试（当前为脚本级冒烟）；Web `vite build` 建议在普通终端复核（沙箱 esbuild EPERM）
+
+## 9. 2026-12-28 P1 收尾 / 管理员接口 / P2 加固
+
+> 前节“仍未完成”中以下项已在本轮完成：密码升级 BCrypt（兼容旧 MD5 自动升级）、管理员禁用/改角色/重置密码接口、JUnit 最小测试。
+
+### 已修复（后端）
+- [x] 登录令牌有效期按用户确认保持 **24h**（JWT/Redis/Web Cookie；6h 方案已回退）
+- [x] JWT/STOMP CONNECT 校验用户当前状态与角色（禁用/删除/改角色后旧 token 立即 401）
+- [x] 管理员接口：`PUT /admin/user/{id}/status|role|password`（自我保护/最后管理员保护，旧会话吊销）
+- [x] 提前请假通知教练+管理员：新增 `LEAVE_AUTO_APPROVED`（WS + 落库，afterCommit）
+- [x] P2：DTO 参数校验 + 400/405/429 统一中文错误；分页 `pageSize≤100`；通知 `limit≤200`
+- [x] P2：登录失败统一 1003 + 连续 5 次锁 15 分钟；密码 BCrypt（兼容旧 MD5 自动升级）
+- [x] P2：CORS/WS Origin 白名单（`CORS_ALLOWED_ORIGINS`）
+- [x] P2：通知 `read-all` 单条 UPDATE；`markRead` 归属校验+幂等
+- [x] P2：管理员用户列表含禁用用户并支持 `status` 过滤；场地 DTO/重名校验/防批量赋值；删除引用检查
+- [x] P2：预约/排课 VO 批量取名（去 N+1）；历史/可预约/教练排课排序；删除未用非分页重载与 `getStudents()`
+- [x] P2：DLQ 默认不消费保留消息（`MQ_CONSUME_DLQ=true` 才消费）；publisher confirms/returns 日志；重试语义注释
+- [x] P2：微信通知超时/access_token Redis 缓存/JSON errcode 判断/跳转页与文案修正；默认 DB 口令留空
+- [x] P2：移除 `isUserOnline` 死代码；文档修正“在线才推送”表述
+- [x] P2：JUnit 5 单元测试（JwtUtils 4 + PageHelper 1）
+
+### 已修复（Web / 小程序）
+- [x] Web：P2 项（待确认数、已约人数、环境配置、头像限制、错误中文化、会话健壮性、角色同步等）见 `review/phase3-2026-12-28.md`
+- [x] 小程序：P2 项（通知时间、历史日期、已读一致、WS 会话重置、校验/错误提示、角色守卫、在线状态调用等）见 `review/phase3-2026-12-28.md`
+
+### 未完成 / 明确保留
+- [ ] 微信订阅消息真实对接（AppID/Secret/模板/openId 绑定/授权）；当前仍 Mock + `touser=OPENID`
+- [ ] MQ 覆盖全部事件 & 本地消息表/outbox；当前仅新预约 MQ + WS/DB 全事件
+- [ ] `hasPerms` 按钮级权限（仍恒 true）
+- [ ] Web token 改 HttpOnly Cookie 会话（当前前端 Cookie + Authorization 头；XSS 风险保留）
+- [ ] 多标签页在线状态精确计数（在线标记仅参考，不影响通知）

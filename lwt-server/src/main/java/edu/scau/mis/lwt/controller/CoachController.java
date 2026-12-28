@@ -12,8 +12,12 @@ import edu.scau.mis.lwt.service.BookingService;
 import edu.scau.mis.lwt.service.CoachScheduleService;
 import edu.scau.mis.lwt.service.VenueService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -27,6 +31,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/coach")
 @RequireRole("coach")
+@Validated
 public class CoachController extends BaseController {
 
     @Autowired
@@ -56,7 +61,7 @@ public class CoachController extends BaseController {
      */
     @PostMapping("/schedule")
     public Result<Void> addSchedule(@RequestAttribute("userId") Long coachId,
-                                    @RequestBody ScheduleDTO scheduleDTO) {
+                                    @Valid @RequestBody ScheduleDTO scheduleDTO) {
         scheduleDTO.setCoachId(coachId);
         coachScheduleService.addSchedule(scheduleDTO);
         return Result.ok();
@@ -72,8 +77,9 @@ public class CoachController extends BaseController {
     public Result<PageHelper<ScheduleVO>> getMySchedules(
             @RequestAttribute("userId") Long coachId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam(defaultValue = "1") Integer pageNum,
-            @RequestParam(defaultValue = "10") Integer pageSize) {
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
+            @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
         return Result.ok(coachScheduleService.getCoachSchedules(coachId, date, pageNum, pageSize));
     }
 
@@ -115,8 +121,9 @@ public class CoachController extends BaseController {
     public Result<PageHelper<BookingVO>> getBookings(
             @RequestAttribute("userId") Long coachId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam(defaultValue = "1") Integer pageNum,
-            @RequestParam(defaultValue = "10") Integer pageSize) {
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
+            @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
         return Result.ok(bookingService.getCoachBookings(coachId, date, pageNum, pageSize));
     }
 

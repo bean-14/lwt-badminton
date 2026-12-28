@@ -77,9 +77,4 @@ public interface SysUserService extends IService<SysUser> {
      */
     List<SysUser> getCoaches();
 
-    /**
-     * 获取所有学生列表
-     * @return 学生用户列表
-     */
-    List<SysUser> getStudents();
 }

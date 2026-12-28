@@ -1,5 +1,6 @@
 package edu.scau.mis.lwt.pojo.dto;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -21,20 +22,24 @@ public class ScheduleDTO implements Serializable {
     /**
      * 场地ID（该时间段使用的场地）
      */
+    @NotNull(message = "场地不能为空")
     private Long venueId;
 
     /**
      * 排课日期
      */
+    @NotNull(message = "排课日期不能为空")
     private LocalDate scheduleDate;
 
     /**
      * 开始时间
      */
+    @NotNull(message = "开始时间不能为空")
     private LocalTime startTime;
 
     /**
      * 结束时间
      */
+    @NotNull(message = "结束时间不能为空")
     private LocalTime endTime;
 }

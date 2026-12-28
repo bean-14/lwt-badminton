@@ -22,7 +22,10 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -123,15 +126,7 @@ public class CoachScheduleServiceImpl extends ServiceImpl<CoachScheduleMapper, C
         }
     }
 
-    /**
-     * 读取所有可用排课（仅启用、未过期、教练与场地均启用）
-     */
-    @Override
-    public List<ScheduleVO> getAvailableSchedules(LocalDate date, Long coachId) {
-        LambdaQueryWrapper<CoachSchedule> wrapper = buildAvailableWrapper(date, coachId);
-        return buildScheduleVOs(list(wrapper));
-    }
-
+    /** 读取所有可用排课（仅启用、未过期、教练与场地均启用；分页） */
     @Override
     public PageHelper<ScheduleVO> getAvailableSchedules(LocalDate date, Long coachId, Integer pageNum, Integer pageSize) {
         LambdaQueryWrapper<CoachSchedule> wrapper = buildAvailableWrapper(date, coachId);
@@ -161,15 +156,7 @@ public class CoachScheduleServiceImpl extends ServiceImpl<CoachScheduleMapper, C
         return wrapper;
     }
 
-    /**
-     * 读取单个教练排课表
-     */
-    @Override
-    public List<ScheduleVO> getCoachSchedules(Long coachId, LocalDate date) {
-        LambdaQueryWrapper<CoachSchedule> wrapper = buildCoachWrapper(coachId, date);
-        return buildScheduleVOs(list(wrapper));
-    }
-
+    /** 读取单个教练排课表（分页） */
     @Override
     public PageHelper<ScheduleVO> getCoachSchedules(Long coachId, LocalDate date, Integer pageNum, Integer pageSize) {
         LambdaQueryWrapper<CoachSchedule> wrapper = buildCoachWrapper(coachId, date);
@@ -246,29 +233,55 @@ public class CoachScheduleServiceImpl extends ServiceImpl<CoachScheduleMapper, C
      * 建立VO
      */
     private List<ScheduleVO> buildScheduleVOs(List<CoachSchedule> schedules) {
+        if (schedules == null || schedules.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        // 批量加载教练/场地名称与有效预约计数，避免每条排课多次查询（N+1）
+        List<Long> coachIds = schedules.stream().map(CoachSchedule::getCoachId)
+                .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        Map<Long, SysUser> coachMap = coachIds.isEmpty() ? new HashMap<>()
+                : sysUserMapper.selectBatchIds(coachIds).stream()
+                .collect(Collectors.toMap(SysUser::getId, u -> u));
+        List<Long> venueIds = schedules.stream().map(CoachSchedule::getVenueId)
+                .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        Map<Long, Venue> venueMap = venueIds.isEmpty() ? new HashMap<>()
+                : venueMapper.selectBatchIds(venueIds).stream()
+                .collect(Collectors.toMap(Venue::getId, v -> v));
+        List<LocalDate> dates = schedules.stream().map(CoachSchedule::getScheduleDate)
+                .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        Map<String, Integer> bookedCounts = new HashMap<>();
+        if (!coachIds.isEmpty() && !dates.isEmpty()) {
+            List<Booking> activeBookings = bookingMapper.selectList(new LambdaQueryWrapper<Booking>()
+                    .in(Booking::getCoachId, coachIds)
+                    .in(Booking::getScheduleDate, dates)
+                    .in(Booking::getStatus, "pending", "confirmed", "leave_pending"));
+            for (Booking b : activeBookings) {
+                bookedCounts.merge(scheduleKey(b.getCoachId(), b.getScheduleDate(), b.getStartTime(), b.getEndTime()), 1, Integer::sum);
+            }
+        }
         return schedules.stream().map(schedule -> {
             ScheduleVO vo = new ScheduleVO();
             BeanUtils.copyProperties(schedule, vo);
 
-            SysUser coach = sysUserMapper.selectById(schedule.getCoachId());
+            SysUser coach = coachMap.get(schedule.getCoachId());
             if (coach != null) {
                 vo.setCoachName(coach.getNickname());
             }
 
-            Venue venue = venueMapper.selectById(schedule.getVenueId());
+            Venue venue = venueMap.get(schedule.getVenueId());
             if (venue != null) {
                 vo.setVenueName(venue.getName());
             }
 
-            LambdaQueryWrapper<Booking> wrapper = new LambdaQueryWrapper<>();
-            wrapper.eq(Booking::getCoachId, schedule.getCoachId())
-                   .eq(Booking::getScheduleDate, schedule.getScheduleDate())
-                   .eq(Booking::getStartTime, schedule.getStartTime())
-                   .eq(Booking::getEndTime, schedule.getEndTime())
-                   .in(Booking::getStatus, "pending", "confirmed", "leave_pending");
-            vo.setBookedCount(Math.toIntExact(bookingMapper.selectCount(wrapper)));
+            String key = scheduleKey(schedule.getCoachId(), schedule.getScheduleDate(),
+                    schedule.getStartTime(), schedule.getEndTime());
+            vo.setBookedCount(bookedCounts.getOrDefault(key, 0));
 
             return vo;
         }).collect(Collectors.toList());
+    }
+
+    private String scheduleKey(Long coachId, LocalDate date, LocalTime start, LocalTime end) {
+        return coachId + "|" + date + "|" + start + "|" + end;
     }
 }

@@ -7,7 +7,9 @@ import edu.scau.mis.lwt.pojo.dto.RegisterDTO;
 import edu.scau.mis.lwt.pojo.entity.SysUser;
 import edu.scau.mis.lwt.service.NotificationService;
 import edu.scau.mis.lwt.service.SysUserService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -18,6 +20,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/auth")
+@Validated
 public class AuthController extends BaseController {
 
     @Autowired
@@ -30,9 +33,7 @@ public class AuthController extends BaseController {
      * 用户登录接口
      * <p>
      * 登录成功后自动在 Redis 中标记用户在线（user_online:{userId}）。
-     * 这样后续学员预约时，系统可以判断教练是否在线，
-     * 从而决定是否走 WebSocket 实时推送。
-     * <p>
+     * 说明：该标记仅作状态参考；通知始终 WebSocket 推送并落库，不依赖在线状态。
      * 在线状态也会在前端打开页面时通过 POST /user/online 更新，
      * 以及 WebSocket 断开时由 WebSocketEventListener 自动清除。
      *
@@ -40,7 +41,7 @@ public class AuthController extends BaseController {
      * @return 包含JWT令牌的用户信息
      */
     @PostMapping("/login")
-    public Result<Map<String, Object>> login(@RequestBody LoginDTO loginDTO) {
+    public Result<Map<String, Object>> login(@Valid @RequestBody LoginDTO loginDTO) {
         Map<String, Object> result = sysUserService.login(loginDTO);
         // 登录成功，在 Redis 中标记用户在线
         // Redis SET user_online:{userId} "1" EX 86400
@@ -57,7 +58,7 @@ public class AuthController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/register")
-    public Result<Void> register(@RequestBody RegisterDTO registerDTO) {
+    public Result<Void> register(@Valid @RequestBody RegisterDTO registerDTO) {
         sysUserService.register(registerDTO);
         return Result.ok();
     }
@@ -98,13 +99,19 @@ public class AuthController extends BaseController {
     public Result<Void> updateProfile(@RequestAttribute("userId") Long userId,
                                       @RequestParam(required = false) String nickname,
                                       @RequestParam(required = false) String phone) {
+        if (nickname != null && nickname.trim().length() > 50) {
+            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "昵称长度不能超过 50 个字符");
+        }
+        if (phone != null && !phone.trim().isEmpty() && !phone.trim().matches("^1[3-9]\\d{9}$")) {
+            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "手机号格式不正确");
+        }
         SysUser user = new SysUser();
         user.setId(userId);
         if (nickname != null) {
-            user.setNickname(nickname);
+            user.setNickname(nickname.trim());
         }
         if (phone != null) {
-            user.setPhone(phone);
+            user.setPhone(phone.trim());
         }
         sysUserService.updateById(user);
         return Result.ok();

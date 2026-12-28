@@ -1,13 +1,20 @@
 package edu.scau.mis.lwt.service.impl;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.scau.mis.lwt.mq.BookingMessage;
 import edu.scau.mis.lwt.service.WeChatNotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.concurrent.TimeUnit;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -57,7 +64,22 @@ public class WeChatNotificationServiceImpl implements WeChatNotificationService 
      * RestTemplate：Spring 提供的 HTTP 客户端工具
      * 用于调用微信的 REST API（发送 GET/POST 请求）。
      */
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private static final String WECHAT_TOKEN_CACHE_PREFIX = "wechat:access_token:";
+
+    public WeChatNotificationServiceImpl() {
+        // 明确连接/读取超时，避免微信接口异常时阻塞 MQ 消费线程
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3000);
+        factory.setReadTimeout(5000);
+        this.restTemplate = new RestTemplate(factory);
+    }
 
     /**
      * 发送微信订阅消息
@@ -90,12 +112,17 @@ public class WeChatNotificationServiceImpl implements WeChatNotificationService 
 
         log.info("WeChat API response for booking {}: {}", message.getBookingId(), response);
 
-        if (response != null && response.contains("\"errcode\":0")) {
-            log.info("WeChat notification sent successfully for bookingId: {}", message.getBookingId());
-        } else {
-            log.error("WeChat API returned error for bookingId: {}, response: {}", message.getBookingId(), response);
-            throw new RuntimeException("WeChat API error: " + response);
+        try {
+            JsonNode root = response == null ? null : objectMapper.readTree(response);
+            if (root != null && root.path("errcode").asInt(-1) == 0) {
+                log.info("WeChat notification sent successfully for bookingId: {}", message.getBookingId());
+                return;
+            }
+        } catch (Exception e) {
+            log.warn("Failed to parse WeChat response: {}", response);
         }
+        log.error("WeChat API returned error for bookingId: {}, response: {}", message.getBookingId(), response);
+        throw new RuntimeException("WeChat API error: " + response);
     }
 
     /**
@@ -108,11 +135,25 @@ public class WeChatNotificationServiceImpl implements WeChatNotificationService 
      * 生产环境建议将 access_token 缓存到 Redis，避免每次发消息都重新获取。
      */
     private String fetchAccessToken() {
+        // access_token 有效期 2 小时：优先读 Redis 缓存，提前 5 分钟过期刷新
+        String cacheKey = WECHAT_TOKEN_CACHE_PREFIX + appId;
+        String cached = redisTemplate.opsForValue().get(cacheKey);
+        if (StringUtils.hasText(cached)) {
+            return cached;
+        }
         String tokenUrl = "https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid="
                 + appId + "&secret=" + appSecret;
-        Map<String, Object> response = restTemplate.getForObject(tokenUrl, Map.class);
-        if (response != null && response.containsKey("access_token")) {
-            return (String) response.get("access_token");
+        String response = restTemplate.getForObject(tokenUrl, String.class);
+        try {
+            JsonNode root = response == null ? null : objectMapper.readTree(response);
+            String token = root == null ? null : root.path("access_token").asText(null);
+            if (StringUtils.hasText(token)) {
+                long expiresIn = root.path("expires_in").asLong(7200);
+                redisTemplate.opsForValue().set(cacheKey, token, Math.max(60, expiresIn - 300), TimeUnit.SECONDS);
+                return token;
+            }
+        } catch (Exception e) {
+            log.warn("Failed to parse WeChat token response: {}", response);
         }
         throw new RuntimeException("Failed to fetch WeChat access_token: " + response);
     }
@@ -136,14 +177,17 @@ public class WeChatNotificationServiceImpl implements WeChatNotificationService 
      */
     private Map<String, Object> buildRequestBody(BookingMessage message) {
         Map<String, Object> body = new HashMap<>();
+        // 注意：真实对接需为 sys_user 增加 open_id 并在微信登录/绑定时写入；
+        // 当前配置为空时走 mock，不会真正调用本方法。此处保留占位避免误发。
         body.put("touser", "OPENID");
         body.put("template_id", templateId);
-        body.put("page", "pages/booking/detail?id=" + message.getBookingId());
+        // 小程序不存在 pages/booking/detail，跳转到教练端首页查看新预约
+        body.put("page", "pages/coach/coach");
 
         Map<String, Object> data = new HashMap<>();
-        data.put("thing1", Map.of("value", "您有一个新预约"));
+        data.put("thing1", Map.of("value", "您有一个新预约待确认"));
         data.put("number2", Map.of("value", String.valueOf(message.getBookingId())));
-        data.put("thing3", Map.of("value", "等待教练确认"));
+        data.put("thing3", Map.of("value", "学生已预约课程，请及时确认"));
         body.put("data", data);
 
         return body;

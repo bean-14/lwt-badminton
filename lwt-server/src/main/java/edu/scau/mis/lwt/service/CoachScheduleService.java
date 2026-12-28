@@ -22,24 +22,10 @@ public interface CoachScheduleService extends IService<CoachSchedule> {
      */
     void addSchedule(ScheduleDTO scheduleDTO);
 
-    /**
-     * 获取可用的排课列表（学生查看可预约的课程）
-     * @param date 可选，按日期筛选
-     * @param coachId 可选，按教练筛选
-     * @return 可用排课VO列表
-     */
-    List<ScheduleVO> getAvailableSchedules(LocalDate date, Long coachId);
-
+    /** 获取可用的排课列表（学生查看可预约的课程，分页） */
     PageHelper<ScheduleVO> getAvailableSchedules(LocalDate date, Long coachId, Integer pageNum, Integer pageSize);
 
-    /**
-     * 获取教练自己的排课列表
-     * @param coachId 教练ID
-     * @param date 可选，按日期筛选
-     * @return 排课VO列表
-     */
-    List<ScheduleVO> getCoachSchedules(Long coachId, LocalDate date);
-
+    /** 获取教练自己的排课列表（分页） */
     PageHelper<ScheduleVO> getCoachSchedules(Long coachId, LocalDate date, Integer pageNum, Integer pageSize);
 
     /**

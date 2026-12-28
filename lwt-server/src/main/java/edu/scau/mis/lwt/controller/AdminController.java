@@ -1,6 +1,7 @@
 package edu.scau.mis.lwt.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import edu.scau.mis.lwt.common.annotation.RequireRole;
 import edu.scau.mis.lwt.common.base.BaseController;
@@ -11,6 +12,7 @@ import edu.scau.mis.lwt.mapper.CoachScheduleMapper;
 import edu.scau.mis.lwt.pojo.dto.AdminUserDTO;
 import edu.scau.mis.lwt.pojo.dto.RechargeDTO;
 import edu.scau.mis.lwt.pojo.dto.ResetPasswordDTO;
+import edu.scau.mis.lwt.pojo.dto.VenueDTO;
 import edu.scau.mis.lwt.pojo.entity.Booking;
 import edu.scau.mis.lwt.pojo.entity.SysUser;
 import edu.scau.mis.lwt.pojo.entity.Venue;
@@ -20,8 +22,12 @@ import edu.scau.mis.lwt.pojo.vo.VenueStatsVO;
 import edu.scau.mis.lwt.service.BookingService;
 import edu.scau.mis.lwt.service.SysUserService;
 import edu.scau.mis.lwt.service.VenueService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -40,6 +46,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/admin")
 @RequireRole("admin")
+@Validated
 public class AdminController extends BaseController {
 
     @Autowired
@@ -63,8 +70,9 @@ public class AdminController extends BaseController {
      */
     @GetMapping("/venues")
     public Result<PageHelper<Venue>> listVenues(
-            @RequestParam(defaultValue = "1") Integer pageNum,
-            @RequestParam(defaultValue = "10") Integer pageSize) {
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
+            @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
         Page<Venue> page = venueService.page(new Page<Venue>(pageNum, pageSize));
         return Result.ok(new PageHelper<>(pageNum, pageSize, page.getTotal(), page.getRecords()));
     }
@@ -75,12 +83,14 @@ public class AdminController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/venue")
-    public Result<Void> addVenue(@RequestBody Venue venue) {
-        if (venue == null || venue.getName() == null || venue.getName().trim().isEmpty()) {
-            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "场地名称不能为空");
+    public Result<Void> addVenue(@Valid @RequestBody VenueDTO dto) {
+        String name = dto.getName().trim();
+        if (venueService.count(new LambdaQueryWrapper<Venue>().eq(Venue::getName, name)) > 0) {
+            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "场地名称已存在");
         }
-        venue.setId(null);
-        venue.setName(venue.getName().trim());
+        Venue venue = new Venue();
+        venue.setName(name);
+        venue.setLocation(dto.getLocation() == null ? null : dto.getLocation().trim());
         venue.setStatus(1); // 默认状态为可用
         venueService.save(venue);
         return Result.ok();
@@ -92,14 +102,25 @@ public class AdminController extends BaseController {
      * @return 成功响应
      */
     @PutMapping("/venue")
-    public Result<Void> updateVenue(@RequestBody Venue venue) {
-        if (venue == null || venue.getId() == null) {
+    public Result<Void> updateVenue(@Valid @RequestBody VenueDTO dto) {
+        if (dto.getId() == null) {
             throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "场地ID不能为空");
         }
-        if (venue.getName() != null) {
-            venue.setName(venue.getName().trim());
+        Venue existing = venueService.getById(dto.getId());
+        if (existing == null) {
+            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "场地不存在");
         }
-        venueService.updateById(venue);
+        String name = dto.getName().trim();
+        if (venueService.count(new LambdaQueryWrapper<Venue>()
+                .eq(Venue::getName, name)
+                .ne(Venue::getId, dto.getId())) > 0) {
+            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "场地名称已存在");
+        }
+        // 只更新允许修改的字段（名称/位置），不允许客户端改 id/createTime/status
+        venueService.update(new LambdaUpdateWrapper<Venue>()
+                .eq(Venue::getId, dto.getId())
+                .set(Venue::getName, name)
+                .set(Venue::getLocation, dto.getLocation() == null ? null : dto.getLocation().trim()));
         return Result.ok();
     }
 
@@ -127,10 +148,17 @@ public class AdminController extends BaseController {
      */
     @GetMapping("/coaches")
     public Result<PageHelper<SysUser>> listCoaches(
-            @RequestParam(defaultValue = "1") Integer pageNum,
-            @RequestParam(defaultValue = "10") Integer pageSize) {
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
+            @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize,
+            @RequestParam(required = false) @Min(value = 0, message = "status 只能为 0 或 1")
+            @Max(value = 1, message = "status 只能为 0 或 1") Integer status) {
         LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(SysUser::getUserType, "coach").eq(SysUser::getStatus, 1);
+        wrapper.eq(SysUser::getUserType, "coach");
+        if (status != null) {
+            wrapper.eq(SysUser::getStatus, status);
+        }
+        wrapper.orderByAsc(SysUser::getId);
         Page<SysUser> page = sysUserService.page(new Page<SysUser>(pageNum, pageSize), wrapper);
         return Result.ok(new PageHelper<>(pageNum, pageSize, page.getTotal(), page.getRecords()));
     }
@@ -141,10 +169,17 @@ public class AdminController extends BaseController {
      */
     @GetMapping("/students")
     public Result<PageHelper<SysUser>> listStudents(
-            @RequestParam(defaultValue = "1") Integer pageNum,
-            @RequestParam(defaultValue = "10") Integer pageSize) {
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
+            @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize,
+            @RequestParam(required = false) @Min(value = 0, message = "status 只能为 0 或 1")
+            @Max(value = 1, message = "status 只能为 0 或 1") Integer status) {
         LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(SysUser::getUserType, "student").eq(SysUser::getStatus, 1);
+        wrapper.eq(SysUser::getUserType, "student");
+        if (status != null) {
+            wrapper.eq(SysUser::getStatus, status);
+        }
+        wrapper.orderByAsc(SysUser::getId);
         Page<SysUser> page = sysUserService.page(new Page<SysUser>(pageNum, pageSize), wrapper);
         return Result.ok(new PageHelper<>(pageNum, pageSize, page.getTotal(), page.getRecords()));
     }
@@ -155,7 +190,7 @@ public class AdminController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/user")
-    public Result<Void> addUser(@RequestBody AdminUserDTO user) {
+    public Result<Void> addUser(@Valid @RequestBody AdminUserDTO user) {
         sysUserService.createUser(user);
         return Result.ok();
     }
@@ -190,7 +225,7 @@ public class AdminController extends BaseController {
      */
     @PutMapping("/user/{id}/password")
     public Result<Void> resetUserPassword(@PathVariable Long id,
-                                          @RequestBody ResetPasswordDTO dto) {
+                                          @Valid @RequestBody ResetPasswordDTO dto) {
         sysUserService.resetPassword(id, dto == null ? null : dto.getPassword());
         return Result.ok();
     }
@@ -201,7 +236,7 @@ public class AdminController extends BaseController {
      * @return 成功响应
      */
     @PostMapping("/recharge")
-    public Result<Void> recharge(@RequestBody RechargeDTO rechargeDTO) {
+    public Result<Void> recharge(@Valid @RequestBody RechargeDTO rechargeDTO) {
         sysUserService.recharge(rechargeDTO);
         return Result.ok();
     }

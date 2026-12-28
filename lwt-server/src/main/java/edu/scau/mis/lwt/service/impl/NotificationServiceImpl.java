@@ -76,12 +76,6 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    public boolean isUserOnline(Long userId) {
-        String val = redisTemplate.opsForValue().get(ONLINE_PREFIX + userId);
-        return "1".equals(val);
-    }
-
-    @Override
     public void setUserOnline(Long userId) {
         redisTemplate.opsForValue().set(ONLINE_PREFIX + userId, "1", 1, TimeUnit.DAYS);
     }
@@ -187,20 +181,42 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    public List<Notification> getNotifications(Long userId) {
+    public List<Notification> getNotifications(Long userId, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 200));
         LambdaQueryWrapper<Notification> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Notification::getUserId, userId)
-               .orderByDesc(Notification::getCreateTime);
+               .orderByDesc(Notification::getCreateTime)
+               .orderByDesc(Notification::getId)
+               .last("LIMIT " + safeLimit);
         return notificationMapper.selectList(wrapper);
     }
 
     @Override
     public boolean markAsRead(Long notificationId, Long userId) {
+        Notification existing = notificationMapper.selectOne(new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getId, notificationId)
+                .eq(Notification::getUserId, userId));
+        if (existing == null) {
+            return false;
+        }
+        if (Integer.valueOf(1).equals(existing.getIsRead())) {
+            return true;
+        }
         LambdaUpdateWrapper<Notification> wrapper = new LambdaUpdateWrapper<>();
         wrapper.eq(Notification::getId, notificationId)
                .eq(Notification::getUserId, userId)
                .set(Notification::getIsRead, 1);
-        return notificationMapper.update(null, wrapper) > 0;
+        notificationMapper.update(null, wrapper);
+        return true;
+    }
+
+    @Override
+    public void markAllAsRead(Long userId) {
+        Notification update = new Notification();
+        update.setIsRead(1);
+        notificationMapper.update(update, new LambdaUpdateWrapper<Notification>()
+                .eq(Notification::getUserId, userId)
+                .eq(Notification::getIsRead, 0));
     }
 
     @Override

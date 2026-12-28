@@ -5,22 +5,28 @@ import edu.scau.mis.lwt.common.exception.BusinessException;
 import edu.scau.mis.lwt.common.result.Result;
 import edu.scau.mis.lwt.pojo.entity.Notification;
 import edu.scau.mis.lwt.service.NotificationService;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/notifications")
+@Validated
 public class NotificationController extends BaseController {
 
     @Autowired
     private NotificationService notificationService;
 
     @GetMapping
-    public Result<List<Notification>> list(@RequestAttribute("userId") Long userId) {
-        return Result.ok(notificationService.getNotifications(userId));
+    public Result<List<Notification>> list(
+            @RequestAttribute("userId") Long userId,
+            @RequestParam(defaultValue = "100") @Min(value = 1, message = "limit 必须大于等于 1")
+            @Max(value = 200, message = "limit 不能超过 200") Integer limit) {
+        return Result.ok(notificationService.getNotifications(userId, limit));
     }
 
     @PutMapping("/read/{id}")
@@ -32,12 +38,8 @@ public class NotificationController extends BaseController {
     }
 
     @PutMapping("/read-all")
-    public Result<Void> markAllRead(@RequestAttribute("userId") Long userId,
-                                     @RequestBody(required = false) Map<String, Object> body) {
-        List<Notification> list = notificationService.getNotifications(userId);
-        list.stream().filter(n -> Integer.valueOf(0).equals(n.getIsRead())).forEach(n -> {
-            notificationService.markAsRead(n.getId(), userId);
-        });
+    public Result<Void> markAllRead(@RequestAttribute("userId") Long userId) {
+        notificationService.markAllAsRead(userId);
         return Result.ok();
     }
 

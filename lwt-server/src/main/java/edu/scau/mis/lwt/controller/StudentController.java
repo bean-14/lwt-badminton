@@ -10,8 +10,11 @@ import edu.scau.mis.lwt.pojo.vo.ScheduleVO;
 import edu.scau.mis.lwt.service.BookingService;
 import edu.scau.mis.lwt.service.CoachScheduleService;
 import edu.scau.mis.lwt.service.SysUserService;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -25,6 +28,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/student")
 @RequireRole("student")
+@Validated
 public class StudentController extends BaseController {
 
     @Autowired
@@ -46,8 +50,9 @@ public class StudentController extends BaseController {
     public Result<PageHelper<ScheduleVO>> getAvailableSchedules(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) Long coachId,
-            @RequestParam(defaultValue = "1") Integer pageNum,
-            @RequestParam(defaultValue = "10") Integer pageSize) {
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
+            @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
         return Result.ok(coachScheduleService.getAvailableSchedules(date, coachId, pageNum, pageSize));
     }
 
@@ -84,8 +89,9 @@ public class StudentController extends BaseController {
     public Result<PageHelper<BookingVO>> getMyBookings(
             @RequestAttribute("userId") Long studentId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam(defaultValue = "1") Integer pageNum,
-            @RequestParam(defaultValue = "10") Integer pageSize) {
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
+            @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
         return Result.ok(bookingService.getStudentBookings(studentId, date, pageNum, pageSize));
     }
 
@@ -97,8 +103,9 @@ public class StudentController extends BaseController {
     @GetMapping("/history")
     public Result<PageHelper<BookingVO>> getHistory(
             @RequestAttribute("userId") Long studentId,
-            @RequestParam(defaultValue = "1") Integer pageNum,
-            @RequestParam(defaultValue = "10") Integer pageSize) {
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
+            @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
         return Result.ok(bookingService.getHistory(studentId, pageNum, pageSize));
     }
 
@@ -126,7 +133,14 @@ public class StudentController extends BaseController {
     public Result<Void> leave(@RequestAttribute("userId") Long studentId,
                               @PathVariable Long bookingId,
                               @RequestParam String reason) {
-        bookingService.leave(studentId, bookingId, reason);
+        String trimmedReason = reason == null ? null : reason.trim();
+        if (trimmedReason == null || trimmedReason.isEmpty()) {
+            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "请假原因不能为空");
+        }
+        if (trimmedReason.length() > 500) {
+            throw new edu.scau.mis.lwt.common.exception.BusinessException(400, "请假原因不能超过 500 个字符");
+        }
+        bookingService.leave(studentId, bookingId, trimmedReason);
         return Result.ok();
     }
 

@@ -1,5 +1,7 @@
 package edu.scau.mis.lwt.common.config;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -28,6 +30,8 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class RabbitMQConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(RabbitMQConfig.class);
 
     /**
      * 交换机（Exchange）：消息路由器
@@ -137,6 +141,18 @@ public class RabbitMQConfig {
     public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
         template.setMessageConverter(messageConverter());
+        template.setMandatory(true);
+        // 发布确认：消息未到达交换机时记录错误（仅日志/可观测，未实现 outbox 重投）
+        template.setConfirmCallback((correlationData, ack, cause) -> {
+            if (!ack) {
+                log.error("RabbitMQ publish NOT acknowledged: correlationId={}, cause={}",
+                        correlationData == null ? null : correlationData.getId(), cause);
+            }
+        });
+        // 消息未能路由到队列时记录退回原因
+        template.setReturnsCallback(returned -> log.error(
+                "RabbitMQ message returned: exchange={}, routingKey={}, replyCode={}, replyText={}",
+                returned.getExchange(), returned.getRoutingKey(), returned.getReplyCode(), returned.getReplyText()));
         return template;
     }
 }

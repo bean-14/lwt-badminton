@@ -14,7 +14,8 @@ spring:
     # 如需使用其它库，可通过环境变量 DB_URL 覆盖。
     url: ${DB_URL:jdbc:mysql://localhost:3306/lwt_booking?useUnicode=true&characterEncoding=utf-8&allowPublicKeyRetrieval=true&useSSL=false}
     username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:123456}
+    # 默认留空，避免弱口令默认值；本机真实口令放在 gitignore 的 application-local.yml 或 DB_PASSWORD 环境变量
+    password: ${DB_PASSWORD:}
   data:
     redis:
       host: localhost
@@ -27,10 +28,16 @@ spring:
     username: guest
     password: guest
     virtual-host: /
+    # 发布确认/退回：失败时由 RabbitTemplate 回调记录日志（未做本地消息表/outbox 补偿）
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     listener:
       simple:
         retry:
           enabled: true
+          # 首次投递 + 2 次重试，共 3 次尝试（与历史文档“最多 3 次”一致）
           max-attempts: 3
           initial-interval: 3000
           multiplier: 2
@@ -54,3 +61,11 @@ wechat:
   app-id:
   app-secret:
   template-id:
+
+app:
+  cors:
+    # 允许跨域的 Web 前端 Origin 白名单（逗号分隔）；生产环境请改为实际域名
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8848,http://127.0.0.1:8848,http://localhost:8849,http://127.0.0.1:8849,http://localhost:5173,http://127.0.0.1:5173,https://servicewechat.com}
+  mq:
+    # 默认不消费 DLQ：失败消息留在 booking.notify.dlq 供人工排查/重放；设为 true 时才由 DeadLetterListener 记录并 ACK
+    consume-dlq: ${MQ_CONSUME_DLQ:false}

@@ -6,9 +6,9 @@ import java.util.List;
 /**
  * 通知服务接口
  * <p>
- * 负责两类通知的发送：
- * 1. WebSocket 实时推送（当用户在线时，直接推送到浏览器）
- * 2. 在线状态管理（通过 Redis 记录哪些用户在线，避免给离线用户发无用推送）
+ * 负责：
+ * 1. WebSocket 实时推送（始终推送 + 持久化通知，离线用户可在通知中心看到）
+ * 2. 在线状态标记（Redis，user_online:{id}，仅参考；不决定是否推送）
  * <p>
  * 这里的"通知"指的是内存中的实时推送（WebSocket），
  * 和 MQ（RabbitMQ）不同：MQ 是跨服务、可持久化、保证最终送达的异步消息。
@@ -17,20 +17,9 @@ import java.util.List;
 public interface NotificationService {
 
     /**
-     * 判断用户是否在线
-     * 通过查询 Redis key "user_online:{userId}" 是否存在且值为 "1"。
-     * 用户在以下情况被标记为在线：
-     *   - 登录成功时（AuthController 设置）
-     *   - 前端主动调用 POST /user/online（用户打开页面时）
-     * 用户在以下情况被标记为离线：
-     *   - WebSocket 连接断开时（WebSocketEventListener 自动清除）
-     *   - 前端主动调用 POST /user/offline（用户关闭页面时）
-     */
-    boolean isUserOnline(Long userId);
-
-    /**
      * 标记用户在线
      * 在 Redis 中写入 "user_online:{userId}" = "1"，有效期 1 天。
+     * 说明：该标记仅用于展示/状态参考，不决定是否推送；通知始终 WS 推送 + 落库。
      */
     void setUserOnline(Long userId);
 
@@ -84,9 +73,9 @@ public interface NotificationService {
     void notifyStudentRejected(Long studentId, Long bookingId);
 
     /**
-     * 获取用户的通知列表（按时间倒序）
+     * 获取用户的通知列表（按时间倒序，最多 limit 条，防止一次性拉取全部）
      */
-    List<Notification> getNotifications(Long userId);
+    List<Notification> getNotifications(Long userId, int limit);
 
     /**
      * 标记通知为已读
@@ -95,6 +84,11 @@ public interface NotificationService {
      * @return true=成功，false=通知不存在或不属于当前用户
      */
     boolean markAsRead(Long notificationId, Long userId);
+
+    /**
+     * 将当前用户所有未读通知标记为已读（单条 UPDATE，不逐条查询/更新）
+     */
+    void markAllAsRead(Long userId);
 
     /**
      * 清空用户所有通知

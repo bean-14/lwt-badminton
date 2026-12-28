@@ -69,33 +69,13 @@ public interface BookingService extends IService<Booking> {
      */
     int processExpiredBookings();
 
-    /**
-     * 获取学生的预约记录
-     * @param studentId 学生ID
-     * @param date 可选，按日期筛选
-     * @return 预约记录VO列表
-     */
-    List<BookingVO> getStudentBookings(Long studentId, LocalDate date);
-
+    /** 获取学生的预约记录（分页） */
     PageHelper<BookingVO> getStudentBookings(Long studentId, LocalDate date, Integer pageNum, Integer pageSize);
 
-    /**
-     * 获取教练的课程预约记录
-     * @param coachId 教练ID
-     * @param date 可选，按日期筛选
-     * @return 预约记录VO列表
-     */
-    List<BookingVO> getCoachBookings(Long coachId, LocalDate date);
-
+    /** 获取教练的课程预约记录（分页） */
     PageHelper<BookingVO> getCoachBookings(Long coachId, LocalDate date, Integer pageNum, Integer pageSize);
 
-    /**
-     * 获取学生的历史预约（已完成的课程）
-     * @param studentId 学生ID
-     * @return 已确认的预约记录VO列表
-     */
-    List<BookingVO> getHistory(Long studentId);
-
+    /** 获取学生的历史预约（已完成，分页） */
     PageHelper<BookingVO> getHistory(Long studentId, Integer pageNum, Integer pageSize);
 
     /**

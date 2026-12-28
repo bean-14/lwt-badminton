@@ -21,6 +21,8 @@ http://localhost:8080
 | 401 | 未登录/token失效 |
 | 403 | 无权限 |
 | 404 | 资源不存在 |
+| 405 | 请求方法不支持 |
+| 429 | 登录失败次数过多（限流锁定） |
 | 500 | 服务器错误 |
 
 > **2026-12-24 契约变更（以此为准，旧示例如与本节冲突以本节/代码为准）**
@@ -37,6 +39,17 @@ http://localhost:8080
 > 10. **WebSocket**：Web 与小程序统一使用原生 STOMP 端点 `/ws-native`；仅允许订阅自己的 `/topic/{role}/{userId}`，禁止客户端向 `/topic/**` 直接 SEND；消息类型共 7 种（见第 10 节）。
 > 11. **登录有效期**：JWT 默认 **24 小时**（`jwt.expiration=86400000`，可用 `JWT_EXPIRATION` 覆盖）；Redis 会话 `user:token:{id}` 与 Web 端 Cookie 同步为 24h（Web 与小程序一致）。每次请求还会校验用户当前状态与角色（禁用/删除/改角色后旧 token 立即失效）。
 > 12. **管理员用户管理新增**：`PUT /admin/user/{id}/status?enable=true|false`（启用/禁用）、`PUT /admin/user/{id}/role?userType=student|coach|admin`（改角色）、`PUT /admin/user/{id}/password`（body `{"password":"..."}` 重置密码）；禁用/改角色/重置密码后该用户旧 token 立即失效。
+>
+> **2026-12-28 P2 契约变更（以下为准）**
+>
+> 13. **参数校验与错误响应**：DTO 使用 Jakarta Validation，非法/缺失字段统一返回 `code=400` + 中文消息；坏 JSON、缺必填 query、日期/数字类型错误、分页越界均为 400（不再是 500）。`pageNum ≥ 1`，`pageSize` 范围 **1–100**（超出 400）。错误消息已中文化（如 `400 参数错误`、`500 系统异常，请稍后重试`）；方法不支持 405。
+> 14. **登录安全**：用户不存在与密码错误统一返回 `1003 用户名或密码错误`（不再用 1001 区分，防枚举）；同一用户名 10 分钟内连续失败 5 次锁定 15 分钟，期间登录返回 `429`。密码升级为 **BCrypt**；旧 MD5 账号仍可登录，首次成功后自动升级为 BCrypt。`/auth/login` 的 `username/password` 必填。
+> 15. **管理员列表/场地**：`GET /admin/coaches|students` 默认**包含禁用用户**，支持 `status=0|1` 过滤，按 id 升序；`pageSize` 最大 100。`POST/PUT /admin/venue` 使用 `VenueDTO`：`name` 必填（≤100，不可重名）、`location` 可选（≤255）；更新时 `id` 必填；**不接受** `status/createTime` 等字段（状态不可由该接口修改）；重复名/空名返回 400。
+> 16. **通知**：`GET /notifications?limit=` 默认 100、最大 200、按 `createTime`+`id` 倒序；`PUT /notifications/read/{id}` 归属校验且重复标记幂等；`PUT /notifications/read-all` **不需要 body**，单条 UPDATE 完成；`DELETE /notifications` 清空。
+> 17. **CORS / WebSocket Origin**：改为白名单 `CORS_ALLOWED_ORIGINS`（默认本地 Vite 8848/8849/5173 与 `https://servicewechat.com`）；生产部署请配置实际前端域名。非法 Origin 的预检/WS 握手被拒。
+> 18. **MQ / 微信**：`max-attempts=3` = 首次 + 2 次重试；DLQ 默认**不消费**（失败消息保留在 `booking.notify.dlq`，设置 `MQ_CONSUME_DLQ=true` 才记录并 ACK）；开启 publisher confirms/returns 日志。微信通知加连接 3s/读取 5s 超时、access_token Redis 缓存、JSON `errcode` 判断；`touser` 仍为 `OPENID` 占位、配置为空仍 Mock、MQ 仅覆盖新预约（未做 outbox）。
+> 19. **在线状态**：`user_online:{id}` 仅作参考标记，**不决定推送**；通知始终 WS + 落库。`isUserOnline` 死代码已移除；多标签页关闭一个可能提前清除在线标记（不影响通知）。
+> 20. **测试**：新增 JUnit 5 单元测试（`lwt-common/src/test`：JwtUtils 4 + PageHelper 1）；三端冒烟脚本保留。
 
 ## Authentication
 所有需要登录的接口需在请求头携带：
@@ -117,7 +130,10 @@ Authorization: Bearer <token>
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | username | String | 是 | 用户名 |
-| password | String | 是 | 密码（明文，后端MD5加密） |
+| password | String | 是 | 密码（BCrypt 存储；兼容旧 MD5 并在登录成功后自动升级） |
+
+> 登录失败：用户不存在/密码错误统一 `code=1003, msg=用户名或密码错误`；连续失败 5 次锁定 15 分钟，期间返回 `429`。
+> 成功返回 `{token,userId,userType}`；JWT 与 Redis 会话有效期 24h。
 
 **请求示例**：
 ```json
@@ -434,7 +450,8 @@ Authorization: Bearer <token>
 | id | Long | 场地ID |
 | name | String | 场地名称 |
 | location | String | 位置描述 |
-| status | Integer | 状态 1=可用 0=不可用 |
+
+> 2026-12-28：新增/更新均使用 `VenueDTO`（`name` 必填 ≤100 且不可重名；`location` ≤255）；更新必须有 `id`；`status/createTime` 不再接受客户端提交（状态保持原值）。
 
 ---
 
@@ -442,9 +459,11 @@ Authorization: Bearer <token>
 
 #### 查看教练列表
 **GET** `/admin/coaches`
+> 可选 `status=0|1`；不传则包含启用与禁用用户。分页 `pageSize≤100`。
 
 #### 查看学生列表
 **GET** `/admin/students`
+> 可选 `status=0|1`；不传则包含启用与禁用用户。分页 `pageSize≤100`。
 
 #### 新增用户
 **POST** `/admin/user`
@@ -452,7 +471,7 @@ Authorization: Bearer <token>
 | 参数 | 类型 | 说明 |
 |------|------|------|
 | username | String | 用户名 |
-| password | String | 密码（服务端 MD5 哈希后存储，新建用户可正常登录） |
+| password | String | 密码（服务端 BCrypt 哈希后存储，新建用户可正常登录；6–32 位） |
 | nickname | String | 昵称 |
 | phone | String | 手机号 |
 | userType | String | student / coach / admin |
@@ -826,7 +845,8 @@ confirmed → 当天请假（日期 == 今天） → leave_pending
 | Redis 标记 | `POST /user/online` 写入 `user_online:{userId}`，24h TTL |
 | 自动清除 | WebSocket 断开时自动删除 Redis 标记 |
 | 兜底策略 | 即使未调 `offline`，24h 后 TTL 到期自动清除 |
-| 推送策略 | 当前所有通知均推送并落库，**不依赖** `isUserOnline`；离线用户仍可在通知中心看到落库记录 |
+| 推送策略 | 所有通知始终推送并落库，**不依赖在线标记**；离线用户仍可在通知中心看到落库记录；`isUserOnline` 死代码已移除 |
+| 多标签页说明 | 任一 WS 断开即清在线标记，多标签页可能提前标记离线；仅影响参考标记，不影响通知 |
 
 ---
 
@@ -836,9 +856,9 @@ confirmed → 当天请假（日期 == 今天） → leave_pending
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/notifications` | 通知列表（按 `createTime` 倒序，不分页） |
+| GET | `/notifications?limit=` | 通知列表（按 `createTime`、`id` 倒序；`limit` 默认 100、最大 200） |
 | PUT | `/notifications/read/{id}` | 单条标为已读；非本人通知返回 403 |
-| PUT | `/notifications/read-all` | 本人全部标为已读 |
+| PUT | `/notifications/read-all` | 本人全部标为已读（单条 UPDATE，无 body；重复调用幂等） |
 | DELETE | `/notifications` | 清空本人全部通知 |
 
 通知对象字段：`id, userId, type, title, content, bookingId, isRead(0/1), createTime`。
@@ -848,5 +868,8 @@ confirmed → 当天请假（日期 == 今天） → leave_pending
 
 - `401`：未登录，或 token 无效/过期/已登出（**统一返回 401**；旧码 `1004`、`1005` 仅保留兼容）。
 - `403`：角色不匹配（`@RequireRole`）或无权操作他人资源。
-- `1001` 用户不存在、`1002` 用户名已存在、`1003` 密码错误。
+- `1001` 用户不存在（其他业务查询使用）、`1002` 用户名已存在、`1003` **登录失败统一**为“用户名或密码错误”（用户不存在也是 1003）。
+- `429`：登录失败次数过多，账号短时锁定。
+- `400`：参数校验失败/业务参数非法（中文消息）；`405`：请求方法不支持。
+- 登录密码采用 BCrypt；旧 MD5 仅在兼容期内可登录并在成功后自动升级。
 - 业务异常通常 HTTP 状态仍为 200，请以响应体 `code` 为准。

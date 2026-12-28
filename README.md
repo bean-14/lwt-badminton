@@ -188,6 +188,13 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **CI / 依赖 / 密钥扫描**：master `backend-ci`（`mvn clean package` + JUnit + gitleaks）、develop `web-ci`（ESLint + typecheck + `pnpm run build`）、wechat `wechat-ci`（JS/JSON 检查）。三端已在 GitHub Actions 实际跑通（web-ci 曾因干净克隆缺少空 `mock/` 目录失败，已补 `mock/.gitkeep` 修复）。`.github/dependabot.yml` 曾添加、因自动创建 14 个 PR（含 jjwt 0.13/actions 大版本，需人工评估）已移除；已打开 PR 需手动关闭/评估。GitHub public 仓库的 Actions/gitleaks 免费；可在 Settings→Security 手动开启 Dependabot alerts / Secret scanning / push protection。
 - **测试**：JUnit 8（JwtUtils 4 + PageHelper 1 + PermissionCatalog 2 + OSS SDK 加载 1）；Phase A API 回归（通知分页/未读、头像上传/替换/删除/校验、权限下发）与 WS 多标签在线 14 项通过；详见 `review/phase-a-2026-12-28.md`。
 
+### 2026-12-28 Web 移动端适配摘要（≤768px）
+
+- **问题**：390px 下欢迎页 4 张卡片并排逐字换行、课时充值 16/8 两列挤压、表格 `fixed="right"` 操作列把其余列挤没、分页被裁、M12 头部按钮溢出、对话框固定 860/380px 超出屏幕。
+- **方案**：新增 `src/style/mobile.scss`（在 `main.ts` 中位于 Tailwind / Element Plus CSS **之后**导入才生效）；收窄页面/卡片留白、卡片头部换行、`el-form :inline` 纵向铺满、分页隐藏每页条数/跳转并居中换行、对话框自适应且表单项纵向堆叠、通知面板不超屏；欢迎页统计/快捷操作 2 列、看板 2×2、课时充值上下堆叠、信息页头像行可换行；10 个页面移除 `fixed="right"`，宽表保留全部列并横向滚动（卡片内自动提示“左右滑动表格查看完整内容 →”）。
+- **取舍**：移动端宽表为横向滚动（非卡片重排）；桌面端也不再固定操作列，窄桌面宽表会横向滚动；`:has` 提示旧浏览器不显示（不影响功能）；未在实体手机实测（无头 Edge 390 / 360）。
+- **测试**：新增 `scripts/ui-mobile-smoke.mjs`（390×844，三角色 20 路由 + 对话框 + 登录页，67 项全过）；360px 小屏全部页面无整页横向溢出；桌面 UI 冒烟 48/48；详见 `review/mobile-adaptation-2026-12-28.md`，改前/改后截图见 `review/mobile-2026-12-28/`。
+
 ## 测试 / 验证
 
 仓库提供三个可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：
@@ -209,7 +216,16 @@ $env:LWT_CDP_URL = 'http://127.0.0.1:9231'
 node scripts/ui-smoke.mjs
 ```
 
-最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**；2026-12-28 复跑 UI 冒烟 **48/48 通过**（含 24h 令牌、WS 连接、刷新保持当前页、看板三图表、用户管理操作按钮、篡改 localStorage 角色被拦截、课时充值全量学生列表、学生欢迎页统计、admin 权限码、通知中心分页控件、服务端头像上传入口）。Phase A 另新增 JUnit 8 项、通知/头像 API 19 项、WS 多标签 14 项，详见 `review/phase-a-2026-12-28.md`。
+Web 端移动冒烟（390×844，三角色 + 表格横向滚动/对话框/欢迎标签检查）：
+
+```powershell
+# 先启动后端与前端（8849 或 8848），并启动带 --remote-debugging-port=9250 的 Edge
+$env:LWT_UI_URL = 'http://127.0.0.1:8849'
+$env:LWT_CDP_URL = 'http://127.0.0.1:9250'
+node scripts/ui-mobile-smoke.mjs
+```
+
+最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**；2026-12-28 复跑 UI 冒烟 **48/48 通过**（含 24h 令牌、WS 连接、刷新保持当前页、看板三图表、用户管理操作按钮、篡改 localStorage 角色被拦截、课时充值全量学生列表、学生欢迎页统计、admin 权限码、通知中心分页控件、服务端头像上传入口）。Phase A 另新增 JUnit 8 项、通知/头像 API 19 项、WS 多标签 14 项，详见 `review/phase-a-2026-12-28.md`。2026-12-28 移动端适配：**移动冒烟 67/67 通过**（390×844，最新 master `3781006` 构建后端 8081 + develop `e3cde72` 预览 8849），360px 小屏审计通过；详见 `review/mobile-adaptation-2026-12-28.md`。
 
 > 2026-12-28 补充：课时充值/欢迎页的全量数据改用 `fetchAllPages`（每页 100 循环），修复后端 pageSize 上限 100 后的 `pageSize 不能超过 100`；开发 checker 关闭 `vueTsc`（保留 `typescript`/eslint），避免 vue-tsc 2.0.29 watch 模式的 `[vue-tsc] __VLS_* 冲突` 误报，SFC 类型检查使用 `pnpm typecheck`。详见 `review/fix-vuetsc-pagesize-2026-12-28.md`。
 

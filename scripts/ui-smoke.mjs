@@ -28,6 +28,7 @@ await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
 let seq = 0;
 const pending = new Map();
 const events = { exceptions: [], consoleErrors: [], logErrors: [], badResponses: [], failedRequests: [], webSockets: [] };
+const requestUrls = new Map();
 ws.onmessage = ev => {
   const msg = JSON.parse(ev.data);
   if (msg.id) {
@@ -46,7 +47,9 @@ ws.onmessage = ev => {
     const resp = p.response || {};
     if (resp.status >= 400) events.badResponses.push(`${resp.status} ${resp.url}`);
   } else if (m === 'Network.loadingFailed') {
-    if (!p.canceled) events.failedRequests.push((p.errorText || 'failed') + ' ' + (p.requestId || ''));
+    if (!p.canceled) events.failedRequests.push((p.errorText || 'failed') + ' ' + (requestUrls.get(p.requestId) || p.requestId || ''));
+  } else if (m === 'Network.requestWillBeSent') {
+    requestUrls.set(p.requestId, p.request?.url || '');
   } else if (m === 'Network.webSocketCreated') {
     events.webSockets.push(p.url || '');
   }

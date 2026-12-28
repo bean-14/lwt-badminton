@@ -1,0 +1,170 @@
+# ============================================================================
+# LWT 课程预约系统 —— 单机 Docker Compose 部署
+#   mysql + redis + rabbitmq + backend(Spring Boot) + web(Nginx 托管前端)
+#
+# 目录约定（服务器上）：
+#   ~/lwt/                     后端仓库（master 分支，本文件在 ~/lwt/deploy/）
+#   ~/lwt-badminton-frontend/  前端仓库（develop 分支，与 lwt 同级）
+#
+# 首次使用（详细步骤见同目录 DEPLOY.md）：
+#   cd ~/lwt/deploy
+#   bash init-env.sh http://你的公网IP     # 生成含随机密码的 .env
+#   docker compose up -d --build
+#
+# 说明：只有 web 的 80 端口对外；mysql / redis / rabbitmq / backend 只在
+#       Docker 内部网络互通，不映射到公网。
+# ============================================================================
+
+name: lwt
+
+services:
+  # -------------------------------------------------------------------------- 
+  # MySQL 8：数据库 lwt_booking
+  # 首次启动（mysql-data 卷为空）时自动执行 sql/schema.sql 建表 + 写入演示数据。
+  # schema.sql 会 DROP TABLE 重建，之后不要再对已有数据的库执行！
+  # --------------------------------------------------------------------------
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请先执行 bash init-env.sh 生成 .env}
+      MYSQL_DATABASE: lwt_booking
+      MYSQL_USER: ${MYSQL_USER:-lwt}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请先执行 bash init-env.sh 生成 .env}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+      # 小内存（2核2G）也尽量稳：关掉 performance_schema、限制连接数、调小 InnoDB 缓冲池
+      # 这些在 2核4G 及以上照用没问题
+      - --performance-schema=OFF
+      - --max-connections=80
+      - --innodb-buffer-pool-size=96M
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  # --------------------------------------------------------------------------
+  # Redis：登录会话、在线状态、登录限流
+  # --------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?请先执行 bash init-env.sh 生成 .env}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  # --------------------------------------------------------------------------
+  # RabbitMQ：新预约异步通知（管理 UI 未对外暴露，只做内部消息队列）
+  # --------------------------------------------------------------------------
+  rabbitmq:
+    image: rabbitmq:4-management
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-lwt}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?请先执行 bash init-env.sh 生成 .env}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # --------------------------------------------------------------------------
+  # 后端：Spring Boot 8080（由仓库根目录 Dockerfile 构建），不对外映射端口
+  # --------------------------------------------------------------------------
+  backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: lwt-backend:local
+    restart: unless-stopped
+    # 默认 768m 是按 2核2G 小内存服务器给的（配合 Dockerfile 的 MaxRAMPercentage=60，
+    # JVM 最大堆约 460MB）。4G 及以上可在 .env 里把 BACKEND_MEM_LIMIT 调大。
+    mem_limit: ${BACKEND_MEM_LIMIT:-768m}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      # 不用本机开发用的 local profile，只用 application.yml + 下面的环境变量
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: "jdbc:mysql://mysql:3306/lwt_booking?useUnicode=true&characterEncoding=utf-8&allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai"
+      DB_USERNAME: ${MYSQL_USER:-lwt}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?请先执行 bash init-env.sh 生成 .env}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?请先执行 bash init-env.sh 生成 .env}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-lwt}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?请先执行 bash init-env.sh 生成 .env}
+      JWT_SECRET: ${JWT_SECRET:?请先执行 bash init-env.sh 生成 .env}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      # 浏览器访问前端时的 Origin（协议+主机+端口），多个用英文逗号分隔
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?请先执行 bash init-env.sh 生成 .env}
+      # 头像存本地 uploads（挂数据卷）；如需阿里云 OSS 可改为 oss 并补 OSS_* 环境变量
+      AVATAR_STORAGE: local
+      AVATAR_LOCAL_DIR: /app/uploads
+      AVATAR_PUBLIC_BASE_URL: /uploads
+      MQ_CONSUME_DLQ: ${MQ_CONSUME_DLQ:-false}
+    volumes:
+      - uploads-data:/app/uploads
+    healthcheck:
+      # 用 bash 的 /dev/tcp 探测 8080 端口是否在监听（镜像基于 Ubuntu，自带 bash）
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # --------------------------------------------------------------------------
+  # 前端 + Nginx：静态页面 + /api 反向代理 + /uploads 代理 + WebSocket upgrade
+  # 构建上下文是同级的前端目录（develop 分支，自带 Dockerfile 产物为 nginx 镜像）
+  # --------------------------------------------------------------------------
+  web:
+    build:
+      context: ../../lwt-badminton-frontend
+      dockerfile: Dockerfile
+    image: lwt-web:local
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # 只有这一个端口暴露到服务器外；默认 80，改端口就改 .env 的 HTTP_PORT
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      # 用我们的配置覆盖镜像内置的 default.conf（内置的没有 /api 反代）
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    environment:
+      TZ: Asia/Shanghai
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:
+  uploads-data:

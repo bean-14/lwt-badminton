@@ -115,6 +115,12 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 
 服务端口：`http://localhost:8080`。Web 前端默认 `VITE_API_URL=http://localhost:8080`；小程序的 `BASE_URL` 在 `lwt-badminton-wechat/utils/config.js`。
 
+### 部署到服务器（Docker Compose）
+
+仓库自带 `deploy/` 部署套件：MySQL + Redis + RabbitMQ + 后端 + Nginx 前端（后端镜像见根目录 `Dockerfile`），支持 Ubuntu 与 Alibaba Cloud Linux 3。
+首次部署在服务器 `deploy` 目录下执行 `bash init-env.sh http://你的公网IP` 生成随机密码配置；2 核 2G 小内存服务器先 `bash setup-swap.sh 2` 再加 swap，并按手册 §7.2 分开构建。
+完整步骤、验证、安全加固、更新与备份见 **[deploy/DEPLOY.md](deploy/DEPLOY.md)**。
+
 ### 默认账号
 
 | 用户名 | 密码 | 角色 | 课时 |

@@ -1,0 +1,17 @@
+# 构建后端镜像时不要发送给 Docker 的内容（既节省时间，也避免泄露本机配置）
+.git
+.idea
+.vscode
+.pnpm-store
+.work
+.worktrees
+**/target
+**/*.iml
+backup
+uploads
+deploy
+.github
+review
+scripts
+**/application-local.yml
+**/.env

@@ -44,3 +44,7 @@ uploads/
 ### 子代理临时工作副本（如 .work / .worktrees） ###
 .work/
 .worktrees/
+
+### Docker Compose 部署：真实密码配置与备份，禁止提交 ###
+deploy/.env
+deploy/backups/

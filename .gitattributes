@@ -1,2 +1,8 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
+
+# 部署脚本/配置在 Linux 服务器上执行，必须保持 LF（Windows 检出也不要转成 CRLF）
+*.sh text eol=lf
+deploy/nginx/*.conf text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf

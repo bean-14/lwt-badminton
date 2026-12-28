@@ -1,6 +1,5 @@
 const { BASE_URL } = require('./config')
-const { getToken, clearSessionStorage, forceReLogin } = require('./session')
-const { formatDateTime } = require('./util')
+const { getToken, forceReLogin } = require('./session')
 
 const BASE_RECONNECT_DELAY = 5000
 const MAX_RECONNECT_DELAY = 30000
@@ -19,19 +18,6 @@ let subSeq = 0
 let manualClose = false
 // 消息回调：destination -> callback。断线重连后据此自动恢复订阅。
 const subscriptions = {}
-
-// 通知本地缓存（仅作本地记录，页面列表以 GET /notifications 为准）
-let notificationList = []
-try {
-  const saved = wx.getStorageSync('notifications')
-  if (Array.isArray(saved)) notificationList = saved
-} catch (_) {}
-
-function saveNotifications() {
-  try {
-    wx.setStorageSync('notifications', notificationList.slice(-50))
-  } catch (_) {}
-}
 
 function stompFrame(command, headers = '', body = '') {
   let frame = command + '\n'
@@ -77,6 +63,17 @@ function clearReconnect() {
     clearTimeout(reconnectTimer)
     reconnectTimer = null
   }
+}
+
+/**
+ * WS 连接 / 重连成功后同步服务端在线标记（POST /user/online）。
+ * 登录时后端已置在线，但重连后需要恢复；失败不影响 WS 本身。
+ */
+function reportOnline() {
+  try {
+    const { request } = require('./request')
+    request({ url: '/user/online', method: 'POST', showError: false }).catch(() => {})
+  } catch (_) {}
 }
 
 /** 指数退避：5s → 10s → 20s → 30s 封顶，无限重试（重新连上后计数清零） */
@@ -192,6 +189,8 @@ function handleFrame(raw, task) {
     }, HEARTBEAT_INTERVAL)
     // 重连后恢复全部订阅
     Object.keys(subscriptions).forEach(dest => doSubscribe(dest, task))
+    // 首次连接 / 重连成功都同步在线状态（退出登录时由 session.logout 调 /user/offline）
+    reportOnline()
   } else if (frame.command === 'MESSAGE') {
     const dest = frame.headers['destination'] || frame.headers['Destination']
     const cb = subscriptions[dest]
@@ -326,15 +325,6 @@ function subscribeNotifications(callback) {
     const content = contents[msg.type] || msg.message || ''
     wx.showModal({ title, content, showCancel: false })
 
-    notificationList.push({
-      title,
-      content,
-      time: formatDateTime(new Date()),
-      type: msg.type,
-      bookingId: msg.bookingId
-    })
-    saveNotifications()
-
     // 自动刷新当前页面的数据 / 通知 / 未读
     try {
       const pages = getCurrentPages() || []
@@ -368,17 +358,6 @@ function subscribeNotifications(callback) {
   subscribe(destination, notify)
 }
 
-function getNotifications() {
-  return notificationList.slice().reverse()
-}
-
-function clearNotifications() {
-  notificationList = []
-  try {
-    wx.setStorageSync('notifications', [])
-  } catch (_) {}
-}
-
 module.exports = {
   connect,
   disconnect,
@@ -387,8 +366,6 @@ module.exports = {
   subscribe,
   unsubscribe,
   subscribeNotifications,
-  getNotifications,
-  clearNotifications,
   // 供自动化测试/静态检查观察内部状态
   _getState: () => ({ socketTask, stompConnected, reconnectAttempts })
 }

@@ -35,7 +35,7 @@ function homePage(role) {
   return ROLE_HOME[role] || '/pages/login/login'
 }
 
-/** 只清理本地会话数据（含 websocket 本地通知缓存），不动服务端 */
+/** 只清理本地会话数据（含历史版本遗留的 notifications 本地缓存键），不动服务端 */
 function clearSessionStorage() {
   SESSION_KEYS.forEach(key => {
     try {
@@ -47,7 +47,12 @@ function clearSessionStorage() {
   } catch (_) {}
 }
 
-function disconnectSocket() {
+/**
+ * 统一会话重置：清本地会话数据 + 断开 WS 并重置其 state/timers/subscriptions。
+ * 用于登出、401/1004/1005 失效、登录切换账号、登录页校验失败等所有需要“换会话”的场景。
+ */
+function resetSession() {
+  clearSessionStorage()
   try {
     const ws = require('./websocket')
     ws.disconnect()
@@ -59,8 +64,7 @@ function disconnectSocket() {
  * 已经在登录页时只清理会话，不再跳转，避免循环。
  */
 function forceReLogin(reason) {
-  clearSessionStorage()
-  disconnectSocket()
+  resetSession()
   if (loggingOut) return
 
   let pages = []
@@ -89,7 +93,8 @@ function forceReLogin(reason) {
 }
 
 /**
- * 退出登录：调用 POST /auth/logout（失败也继续）→ 清 storage → 断 WS → reLaunch 登录页。
+ * 退出登录：POST /user/offline（失败忽略）→ POST /auth/logout（失败也继续）
+ * → resetSession（清 storage + 断 WS/重置订阅/定时器）→ reLaunch 登录页。
  * 返回 Promise 便于页面按需等待。
  */
 function logout() {
@@ -101,8 +106,7 @@ function logout() {
       if (finished) return
       finished = true
       if (fallbackTimer) clearTimeout(fallbackTimer)
-      clearSessionStorage()
-      disconnectSocket()
+      resetSession()
       loggingOut = false
       redirecting = false
       wx.reLaunch({
@@ -113,18 +117,26 @@ function logout() {
 
     loggingOut = true
     // 后端不可达 / 挂起时的兜底，保证用户一定能退出
-    fallbackTimer = setTimeout(finish, 3000)
+    fallbackTimer = setTimeout(finish, 3200)
 
     try {
       const { request } = require('./request')
+      // 先标离线（需有效 token，失败忽略），再调登出吊销 token（失败也继续）
       request({
+        url: '/user/offline',
+        method: 'POST',
+        isAuth: true,
+        showError: false,
+        skipAuthRedirect: true,
+        timeout: 1000
+      }).catch(() => {}).then(() => request({
         url: '/auth/logout',
         method: 'POST',
         isAuth: true,
         showError: false,
         skipAuthRedirect: true,
-        timeout: 2000
-      }).then(finish, finish)
+        timeout: 1800
+      })).then(finish, finish)
     } catch (_) {
       finish()
     }
@@ -155,6 +167,7 @@ module.exports = {
   getRole,
   homePage,
   clearSessionStorage,
+  resetSession,
   forceReLogin,
   logout,
   checkRole,

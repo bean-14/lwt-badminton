@@ -58,7 +58,7 @@ Page({
       try { wx.setStorageSync('userInfo', info || {}) } catch (_) {}
       const home = session.homePage(infoRole)
       if (home === '/pages/login/login') {
-        session.clearSessionStorage()
+        session.resetSession()
         return
       }
       wx.reLaunch({ url: home })
@@ -67,8 +67,7 @@ Page({
       // 401/1004/1005 已由 request 统一清理并回登录页（当前就在登录页，不会重复跳）
       if (err && err.unauthorized) return
       // 其他失败（网络/服务异常）：清会话留在登录页，避免登录页 + 旧 token 的状态残留
-      session.clearSessionStorage()
-      try { ws.disconnect() } catch (_) {}
+      session.resetSession()
       wx.showToast({ title: '登录状态已失效，请重新登录', icon: 'none' })
     })
   },
@@ -101,11 +100,8 @@ Page({
         wx.showToast({ title: '账号角色异常，无法登录', icon: 'none' })
         return
       }
-      // 切换账号前先断开旧连接、清除旧通知缓存与旧会话
-      try {
-        ws.disconnect()
-        ws.clearNotifications()
-      } catch (_) {}
+      // 切换账号前统一重置旧会话：清 storage + 断开并重置 WS（含旧订阅/定时器）
+      session.resetSession()
       wx.setStorageSync('token', res.token)
       wx.setStorageSync('userId', res.userId)
       wx.setStorageSync('userType', role)

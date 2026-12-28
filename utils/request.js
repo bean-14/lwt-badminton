@@ -33,8 +33,8 @@ function resolveErrorMessage(body, statusCode) {
   if (code !== undefined && ERROR_MESSAGES[code]) return ERROR_MESSAGES[code]
   if (statusCode && statusCode >= 500) return '服务器繁忙，请稍后重试'
   if (code === 500 || /^system error$/i.test(msg)) return '服务器繁忙，请稍后重试'
-  if (msg && !/^forbidden$/i.test(msg)) return msg
   if (statusCode === 403 || /^forbidden$/i.test(msg)) return '无权限访问'
+  // 走到这里说明 msg 不是中文且未命中映射：不直接把后端英文原文暴露给用户
   return '请求失败，请稍后重试'
 }
 

@@ -36,12 +36,13 @@ lwt-badminton-wechat/
 
 ```js
 // utils/config.js
-const BASE_URL = 'http://172.20.10.9:8080'
+const BASE_URL = 'http://172.22.149.103:8080'
 ```
 
-- **当前值**：`http://172.20.10.9:8080` 是真机调试用的电脑局域网 IP；换网络/IP 后需同步修改。
+- **当前值（2026-12-28）**：`http://172.22.149.103:8080` 是当前电脑以太网（SCAUNET）的局域网 IP；**换网络/IP 后需用 `ipconfig` 查新 IP 同步修改**（此前 `172.20.10.9` 是旧热点地址，已不可达，会导致 `ERR_CONNECTION_TIMED_OUT`）。
 - **开发者工具（与后端同机）**：可继续用该局域网 IP，也可改回 `http://localhost:8080`；需在「详情 → 本地设置」勾选「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」（`project.private.config.json` 已设 `urlCheck: false`，换机器/丢失该文件时手动勾选）。
 - **真机调试**：`BASE_URL` 填电脑局域网 IP，手机与电脑同一 Wi-Fi，并勾选上面的「不校验合法域名」。
+- **排查连接超时**：先用电脑浏览器/`Test-NetConnection` 访问 `http://<BASE_URL>/auth/login` 或 `Test-NetConnection <电脑IP> -Port 8080`；8080 后端必须正在运行，Windows 防火墙放行 TCP 8080（本机已有规则 `LWT backend 8080`，Domain/Private/Public 均允许）；手机与电脑必须处于同一网络（当前 SCAUNET 为 172.22.x；如连手机热点，IP 会变成 172.20.10.x，需要重新查 IP 并改 `BASE_URL`）。
 - **体验版 / 正式版**：`BASE_URL` 改为已备案、已在小程序后台配置为 **request 合法域名** 的 `https://` 地址；WebSocket 地址由 `BASE_URL` 自动推导（`http → ws`、`https → wss`），同一域名需同时配置为 **socket 合法域名**。`http/ws + IP` 仅用于本地调试，不能用于发布。
 
 > 微信订阅消息 / 真实 AppID 对接暂未实现：通知通过 WebSocket + 站内通知落库，小程序端不调用 `wx.requestSubscribeMessage`。`project.config.json` 中的 AppID 与线上域名需按实际环境替换。

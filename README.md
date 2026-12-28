@@ -24,7 +24,7 @@ lwt-badminton-wechat/
 └── README.md
 ```
 
-> 旧调试页 `pages/logs` 与旧工具 `formatTime` 已删除（未注册、无引用）；通知不再维护本地缓存，统一以服务端 `GET /notifications` 为准。
+> 旧调试页 `pages/logs` 与旧工具 `formatTime` 已删除（未注册、无引用）；通知不再维护本地缓存，列表以服务端 `GET /notifications/page` 为准，未读数以 `GET /notifications/unread-count` 为准。
 
 ## 开发
 
@@ -36,10 +36,10 @@ lwt-badminton-wechat/
 
 ```js
 // utils/config.js
-const BASE_URL = 'http://172.22.149.103:8080'
+const BASE_URL = 'http://172.20.10.9:8080'
 ```
 
-- **当前值**：`http://172.22.149.103:8080` 是真机调试用的电脑局域网 IP；换网络/IP 后需同步修改。
+- **当前值**：`http://172.20.10.9:8080` 是真机调试用的电脑局域网 IP；换网络/IP 后需同步修改。
 - **开发者工具（与后端同机）**：可继续用该局域网 IP，也可改回 `http://localhost:8080`；需在「详情 → 本地设置」勾选「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」（`project.private.config.json` 已设 `urlCheck: false`，换机器/丢失该文件时手动勾选）。
 - **真机调试**：`BASE_URL` 填电脑局域网 IP，手机与电脑同一 Wi-Fi，并勾选上面的「不校验合法域名」。
 - **体验版 / 正式版**：`BASE_URL` 改为已备案、已在小程序后台配置为 **request 合法域名** 的 `https://` 地址；WebSocket 地址由 `BASE_URL` 自动推导（`http → ws`、`https → wss`），同一域名需同时配置为 **socket 合法域名**。`http/ws + IP` 仅用于本地调试，不能用于发布。
@@ -56,17 +56,20 @@ const BASE_URL = 'http://172.22.149.103:8080'
 
 ### 通知
 
-- 通知列表统一来自 `GET /notifications`，收到 WS 推送时只弹窗并刷新页面数据/未读角标，**不再写本地通知缓存**（`notifications` storage 键只在 `resetSession` 时清理历史遗留数据）。
-- 进入通知 Tab（包括从“我的 → 通知中心”）统一走 `openNotifications()`：先 `GET /notifications` 展示列表（用 `createTime` 格式化为 `time`），成功后再 `PUT /notifications/read-all`；`read-all` 失败不会阻断列表，只保留未读角标。
-- 通知列表 `wx:key="id"`；WS 消息到达时：学生刷新当前预约/我的预约与未读；教练刷新当前预约/排课与未读；管理员刷新看板与未读；位于通知 Tab 时直接刷新列表并标已读。
+- **列表真正分页**：三端通知 Tab 统一调用 `GET /notifications/page?pageNum=&pageSize=10`（`requestPage` 解析 `PageHelper`），不再一次拉全量；进入通知 Tab、下拉刷新、WS 刷新、清空后都重置到第 1 页；点击底部「加载更多」按 `notificationPage + 1` 追加，失败保留已加载列表与 `hasMore` 可重试；到底显示「没有更多了」。字段：`notificationList / notificationPage / notificationHasMore / notificationLoading / notificationLoadingMore`。
+- **未读数独立接口**：`checkUnread()` 改调 `GET /notifications/unread-count`（`data` 为数字），`data > 0` 即 `hasUnread=true`，不再为了判断未读拉全量列表；登录后各 Tab 的 `onShow`/切换/业务操作后、WS 收到消息时都会刷新未读数。
+- 进入通知 Tab（包括从“我的 → 通知中心”）统一走 `openNotifications()`：先加载第 1 页展示（`createTime` 格式化为 `time`），成功后再 `PUT /notifications/read-all`；`read-all` 失败不阻断列表，未读角标保留（以 unread-count 为准）；成功后未读角标清零并重新查 unread-count。列表加载失败时不标已读。
+- 清空通知（`DELETE /notifications`）后清空列表、重置分页并刷新未读数。收到 WS 推送时只弹窗并刷新页面数据/未读角标，**不写本地通知缓存**（`notifications` storage 键只在 `resetSession` 时清理历史遗留数据）。
+- 通知列表 `wx:key="id"`；WS 消息到达时：学生刷新当前预约/我的预约与未读；教练刷新当前预约/排课与未读；管理员刷新看板与未读；位于通知 Tab 时重置第一页列表并标已读；`LEAVE_AUTO_APPROVED` 等类型映射不变。
 
 ### 分页
 
-后端列表统一返回 `PageHelper { pageNum, pageSize, total, pages, list }`，默认 `pageSize=10`。小程序统一显式传 `pageSize=100`：
+后端列表统一返回 `PageHelper { pageNum, pageSize, total, pages, list }`，默认 `pageSize=10`。除通知外，其他业务列表使用 `config.js` 的 `PAGE_SIZE=100`；通知列表按 `10` 条/页真正分页：
 
 - `utils/request.js` 提供 `requestPage()`，返回 `{ list, total, pages, pageNum, pageSize, hasMore }`，不再丢弃 `total/pages`；普通 `request()` 保持自动解包 `list`。
 - 学生可预约、我的预约（含“全部日期”）、历史、教练排课/预约、管理员场地/用户均按 100 条/页请求。
 - 我的预约、历史、教练排课/预约、管理员场地/用户提供「加载更多」（历史页同时支持触底）；历史页统计基于**全部已加载记录**，加载更多后重新计算。
+- 通知列表（学生/教练/管理员）按 10 条/页请求 `/notifications/page`，底部「加载更多 / 没有更多了」；未读数单独走 `/notifications/unread-count`，不随列表分页拉取。
 
 ### 体验与健壮性
 
@@ -78,7 +81,9 @@ const BASE_URL = 'http://172.22.149.103:8080'
 
 ## 功能
 
-- **学生**：按日期 / 教练浏览可预约时段并预约（同一排课可多人预约；同一学生同一时间跨教练不可重叠）、我的预约（默认今天，可切“全部日期”，支持取消 / 请假）、上课历史（分页加载）、通知中心、修改昵称、退出。
+- **学生**：按日期 / 教练浏览可预约时段并预约（同一排课可多人预约；同一学生同一时间跨教练不可重叠）、我的预约（默认今天，可切“全部日期”，支持取消 / 请假）、**时段班课**（从“我的预约”页顶部入口卡片或“我的”菜单进入 `pages/slots/slots`：查看可报名时段、意向报名、我的报名、结算前取消报名；报名不扣课时，管理员分配教练成课时才扣 1 课时）、上课历史（分页加载）、通知中心、修改昵称、退出。
+  - 时段班课报名前需要管理员在 Web 管理后台「学员分组」中给你设置组别；未分组会提示联系管理员。
+  - 「时段班课」页面对应的后端接口见根目录 `API.md` 第 13 节；需要启动已包含 slotclass 模块的最新后端（老 jar 需要重新构建并重启）。
 - **教练**：查看启用场地（`GET /coach/venues`）并新增排课、启停 / 删除排课、预约接收 / 拒绝、请假审批（含提前请假 `LEAVE_AUTO_APPROVED`）、通知、修改昵称、退出。
 - **管理员**：看板（已上课预约 / 场地数 / 教练数 / 学生数，柱状图按最大值归一化并降序）、场地管理、用户管理（新增教练 / 学生 / 管理员，密码由后端哈希）、课时充值（1–999 正整数）、统计（`startDate/endDate`，改日期自动重查）、管理员通知中心（WS `/topic/admin/{userId}` + 落库通知）、修改昵称、退出。
 - **实时通知**：`/ws-native` STOMP；订阅 `/topic/student/{id}`、`/topic/coach/{id}`、`/topic/admin/{id}`；断线指数退避重连（5s→10s→20s→30s 封顶，重连成功计数清零）；认证失败 ERROR 帧清会话回登录；重连后自动恢复订阅。

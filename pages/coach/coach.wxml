@@ -153,7 +153,7 @@
   <view wx:elif="{{activeTab === 'notification'}}" class="content">
     <view class="state-box" wx:if="{{notificationList.length === 0}}">
       <text class="state-icon">🔔</text>
-      <text class="state-text">暂无通知</text>
+      <text class="state-text">{{notificationLoading ? '加载中...' : '暂无通知'}}</text>
     </view>
     <view wx:else class="notify-list">
       <view class="notify-card notify-type-{{item.type}}" wx:for="{{notificationList}}" wx:key="id">
@@ -166,6 +166,10 @@
           <text class="notify-time">{{item.time}}</text>
         </view>
       </view>
+      <view wx:if="{{notificationHasMore}}" class="load-more" bindtap="loadMoreNotifications">
+        <text>{{notificationLoadingMore ? '加载中...' : '加载更多'}}</text>
+      </view>
+      <view wx:elif="{{notificationList.length > 0}}" class="no-more">没有更多了</view>
       <button class="clear-btn" bindtap="clearNotifications">清空通知</button>
     </view>
   </view>

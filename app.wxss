@@ -66,3 +66,11 @@ button::after { border: none; }
 .load-more:active {
   opacity: 0.7;
 }
+
+/* 列表“没有更多了”提示 */
+.no-more {
+  text-align: center;
+  padding: 24rpx 0 32rpx;
+  font-size: 24rpx;
+  color: #bbb;
+}

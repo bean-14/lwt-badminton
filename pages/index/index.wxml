@@ -79,6 +79,10 @@
       </picker>
       <view class="all-dates-btn {{myBookingsAll ? 'active' : ''}}" bindtap="showAllBookings">全部日期</view>
     </view>
+    <view class="slot-entry" bindtap="goToSlotClass">
+      <text class="slot-entry-title">🗓️ 时段班课报名</text>
+      <text class="slot-entry-desc">先选时段登记意向，截止后按学员分组自动成班，分配教练时才扣课时 →</text>
+    </view>
     <view wx:if="{{loading}}" class="skel-list">
       <view class="skel-card" wx:for="{{[1,2,3]}}" wx:key="*this">
         <view class="skel-line shimmer" style="width:60%;height:32rpx"></view>
@@ -131,7 +135,7 @@
   <view wx:elif="{{activeTab === 'notification'}}" class="content">
     <view wx:if="{{notificationList.length === 0}}" class="state-box">
       <text class="empty-icon">🔔</text>
-      <text class="empty-text">暂无通知</text>
+      <text class="empty-text">{{notificationLoading ? '加载中...' : '暂无通知'}}</text>
     </view>
     <view wx:else class="notify-list">
       <view class="notify-card notify-type-{{item.type}}" wx:for="{{notificationList}}" wx:key="id">
@@ -144,6 +148,10 @@
           <text class="notify-time">{{item.time}}</text>
         </view>
       </view>
+      <view wx:if="{{notificationHasMore}}" class="load-more" bindtap="loadMoreNotifications">
+        <text>{{notificationLoadingMore ? '加载中...' : '加载更多'}}</text>
+      </view>
+      <view wx:elif="{{notificationList.length > 0}}" class="no-more">没有更多了</view>
     </view>
     <button wx:if="{{notificationList.length > 0}}" class="clear-btn" bindtap="handleClear">清空通知</button>
   </view>
@@ -191,6 +199,15 @@
           <view class="menu-left">
             <text class="menu-icon">📋</text>
             <text class="menu-text">我的预约</text>
+          </view>
+          <view class="menu-right">
+            <text class="menu-arrow">›</text>
+          </view>
+        </view>
+        <view class="menu-item" bindtap="goToSlotClass">
+          <view class="menu-left">
+            <text class="menu-icon">🗓️</text>
+            <text class="menu-text">时段班课</text>
           </view>
           <view class="menu-right">
             <text class="menu-arrow">›</text>

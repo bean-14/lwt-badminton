@@ -4,6 +4,9 @@ const session = require('../../utils/session')
 const { normalizeNotifications, parseTimeToMinutes } = require('../../utils/util')
 
 const ACTIVE_BOOKING_STATUSES = ['pending', 'confirmed', 'leave_pending']
+// 通知列表按 10 条/页真正分页（Phase A 契约：/notifications/page，pageSize 1..100）。
+// 其它业务列表仍使用 config 中的 PAGE_SIZE（当前 100），这里不改 config.js。
+const NOTIFICATION_PAGE_SIZE = 10
 
 /**
  * 两个 HH:mm / HH:mm:ss 时间段是否重叠（端点相接不算重叠）。
@@ -45,6 +48,10 @@ Page({
     myBookingsAll: false,
     // notification tab
     notificationList: [],
+    notificationPage: 1,
+    notificationHasMore: false,
+    notificationLoading: false,
+    notificationLoadingMore: false,
     // profile tab
     userInfo: {},
     hoursDisplay: '--',
@@ -63,13 +70,16 @@ Page({
     }
   },
 
-  onLoad() {
+  onLoad(options) {
     if (!session.checkRole('student')) {
       this._blocked = true
       return
     }
     wx.hideHomeButton()
-    this.setData({ currentDate: todayStr() })
+    this.setData({
+      currentDate: todayStr(),
+      activeTab: options && options.tab === 'my-bookings' ? 'my-bookings' : 'booking'
+    })
     this.loadCoaches()
   },
 
@@ -107,10 +117,12 @@ Page({
   },
 
   // ====== 未读检查 ======
+  /** 未读数走轻量接口，不再为了判断未读拉全量通知列表 */
   checkUnread() {
-    request({ url: '/notifications' }).then(list => {
-      const hasUnread = (Array.isArray(list) ? list : []).some(n => !n.isRead)
-      this.setData({ hasUnread })
+    return request({ url: '/notifications/unread-count' }).then(count => {
+      const unread = Number(count) || 0
+      this.setData({ hasUnread: unread > 0 })
+      return unread
     }).catch(() => {})
   },
 
@@ -371,28 +383,81 @@ Page({
 
   // ====== 通知 ======
   /**
-   * 先拉列表并展示，再调 read-all 标已读；read-all 失败不会阻断列表，只保留未读角标。
+   * 分页加载通知列表：
+   * - reset !== false：请求第 1 页并重置列表（进入通知 Tab / 下拉刷新 / WS 刷新 / 清空后）；
+   * - reset === false：按 notificationPage + 1 追加下一页（加载更多）。
+   * 返回 Promise<Array|null>：成功返回本次新增的归一化通知，失败返回 null；
+   * 请求序号防止“加载更多”与重置并发时旧响应覆盖新列表。
    */
-  loadNotificationList(markRead) {
-    return request({ url: '/notifications' }).then(list => {
-      const normalized = normalizeNotifications(list)
-      const hasUnread = normalized.some(n => !n.isRead)
-      this.setData({ notificationList: normalized })
-      if (markRead) {
-        request({ url: '/notifications/read-all', method: 'PUT' }).then(() => {
-          this.setData({ hasUnread: false })
-        }).catch(() => {
-          this.setData({ hasUnread })
-        })
-      } else {
-        this.setData({ hasUnread })
-      }
+  loadNotificationList(reset) {
+    const isReset = reset !== false
+    if (!isReset && (this.data.notificationLoading || this.data.notificationLoadingMore || !this.data.notificationHasMore)) {
+      return Promise.resolve(null)
+    }
+    if (isReset) {
+      this._notificationSeq = (this._notificationSeq || 0) + 1
+    } else if (!this._notificationSeq) {
+      this._notificationSeq = 1
+    }
+    const seq = this._notificationSeq
+    const nextPage = isReset ? 1 : (this.data.notificationPage || 1) + 1
+    if (isReset) {
+      this.setData({ notificationLoading: true, notificationLoadingMore: false })
+    } else {
+      this.setData({ notificationLoadingMore: true })
+    }
+    return requestPage({
+      url: '/notifications/page',
+      data: { pageNum: nextPage, pageSize: NOTIFICATION_PAGE_SIZE }
+    }).then(page => {
+      if (this._notificationSeq !== seq) return null
+      const normalized = normalizeNotifications(page.list)
+      const list = isReset ? normalized : this.data.notificationList.concat(normalized)
+      this.setData({
+        notificationList: list,
+        notificationPage: page.pageNum,
+        notificationHasMore: !!page.hasMore,
+        notificationLoading: false,
+        notificationLoadingMore: false
+      })
       return normalized
-    }).catch(() => [])
+    }).catch(() => {
+      if (this._notificationSeq !== seq) return null
+      this.setData({ notificationLoading: false, notificationLoadingMore: false })
+      return null
+    })
   },
 
+  /** 加载更多通知（失败保留当前列表与 hasMore，可再次点击重试） */
+  loadMoreNotifications() {
+    return this.loadNotificationList(false)
+  },
+
+  /**
+   * 通知列表加载成功后再标已读；read-all 失败不阻断列表，未读角标保留。
+   * 无论成功失败都以 /notifications/unread-count 刷新角标（成功时先清零）。
+   */
+  markNotificationsRead() {
+    return request({ url: '/notifications/read-all', method: 'PUT' }).then(() => {
+      this.setData({ hasUnread: false })
+      this.checkUnread()
+      return true
+    }).catch(() => {
+      this.checkUnread()
+      return false
+    })
+  },
+
+  /** 进入通知 Tab（含“我的→通知中心”）：重置第一页并展示，然后再标已读 */
   openNotifications() {
-    return this.loadNotificationList(true)
+    return this.loadNotificationList(true).then(list => {
+      if (list === null) {
+        // 列表请求失败：不标已读，保留未读角标
+        this.checkUnread()
+        return []
+      }
+      return this.markNotificationsRead()
+    })
   },
 
   handleClear() {
@@ -403,7 +468,15 @@ Page({
         if (res.confirm) {
           request({ url: '/notifications', method: 'DELETE' }).then(() => {
             wx.showToast({ title: '已清空', icon: 'success' })
-            this.loadNotificationList(false)
+            // 清空后重置列表并同步未读数
+            this.setData({
+              notificationList: [],
+              notificationPage: 1,
+              notificationHasMore: false,
+              hasUnread: false
+            })
+            this.loadNotificationList(true)
+            this.checkUnread()
           }).catch(() => {})
         }
       }
@@ -467,6 +540,10 @@ Page({
     wx.navigateTo({ url: '/pages/history/history' })
   },
 
+  goToSlotClass() {
+    wx.navigateTo({ url: '/pages/slots/slots' })
+  },
+
   handleLogout() {
     wx.showModal({
       title: '退出登录',
@@ -489,7 +566,8 @@ Page({
       if (this.data.activeTab === 'my-bookings') this.loadMyBookings()
     }
     if (this.data.activeTab === 'notification') {
-      this.loadNotificationList(true)
+      // 在通知 Tab 收到 WS：重置第一页列表 + 标已读 + 刷新未读
+      this.openNotifications()
     } else {
       this.checkUnread()
     }
@@ -506,7 +584,8 @@ Page({
     } else if (this.data.activeTab === 'notification') {
       this.openNotifications()
     }
-    this.checkUnread()
+    // 通知 Tab 的 openNotifications 已负责 read-all 与未读刷新，避免并发覆盖
+    if (this.data.activeTab !== 'notification') this.checkUnread()
     wx.stopPullDownRefresh()
   }
 })

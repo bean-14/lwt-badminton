@@ -10,6 +10,7 @@ import edu.scau.mis.lwt.mapper.BookingMapper;
 import edu.scau.mis.lwt.mapper.CoachScheduleMapper;
 import edu.scau.mis.lwt.pojo.dto.AdminUserDTO;
 import edu.scau.mis.lwt.pojo.dto.RechargeDTO;
+import edu.scau.mis.lwt.pojo.dto.ResetPasswordDTO;
 import edu.scau.mis.lwt.pojo.entity.Booking;
 import edu.scau.mis.lwt.pojo.entity.SysUser;
 import edu.scau.mis.lwt.pojo.entity.Venue;
@@ -156,6 +157,41 @@ public class AdminController extends BaseController {
     @PostMapping("/user")
     public Result<Void> addUser(@RequestBody AdminUserDTO user) {
         sysUserService.createUser(user);
+        return Result.ok();
+    }
+
+    /**
+     * 启用/禁用用户（管理员）
+     * 不能禁用当前登录账号或最后一个管理员；禁用后旧 token 立即失效
+     */
+    @PutMapping("/user/{id}/status")
+    public Result<Void> updateUserStatus(@RequestAttribute("userId") Long operatorId,
+                                         @PathVariable Long id,
+                                         @RequestParam boolean enable) {
+        sysUserService.updateUserStatus(operatorId, id, enable);
+        return Result.ok();
+    }
+
+    /**
+     * 修改用户角色（管理员）
+     * 不能修改自己或最后一个管理员的角色；修改后旧 token 立即失效
+     */
+    @PutMapping("/user/{id}/role")
+    public Result<Void> updateUserRole(@RequestAttribute("userId") Long operatorId,
+                                       @PathVariable Long id,
+                                       @RequestParam String userType) {
+        sysUserService.updateUserRole(operatorId, id, userType);
+        return Result.ok();
+    }
+
+    /**
+     * 重置用户密码（管理员）
+     * 新密码 6-32 位；重置后旧密码与旧 token 立即失效
+     */
+    @PutMapping("/user/{id}/password")
+    public Result<Void> resetUserPassword(@PathVariable Long id,
+                                          @RequestBody ResetPasswordDTO dto) {
+        sysUserService.resetPassword(id, dto == null ? null : dto.getPassword());
         return Result.ok();
     }
 

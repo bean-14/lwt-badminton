@@ -425,6 +425,22 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
             if (refunded == 0) {
                 throw new BusinessException(404, "用户不存在，无法退还课时");
             }
+            // 提前请假自动同意：事务提交后通知对应教练与管理员
+            Long coachId = booking.getCoachId();
+            Long sid = studentId;
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            try {
+                                SysUser student = sysUserMapper.selectById(sid);
+                                String studentName = student != null ? student.getNickname() : "未知";
+                                notificationService.notifyLeaveAutoApproved(coachId, bookingId, studentName);
+                            } catch (Exception e) {
+                                log.warn("WebSocket push for early leave failed", e);
+                            }
+                        }
+                    });
         } else {
             // 当天请假：进入待审批；过期不退款（产品决策）
             boolean updated = update(new LambdaUpdateWrapper<Booking>()

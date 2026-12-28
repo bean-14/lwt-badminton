@@ -133,6 +133,24 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    public void notifyLeaveAutoApproved(Long coachId, Long bookingId, String studentName) {
+        String title = "学生提前请假";
+        String content = "学生 " + studentName + " 已提前请假，课程已取消并退还 1 课时";
+        Map<String, Object> message = new HashMap<>();
+        message.put("type", "LEAVE_AUTO_APPROVED");
+        message.put("bookingId", bookingId);
+        message.put("studentName", studentName);
+        message.put("title", title);
+        message.put("message", content);
+        message.put("timestamp", System.currentTimeMillis());
+        messagingTemplate.convertAndSend("/topic/coach/" + coachId, message);
+        saveNotification(coachId, "LEAVE_AUTO_APPROVED", title, content, bookingId);
+        notifyAdmins("LEAVE_AUTO_APPROVED", title, content, bookingId,
+                Map.of("studentName", studentName));
+        log.info("WebSocket pushed to coach {} and admins: early leave booking {}", coachId, bookingId);
+    }
+
+    @Override
     public void notifyStudentLeaveApproved(Long studentId, Long bookingId) {
         Map<String, Object> message = new HashMap<>();
         message.put("type", "LEAVE_APPROVED");

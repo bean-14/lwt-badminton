@@ -61,6 +61,11 @@ public interface NotificationService {
     void notifyCoachLeaveRequest(Long coachId, Long bookingId, String studentName);
 
     /**
+     * 学生提前请假（自动同意、已取消并退课时）：通知对应教练 + 所有启用管理员
+     */
+    void notifyLeaveAutoApproved(Long coachId, Long bookingId, String studentName);
+
+    /**
      * 推送请假批准通知给学员（WebSocket）
      * 教练同意请假时调用。
      */

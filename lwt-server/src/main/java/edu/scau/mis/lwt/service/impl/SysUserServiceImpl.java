@@ -1,6 +1,7 @@
 package edu.scau.mis.lwt.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import edu.scau.mis.lwt.common.exception.BusinessException;
 import edu.scau.mis.lwt.common.exception.ErrorCode;
@@ -34,8 +35,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     /** 与 JwtInterceptor 中的会话 key 保持一致 */
     private static final String USER_TOKEN_PREFIX = "user:token:";
     private static final String USER_ONLINE_PREFIX = "user_online:";
-    /** 登录令牌有效期（小时），与 jwt.expiration / 前端 Web 登录有效期保持一致 */
-    private static final int TOKEN_TTL_HOURS = 6;
+    /** 登录令牌有效期（小时），与 jwt.expiration / 前端 Web 登录有效期保持一致（24h） */
+    private static final int TOKEN_TTL_HOURS = 24;
 
     /** 允许自助注册的角色：管理员只能由初始化数据或后台创建 */
     private static final Set<String> SELF_REGISTER_ROLES = Set.of("student", "coach");
@@ -162,6 +163,83 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(SysUser::getUsername, username);
         return count(wrapper) > 0;
+    }
+
+    private long countActiveAdmins() {
+        return count(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUserType, "admin")
+                .eq(SysUser::getStatus, 1));
+    }
+
+    @Override
+    @Transactional
+    public void updateUserStatus(Long operatorId, Long userId, boolean enable) {
+        SysUser user = getById(userId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_EXIST);
+        }
+        if (!enable) {
+            if (userId.equals(operatorId)) {
+                throw new BusinessException(400, "不能禁用当前登录账号");
+            }
+            if ("admin".equals(user.getUserType())
+                    && user.getStatus() != null && user.getStatus() == 1
+                    && countActiveAdmins() <= 1) {
+                throw new BusinessException(400, "不能禁用最后一个管理员");
+            }
+        }
+        update(new LambdaUpdateWrapper<SysUser>()
+                .eq(SysUser::getId, userId)
+                .set(SysUser::getStatus, enable ? 1 : 0));
+        if (!enable) {
+            // 禁用后立刻吊销会话并清在线标记（配合 UserSessionValidator 双重保证）
+            logout(userId);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void updateUserRole(Long operatorId, Long userId, String userType) {
+        if (!StringUtils.hasText(userType) || !ADMIN_CREATED_ROLES.contains(userType)) {
+            throw new BusinessException(400, "userType 仅支持 student / coach / admin");
+        }
+        SysUser user = getById(userId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_EXIST);
+        }
+        if (userId.equals(operatorId)) {
+            throw new BusinessException(400, "不能修改自己的角色");
+        }
+        if (userType.equals(user.getUserType())) {
+            return;
+        }
+        if ("admin".equals(user.getUserType())
+                && user.getStatus() != null && user.getStatus() == 1
+                && countActiveAdmins() <= 1) {
+            throw new BusinessException(400, "不能修改最后一个管理员的角色");
+        }
+        update(new LambdaUpdateWrapper<SysUser>()
+                .eq(SysUser::getId, userId)
+                .set(SysUser::getUserType, userType));
+        // 角色变化后旧 token 的 userType 不再匹配；删除旧会话强制重新登录
+        logout(userId);
+    }
+
+    @Override
+    @Transactional
+    public void resetPassword(Long userId, String newPassword) {
+        if (!StringUtils.hasText(newPassword) || newPassword.length() < 6 || newPassword.length() > 32) {
+            throw new BusinessException(400, "密码长度需为 6-32 个字符");
+        }
+        SysUser user = getById(userId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_EXIST);
+        }
+        update(new LambdaUpdateWrapper<SysUser>()
+                .eq(SysUser::getId, userId)
+                .set(SysUser::getPassword, hashPassword(newPassword)));
+        // 重置密码后强制旧会话下线
+        logout(userId);
     }
 
     @Override

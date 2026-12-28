@@ -141,13 +141,13 @@ const authInfo = await evaluate(`(() => {
   } catch (e) { return { error: String(e) }; }
 })()`);
 const cookieTtlH = authInfo && authInfo.expires ? (authInfo.expires - authInfo.now) / 3600000 : -1;
-check('Web 登录 Cookie 有效期约 6 小时', cookieTtlH > 5.8 && cookieTtlH <= 6.1, `ttl=${cookieTtlH.toFixed(2)}h`);
+check('Web 登录 Cookie 有效期约 24 小时', cookieTtlH > 23.8 && cookieTtlH <= 24.1, `ttl=${cookieTtlH.toFixed(2)}h`);
 let jwtTtl = -1;
 try {
   const payload = JSON.parse(Buffer.from(authInfo.token.split('.')[1], 'base64url').toString('utf8'));
   jwtTtl = payload.exp - payload.iat;
 } catch {}
-check('JWT 有效期 6 小时（exp-iat=21600s）', jwtTtl === 21600, `ttl=${jwtTtl}s`);
+check('JWT 有效期 24 小时（exp-iat=86400s）', jwtTtl === 86400, `ttl=${jwtTtl}s`);
 check('登录后 WebSocket 已连接 /ws-native', events.webSockets.some(u => u.includes('/ws-native')), JSON.stringify(events.webSockets));
 
 console.log('\n=== 2. 管理端各页面 + 分页 ===');
@@ -215,6 +215,8 @@ check('用户管理表格有数据', s.rows > 0, `rows=${s.rows}`);
 const pager2 = await evaluate(`(() => { const el = document.querySelector('.el-pagination'); return el ? { text: el.innerText.replace(/\\s+/g,' ').trim().slice(0,120), total: el.querySelector('.el-pagination__total')?.innerText } : null; })()`);
 check('用户管理存在分页控件', !!pager2, JSON.stringify(pager2));
 console.log('  pager=' + JSON.stringify(pager2));
+const userActions = await evaluate(`(() => { const t = document.body.innerText || ''; return { reset: /重置密码/.test(t), disable: /禁用/.test(t), role: /转为学生|转为教练/.test(t) }; })()`);
+check('用户管理提供 禁用/启用、重置密码、修改角色 操作', userActions.reset && userActions.disable && userActions.role, JSON.stringify(userActions));
 drainErrors('users-pagination');
 const nextU = await evaluate(`(() => { const b = document.querySelector('.el-pagination .btn-next'); if (!b) return { no: true }; if (b.disabled) return { disabled: true }; b.click(); return { clicked: true }; })()`);
 if (nextU && nextU.clicked) {

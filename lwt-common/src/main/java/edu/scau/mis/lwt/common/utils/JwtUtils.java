@@ -27,7 +27,7 @@ public class JwtUtils {
     private final long expiration;
 
     public JwtUtils(@Value("${jwt.secret}") String secret,
-                    @Value("${jwt.expiration:21600000}") long expiration) {
+                    @Value("${jwt.expiration:86400000}") long expiration) {
         if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalArgumentException("jwt.secret 至少需要 32 字节，请通过 JWT_SECRET 配置");
         }

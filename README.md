@@ -76,7 +76,7 @@ mysql -u root -p < sql/schema.sql
 | `DB_USERNAME` | `root` | MySQL 用户 |
 | `DB_PASSWORD` | `123456` | MySQL 密码（请按本机实际设置） |
 | `JWT_SECRET` | 内置开发密钥 | JWT 签名密钥，**生产必须配置 ≥32 字节随机值** |
-| `JWT_EXPIRATION` | `21600000` | JWT 有效期（毫秒，默认 **6h**；Web 端 Cookie / Redis 会话同步为 6h） |
+| `JWT_EXPIRATION` | `86400000` | JWT 有效期（毫秒，默认 **24h**；Web 端 Cookie / Redis 会话同步为 24h） |
 
 **本机开箱即用（推荐）**：`application.yml` 默认激活 `local` profile，会读取同目录下被 `.gitignore` 忽略的 `application-local.yml`。
 本机已经创建该文件（写入本机 MySQL 口令），所以**直接启动即可，不需要手动设置 `DB_PASSWORD`**。
@@ -89,7 +89,7 @@ mysql -u root -p < sql/schema.sql
 
 依赖的中间件需提前启动：**MySQL 8、Redis（默认 localhost:6379）、RabbitMQ（默认 guest/guest，localhost:5672）**。
 登录会把会话令牌写入 Redis（`user:token:{userId}`），退出登录会吊销；Redis 不可用会导致登录/鉴权失败。
-Web 端登录令牌有效期 **6 小时**：后端 JWT 过期时间、Redis 会话 TTL、前端 Cookie/本地过期时间保持一致；过期后请求返回 401，前端自动清会话并跳转登录页。
+Web 端与小程序登录令牌有效期均为 **24 小时**：后端 JWT 过期时间、Redis 会话 TTL、前端 Cookie/本地过期时间保持一致；过期后请求返回 401，前端自动清会话并跳转登录页。
 
 ## 运行
 
@@ -131,12 +131,12 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - Auth：`POST /auth/login`、`POST /auth/register`（student/coach）、`POST /auth/logout`、`GET /auth/info`（需登录）、`POST /auth/profile`
 - Student：`GET /student/schedules|bookings|history`（分页 `PageHelper`）、`POST /student/book/{scheduleId}`、`POST /student/cancel/{bookingId}`、`POST /student/leave/{bookingId}?reason=`、`GET /student/coaches`、`GET /student/info`
 - Coach：`GET /coach/venues`、`POST /coach/schedule`、`GET /coach/schedules|bookings`（分页）、`PUT /coach/schedule/{id}/toggle?enable=`、`DELETE /coach/schedule/{id}`（归属校验+有效预约拦截）、`POST /coach/confirm/{id}`、`POST /coach/reject/{id}`、`POST /coach/handle-leave/{id}?action=approve|reject`
-- Admin：`GET /admin/venues|coaches|students`（分页）、`POST/PUT /admin/venue`、`DELETE /admin/venue/{id}`、`POST /admin/user`（自动哈希）、`POST /admin/recharge`（1–999）、`GET /admin/dashboard`、`GET /admin/stats/venue|coach|student`（仅 `completed`）
+- Admin：`GET /admin/venues|coaches|students`（分页）、`POST/PUT /admin/venue`、`DELETE /admin/venue/{id}`、`POST /admin/user`（自动哈希）、`PUT /admin/user/{id}/status?enable=`、`PUT /admin/user/{id}/role?userType=`、`PUT /admin/user/{id}/password`、`POST /admin/recharge`（1–999）、`GET /admin/dashboard`、`GET /admin/stats/venue|coach|student`（仅 `completed`）
 - 通知：`GET /notifications`、`PUT /notifications/read/{id}`（归属校验）、`PUT /notifications/read-all`、`DELETE /notifications`
 - 在线状态：`POST /user/online`、`POST /user/offline`
 - WebSocket：STOMP 原生端点 `/ws-native`（Web/小程序均用此端点；`/ws` 为 SockJS 兼容端点）
   - 学生 `/topic/student/{id}`、教练 `/topic/coach/{id}`、管理员 `/topic/admin/{id}`；CONNECT 需 `Authorization: Bearer <token>`；只允许订阅自己的频道，禁止客户端向 `/topic/**` 发送消息
-  - 消息类型：`BOOKING_NEW`、`BOOKING_CONFIRMED`、`BOOKING_REJECTED`、`LEAVE_NEW`、`LEAVE_APPROVED`、`LEAVE_REJECTED`
+- 消息类型：`BOOKING_NEW`、`BOOKING_CONFIRMED`、`BOOKING_REJECTED`、`LEAVE_NEW`、`LEAVE_AUTO_APPROVED`、`LEAVE_APPROVED`、`LEAVE_REJECTED`
 
 ### 分页结构
 

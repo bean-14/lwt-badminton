@@ -37,6 +37,23 @@ public interface SysUserService extends IService<SysUser> {
     void createUser(AdminUserDTO adminUserDTO);
 
     /**
+     * 启用/禁用用户（管理员）
+     * @param operatorId 当前管理员ID（不能禁用自己/最后一个管理员）
+     */
+    void updateUserStatus(Long operatorId, Long userId, boolean enable);
+
+    /**
+     * 修改用户角色（管理员）
+     * @param operatorId 当前管理员ID（不能改自己的角色/最后一个管理员的角色）
+     */
+    void updateUserRole(Long operatorId, Long userId, String userType);
+
+    /**
+     * 重置用户密码（管理员）；重置后该用户旧 token 立即失效
+     */
+    void resetPassword(Long userId, String newPassword);
+
+    /**
      * 退出登录：吊销当前用户的服务端会话令牌并清除在线标记
      */
     void logout(Long userId);

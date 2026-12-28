@@ -186,7 +186,9 @@ $env:LWT_CDP_URL = 'http://127.0.0.1:9231'
 node scripts/ui-smoke.mjs
 ```
 
-最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**；2026-12-28 复跑 UI 冒烟 **40/40 通过**（含 24h 令牌、WS 连接、刷新保持当前页、看板三图表、用户管理操作按钮、篡改 localStorage 角色被拦截）。
+最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**；2026-12-28 复跑 UI 冒烟 **44/44 通过**（含 24h 令牌、WS 连接、刷新保持当前页、看板三图表、用户管理操作按钮、篡改 localStorage 角色被拦截、课时充值全量学生列表、学生欢迎页统计）。
+
+> 2026-12-28 补充：课时充值/欢迎页的全量数据改用 `fetchAllPages`（每页 100 循环），修复后端 pageSize 上限 100 后的 `pageSize 不能超过 100`；开发 checker 关闭 `vueTsc`（保留 `typescript`/eslint），避免 vue-tsc 2.0.29 watch 模式的 `[vue-tsc] __VLS_* 冲突` 误报，SFC 类型检查使用 `pnpm typecheck`。详见 `review/fix-vuetsc-pagesize-2026-12-28.md`。
 
 - Web 前端：`pnpm typecheck`（`tsc --noEmit && vue-tsc --noEmit --skipLibCheck`）通过；`pnpm exec vite build` 通过。
 - 小程序：全部 JS `node --check` 通过（未在微信开发者工具/真机运行）。

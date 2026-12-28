@@ -188,6 +188,17 @@ check(
 const dashIssues = drainErrors('dashboard-charts');
 check('看板图表渲染无控制台异常/失败请求', dashIssues === 0, `issues=${dashIssues}`);
 
+console.log('\n=== 2.2 课时充值页：全量学生列表（分页循环，不传 pageSize=1000） ===');
+await navigate(BASE + '/#/admin/recharge', 3000);
+const rechargeInfo = await evaluate(`(() => { const text = (document.body.innerText || '').replace(/\\s+/g, ' '); return { rows: document.querySelectorAll('.el-table__body-wrapper tbody tr').length, text: text.slice(0, 500) }; })()`);
+check(
+  '课时充值页学生列表正常加载（>0 行，无 pageSize/获取学生列表失败提示）',
+  rechargeInfo.rows > 0 && !/pageSize|获取学生列表失败|请求失败/.test(rechargeInfo.text),
+  `rows=${rechargeInfo.rows} text=${(rechargeInfo.text || '').slice(0, 160)}`
+);
+const rechargeIssues = drainErrors('recharge-page');
+check('课时充值页无控制台异常/失败请求', rechargeIssues === 0, `issues=${rechargeIssues}`);
+
 // 分页交互：场地管理（5 条时应有分页但仅 1 页）；用户管理
 console.log('\n=== 3. 分页控件交互 ===');
 await navigate(BASE + '/#/admin/venues', 2600);
@@ -265,6 +276,14 @@ for (const [hash, name] of [['#/student/schedules', '可预约时段'], ['#/stud
   const issues = drainErrors(name);
   check(`学生端 ${name} 无控制台异常/失败请求`, issues === 0, `issues=${issues}`);
 }
+
+console.log('\n=== 4.1 学生欢迎页：全量分页统计（原 pageSize=1000 修复） ===');
+await navigate(BASE + '/#/welcome', 3000);
+const welcomeInfo = await evaluate(`(() => { const cards = [...document.querySelectorAll('.text-2xl.font-bold')].map(el => ({ label: (el.nextElementSibling?.innerText || '').trim(), value: (el.innerText || '').trim() })).filter(c => c.label); return { cards, text: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 300) }; })()`);
+const hoursCard = (welcomeInfo.cards || []).find(c => c.label === '剩余课时');
+check('学生欢迎页统计正常加载（剩余课时=10）', !!hoursCard && hoursCard.value === '10', JSON.stringify(welcomeInfo.cards));
+const welcomeIssues = drainErrors('student-welcome');
+check('学生欢迎页无控制台异常/失败请求', welcomeIssues === 0, `issues=${welcomeIssues}`);
 
 // P2-4：运行期篡改 localStorage 的 roles 不应越权进入管理端（路由以 Pinia/服务端角色为准）
 const tamper = await evaluate(`(() => { const k = 'user-info'; const raw = localStorage.getItem(k); if (!raw) return { ok: false, keys: Object.keys(localStorage) }; const d = JSON.parse(raw); d.roles = ['admin']; d.userType = 'admin'; localStorage.setItem(k, JSON.stringify(d)); return { ok: true }; })()`);

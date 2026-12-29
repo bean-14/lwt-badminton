@@ -106,7 +106,7 @@
           导出趋势汇总
         </el-button>
 
-        <span class="text-xs text-gray-400">
+        <span class="w-full text-[13px] leading-6 text-gray-400">
           统计口径：图表与明细仅统计状态为
           completed（已上课）的预约；场地/教练/学生总数为原始总数，不受日期筛选影响；导出
           与当前日期筛选一致：<b>上课明细</b>为每节课一行（日期/场地/上课时间/学生/教练），<b>趋势汇总</b>按周/按月/按季/按日统计（含累计与环比）。
@@ -226,7 +226,10 @@
         </el-table-column>
       </el-table>
 
-      <div class="mt-2 text-xs text-gray-400">
+      <div
+        class="mt-3 w-full rounded-md border border-gray-100 bg-gray-50 px-3 py-2 text-[13px] leading-6 text-gray-500"
+      >
+        <span class="font-medium text-gray-600">说明：</span>
         周期按自然周（周一~周日）/ 自然月 / 自然季（Q1 1-3 月、Q2 4-6 月、Q3 7-9
         月、Q4 10-12
         月）归属；首尾周期可能覆盖筛选范围之外的日期（仅统计范围内的已上课记录）。环比为相对上一周期已上课次数（首期

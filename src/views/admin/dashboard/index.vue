@@ -99,7 +99,7 @@
           plain
           :loading="exportingType === 'summary'"
           :disabled="loading || exportingType !== ''"
-          title="趋势汇总：按日/按月上课次数、学生数、教练数、场地数、时长与环比"
+          title="趋势汇总：按周/按月/按季/按日统计上课次数、学生数、教练数、场地数、时长与环比"
           @click="handleExport('summary')"
         >
           <el-icon class="mr-1"><Download /></el-icon>
@@ -109,8 +109,129 @@
         <span class="text-xs text-gray-400">
           统计口径：图表与明细仅统计状态为
           completed（已上课）的预约；场地/教练/学生总数为原始总数，不受日期筛选影响；导出
-          与当前日期筛选一致：<b>上课明细</b>为每节课一行（日期/场地/上课时间/学生/教练），<b>趋势汇总</b>按月/按日统计（含累计与环比）。
+          与当前日期筛选一致：<b>上课明细</b>为每节课一行（日期/场地/上课时间/学生/教练），<b>趋势汇总</b>按周/按月/按季/按日统计（含累计与环比）。
         </span>
+      </div>
+    </el-card>
+
+    <!-- 上课趋势汇总：按周 / 按月 / 按季（Web 直接查看；与趋势汇总 Excel 共用后端计算） -->
+    <el-card shadow="never" class="mb-4">
+      <template #header>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span class="font-semibold text-sm">上课趋势汇总</span>
+            <span class="text-xs text-gray-400">
+              仅已上课（completed）· 自然周（周一~周日）/ 自然月 / 自然季 ·
+              空档周期补 0
+            </span>
+          </div>
+          <el-radio-group
+            v-model="trendGranularity"
+            size="default"
+            @change="onTrendGranularityChange"
+          >
+            <el-radio-button value="week">按周</el-radio-button>
+            <el-radio-button value="month">按月</el-radio-button>
+            <el-radio-button value="quarter">按季</el-radio-button>
+          </el-radio-group>
+        </div>
+      </template>
+
+      <div
+        class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500"
+      >
+        <span>
+          已上课
+          <b class="text-gray-800">{{ trendSummary?.totalClasses ?? 0 }}</b>
+          次
+        </span>
+        <span>
+          学生
+          <b class="text-gray-800">{{ trendSummary?.totalStudents ?? 0 }}</b>
+          人
+        </span>
+        <span>
+          教练
+          <b class="text-gray-800">{{ trendSummary?.totalCoaches ?? 0 }}</b>
+          人
+        </span>
+        <span>
+          场地
+          <b class="text-gray-800">{{ trendSummary?.totalVenues ?? 0 }}</b>
+          个
+        </span>
+        <span>
+          总时长
+          <b class="text-gray-800">{{ trendSummary?.totalMinutes ?? 0 }}</b>
+          分钟
+        </span>
+        <span>
+          有课周期
+          <b class="text-gray-800">{{ trendSummary?.activeBuckets ?? 0 }}</b>
+          / {{ trendBuckets.length }}
+        </span>
+        <span v-if="trendSummary?.peakBucket">
+          峰值：{{ trendSummary.peakBucket.period }}（{{
+            trendSummary.peakBucket.classCount
+          }}
+          次）
+        </span>
+        <span v-if="trendSummary?.note" class="text-orange-500">
+          {{ trendSummary.note }}
+        </span>
+      </div>
+
+      <div ref="trendChartRef" v-loading="trendLoading" style="height: 340px" />
+
+      <el-table
+        v-loading="trendLoading"
+        :data="trendBuckets"
+        stripe
+        :max-height="420"
+        empty-text="筛选范围内暂无已上课记录"
+        class="mt-3"
+      >
+        <el-table-column
+          prop="period"
+          :label="trendPeriodLabel"
+          min-width="110"
+        />
+        <el-table-column label="起止日期" min-width="190">
+          <template #default="{ row }">
+            {{ row.startDate }} ~ {{ row.endDate }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="classCount" label="已上课次数" min-width="100" />
+        <el-table-column
+          prop="studentCount"
+          label="上课学生数"
+          min-width="100"
+        />
+        <el-table-column prop="coachCount" label="上课教练数" min-width="100" />
+        <el-table-column prop="venueCount" label="使用场地数" min-width="100" />
+        <el-table-column
+          prop="totalMinutes"
+          label="总上课时长（分钟）"
+          min-width="150"
+        />
+        <el-table-column
+          prop="cumulativeCount"
+          label="累计已上课次数"
+          min-width="130"
+        />
+        <el-table-column label="环比变化" min-width="100">
+          <template #default="{ row }">
+            <span :class="trendChangeClass(row.change)">{{ row.change }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="mt-2 text-xs text-gray-400">
+        周期按自然周（周一~周日）/ 自然月 / 自然季（Q1 1-3 月、Q2 4-6 月、Q3 7-9
+        月、Q4 10-12
+        月）归属；首尾周期可能覆盖筛选范围之外的日期（仅统计范围内的已上课记录）。环比为相对上一周期已上课次数（首期
+        —、上期 0 → 新增、由有到无 →
+        -100.0%）。导出趋势汇总包含按周/按月/按季/按日明细表。
       </div>
     </el-card>
 
@@ -231,7 +352,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, onBeforeUnmount, nextTick } from "vue";
+import {
+  ref,
+  reactive,
+  computed,
+  onMounted,
+  onBeforeUnmount,
+  nextTick
+} from "vue";
 import { ElMessage } from "element-plus";
 import { Download } from "@element-plus/icons-vue";
 import * as echarts from "echarts";
@@ -240,14 +368,18 @@ import {
   getVenueStatsApi,
   getCoachStatsApi,
   getStudentStatsApi,
-  exportClassReportApi
+  exportClassReportApi,
+  getTrendSummaryApi
 } from "@/api/admin";
 import type {
   ClassReportExportType,
   DashboardData,
   VenueStatsItem,
   CoachStatsItem,
-  StudentStatsItem
+  StudentStatsItem,
+  TrendGranularity,
+  TrendBucket,
+  TrendSummary
 } from "@/api/admin";
 import { ReNormalCountTo } from "@/components/ReCountTo";
 import { formatLocalDate } from "@/utils/date";
@@ -322,13 +454,27 @@ const venueStats = ref<VenueStatsItem[]>([]);
 const coachStats = ref<CoachStatsItem[]>([]);
 const studentStats = ref<StudentStatsItem[]>([]);
 
+const trendGranularity = ref<TrendGranularity>("month");
+const trendLoading = ref(false);
+const trendBuckets = ref<TrendBucket[]>([]);
+const trendSummary = ref<TrendSummary | null>(null);
+const trendPeriodLabel = computed(() =>
+  trendGranularity.value === "week"
+    ? "周次"
+    : trendGranularity.value === "quarter"
+      ? "季度"
+      : "月份"
+);
+
 const venueChartRef = ref<HTMLElement>();
 const coachChartRef = ref<HTMLElement>();
 const studentChartRef = ref<HTMLElement>();
+const trendChartRef = ref<HTMLElement>();
 
 let venueChart: echarts.ECharts | null = null;
 let coachChart: echarts.ECharts | null = null;
 let studentChart: echarts.ECharts | null = null;
+let trendChart: echarts.ECharts | null = null;
 
 function getParams() {
   const params: { startDate?: string; endDate?: string } = {};
@@ -440,19 +586,132 @@ function renderStudentChart() {
   studentChart.resize();
 }
 
+function trendChangeClass(change: string) {
+  if (!change || change === "—") return "text-gray-400";
+  if (change === "新增") return "text-orange-500";
+  if (change.startsWith("-")) return "text-red-500";
+  if (change.startsWith("+")) return "text-green-600";
+  return "text-gray-600";
+}
+
+function renderTrendChart() {
+  if (!trendChartRef.value) return;
+  if (!trendChart) trendChart = echarts.init(trendChartRef.value);
+  const buckets = trendBuckets.value;
+  const labels = buckets.map(b => b.period);
+  const option: any = {
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      formatter: (params: any) => {
+        const idx =
+          Array.isArray(params) && params.length ? params[0].dataIndex : -1;
+        const b = buckets[idx];
+        if (!b) return "";
+        return [
+          `<b>${b.period}</b>（${b.startDate} ~ ${b.endDate}）`,
+          `已上课次数：<b>${b.classCount}</b> 次`,
+          `上课学生数：${b.studentCount} 人 ｜ 教练 ${b.coachCount} 人 ｜ 场地 ${b.venueCount} 个`,
+          `总上课时长：${b.totalMinutes} 分钟 ｜ 累计 ${b.cumulativeCount} 次`,
+          `环比变化：${b.change}`
+        ].join("<br/>");
+      }
+    },
+    legend: { top: 0, data: ["已上课次数", "上课学生数"] },
+    grid: {
+      left: "3%",
+      right: "4%",
+      top: 42,
+      bottom: labels.length > 8 ? 48 : 24,
+      containLabel: true
+    },
+    xAxis: {
+      type: "category",
+      data: labels,
+      axisLabel: {
+        fontSize: 11,
+        rotate: labels.length > 8 ? 30 : 0,
+        interval: "auto"
+      }
+    },
+    yAxis: { type: "value", minInterval: 1, name: "次数 / 人数" },
+    series: [
+      {
+        name: "已上课次数",
+        type: "bar",
+        data: buckets.map(b => b.classCount),
+        barMaxWidth: 34,
+        itemStyle: { color: "#409EFF", borderRadius: [4, 4, 0, 0] }
+      },
+      {
+        name: "上课学生数",
+        type: "line",
+        smooth: true,
+        symbolSize: 6,
+        data: buckets.map(b => b.studentCount),
+        itemStyle: { color: "#67C23A" },
+        lineStyle: { width: 2 }
+      }
+    ],
+    graphic: buckets.length
+      ? []
+      : [
+          {
+            type: "text",
+            left: "center",
+            top: "middle",
+            style: {
+              text: "暂无已上课数据",
+              fill: "#909399",
+              fontSize: 14
+            }
+          }
+        ]
+  };
+  trendChart.setOption(option, true);
+  trendChart.resize();
+}
+
+async function fetchTrend() {
+  trendLoading.value = true;
+  try {
+    const res = await getTrendSummaryApi({
+      ...getParams(),
+      granularity: trendGranularity.value
+    });
+    trendBuckets.value = Array.isArray(res?.buckets) ? res.buckets : [];
+    trendSummary.value = res || null;
+  } catch (e: any) {
+    trendBuckets.value = [];
+    trendSummary.value = null;
+    ElMessage.error(e?.message || "获取趋势汇总失败");
+  } finally {
+    trendLoading.value = false;
+    await nextTick();
+    renderTrendChart();
+  }
+}
+
+function onTrendGranularityChange() {
+  void fetchTrend();
+}
+
 function handleResize() {
   venueChart?.resize();
   coachChart?.resize();
   studentChart?.resize();
+  trendChart?.resize();
 }
 
 function disposeCharts() {
   venueChart?.dispose();
   coachChart?.dispose();
   studentChart?.dispose();
+  trendChart?.dispose();
   venueChart = null;
   coachChart = null;
   studentChart = null;
+  trendChart = null;
 }
 
 async function fetchAll() {
@@ -479,6 +738,7 @@ async function fetchAll() {
     renderCoachChart();
     renderStudentChart();
     handleResize();
+    await fetchTrend();
   } catch (e: any) {
     ElMessage.error(e?.message || "获取看板数据失败");
   } finally {

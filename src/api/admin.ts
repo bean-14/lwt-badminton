@@ -180,3 +180,44 @@ export const exportClassReportApi = async (
   }
   throw new Error("导出失败：返回内容不是 Excel 文件");
 };
+
+/** 趋势汇总粒度（Web 看板选项：按周/按月/按季；接口另支持 day 供导出/调试） */
+export type TrendGranularity = "week" | "month" | "quarter";
+
+/** 趋势汇总的一个周期桶 */
+export type TrendBucket = {
+  period: string;
+  startDate: string;
+  endDate: string;
+  classCount: number;
+  studentCount: number;
+  coachCount: number;
+  venueCount: number;
+  totalMinutes: number;
+  cumulativeCount: number;
+  change: string;
+};
+
+/** 上课趋势汇总（与趋势汇总 Excel 共用后端计算） */
+export type TrendSummary = {
+  granularity: TrendGranularity | "day";
+  granularityLabel: string;
+  note?: string;
+  buckets: TrendBucket[];
+  totalClasses: number;
+  totalStudents: number;
+  totalCoaches: number;
+  totalVenues: number;
+  totalMinutes: number;
+  activeBuckets: number;
+  peakBucket: TrendBucket | null;
+};
+
+/** 上课趋势汇总（按周/按月/按季；Web 看板“上课趋势汇总”卡片使用） */
+export const getTrendSummaryApi = (params?: {
+  granularity?: TrendGranularity | "day";
+  startDate?: string;
+  endDate?: string;
+}) => {
+  return http.request<TrendSummary>("get", "/admin/stats/trend", { params });
+};

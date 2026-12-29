@@ -155,12 +155,25 @@ node scripts/ui-mobile-smoke.mjs
 
 - 入口：管理员数据看板筛选栏两个按钮（均受 `hasPerms('admin:report:export')` 控制显示，仅管理员角色拥有该权限；旧版单个“导出 Excel 报表”按钮已替换）：
   - **导出上课明细**：`exportClassReportApi(getParams(), 'detail')` → `GET /admin/report/export?type=detail&...`；单表 `上课明细`：**序号、上课日期、场地、上课时间（`HH:mm-HH:mm`）、学生、教练**；每节课每名学生一行，仅 completed，按日期/开始时间/预约ID 升序；下载名 `LWT-上课明细-{区间}-{时间}.xlsx`。
-  - **导出趋势汇总**：`exportClassReportApi(getParams(), 'summary')` → `type=summary`；6 个 sheet：`趋势总览`、`按月汇总`（月份/已上课次数/学生数/教练数/场地数/总时长分钟/累计/环比/备注）、`按日汇总`（日期/星期/次数/学生/教练/场地/时长/累计）、`场地使用统计`、`教练上课统计`、`学生上课统计`；按日/月补 0、累计、环比（首月 `—`、上月 0→`新增`、由有到无 `-100.0%`）；下载名 `LWT-上课趋势汇总-{区间}-{时间}.xlsx`。
+  - **导出趋势汇总**：`exportClassReportApi(getParams(), 'summary')` → `type=summary`；**8 个 sheet**：`趋势总览`、`按周汇总`（周次/起止日期/次数/学生/教练/场地/时长/累计/环比/备注）、`按月汇总`、`按季汇总`、`按日汇总`、`场地使用统计`、`教练上课统计`、`学生上课统计`；按周/月/季/日补 0（周>104/月>120/季>40/日>366 仅列有记录周期）、累计、环比（首期 `—`、上期 0→`新增`、由有到无 `-100.0%`）；下载名 `LWT-上课趋势汇总-{区间}-{时间}.xlsx`。导出始终含周/月/季/日四张趋势表，不随 Web 选项变化。
 - `exportClassReportApi(params, type='all')` 仍支持 `type='all'`（12-28 的完整 5-sheet 报表，页面不再显示旧按钮，API 兼容）；`responseType: 'blob'`，超时 60s。
 - 导出范围跟随看板当前日期筛选（当日/本周/本月/本季/全部/自定义日期范围），与图表/明细的 `completed` 口径一致；明细“上课时间”= 开始-结束；趋势总时长按 `start_time~end_time` 分钟求和；学生/教练/场地数为去重。
 - 错误处理：后端业务错误为 `HTTP 200 + {code,msg}`（开始日期晚于结束日期/非法 type `code=400`、无权限 `403/1006`、未登录 `401`）；`exportClassReportApi` 检测到返回 Blob 类型为 JSON/text 时解析 `code/msg` 抛中文错误（`ElMessage.error`），**不会把 JSON 错误体当 xlsx 下载**。
-- 服务端：`AdminReportController`（type 分发）+ `ClassReportService` + `ClassReportExcelWriter`（`write` 完整报表 / `writeDetail` 单表 / `writeSummary` 趋势；Apache POI 5.2.5）；权限 `admin:report:export`。
-- 验证：`scripts/export-smoke.mjs`（28 项，含 detail/summary/非法 type）；JUnit `ClassReportExcelWriterTest` 8 项（含明细列/空明细/趋势月度日度/缺月补零环比）；无头 Edge 实际点击两个按钮下载并用 openpyxl 核对（全部 7 条 completed：明细 7 行、趋势 4 个月补 0 合计 7 次/2159 分钟；9 月明细 6 行；8–10 月趋势 0/6/0）；桌面 UI 冒烟 49 项、移动冒烟 68 项；390/360 两个按钮均不超屏。样例见仓库根 `review/export-2026-12-29/`。
+- 服务端：`AdminReportController`（type 分发）+ `ClassReportService` + `ClassTrendCalculator`（周/月/季/日共用聚合）+ `ClassReportExcelWriter`（`write` 完整报表 / `writeDetail` 单表 / `writeSummary` 趋势；Apache POI 5.2.5）；权限 `admin:report:export`。
+- 验证：`scripts/export-smoke.mjs`（28 项）、`scripts/trend-smoke.mjs`（45 项）；JUnit `ClassReportExcelWriterTest` 9 项（含明细列/空明细/趋势周月季日/缺月补零/ISO 跨年周与自然季度）；无头 Edge 实际点击两个按钮下载并用 openpyxl 核对（全部 7 条 completed：明细 7 行、趋势 8 sheets——按月 4 个月补 0 合计 7 次/2159 分钟、按周 18 周有课 3、按季 2 季 Q3=6/Q4=1）；桌面 UI 冒烟 54 项、移动冒烟 69 项；390/360 两个按钮与趋势三选项均不超屏。样例见仓库根 `review/export-2026-12-29/`。
+
+### 4.3 上课趋势汇总：Web 按周 / 按月 / 按季 选项（2026-12-29）
+
+- 位置：管理员 `/admin/dashboard` 筛选栏正下方新增 **“上课趋势汇总”** 卡片（位于原有场地/教练/学生 3 个图表之前）；卡片右上 `el-radio-group` 三个选项按钮 **按周 / 按月 / 按季**（默认按月）。
+- 切换选项只重取 `getTrendSummaryApi({ ...getParams(), granularity })` → `GET /admin/stats/trend?granularity=week|month|quarter&startDate=&endDate=`（`admin:dashboard:view`，无需新权限）；不影响看板其它数据；刷新/日期筛选变化时按当前粒度同步刷新。
+- 卡片内容：
+  - 合计摘要：已上课次数、学生/教练/场地（去重）、总时长（分钟）、有课周期 / 输出周期数、峰值周期（period + 次数）、`note`（补 0 超限/暂无数据提示）；
+  - ECharts 柱线图：柱=已上课次数、线=上课学生数；tooltip 含周期起止、次数、学生/教练/场地、总时长、累计、环比；无数据时显示“暂无已上课数据”；
+  - 明细表：`周期`（按周显示“周次”、按月“月份”、按季“季度”）、起止日期、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数、环比变化（负红/新增橙/正绿/—灰）；`max-height=420`；手机端表格横向滑动；
+  - 页脚说明：自然周（周一~周日）/自然月/自然季、首尾周期可超出筛选范围、环比规则、导出趋势汇总含周/月/季/日。
+- 后端：`AdminTrendController`（`/admin/stats/trend`）+ `ClassReportService.buildTrend` + `ClassTrendCalculator`；与导出 `type=summary` 共用同一计算（Web 与 Excel 数字一致）。
+- 验证：`scripts/trend-smoke.mjs` 45/45；桌面 UI 冒烟 54/54（含四图表、默认按月、切按季/按周/切回按月、周期格式与数据）；移动冒烟 69/69（三选项不超屏、表格有数据）；无头 Edge 截图 `review/trend-2026-12-29/`（月/周/季桌面 + 390/360 手机）。
+- 取舍：Web 选项仅 周/月/季（`day` 接口保留供导出/调试）；Excel 趋势汇总固定含周/月/季/日四表；未在 Excel 内嵌原生图表（Web 已有柱线图）；按周/月/季补 0 上限 104 周/120 月/40 季；首尾周期可能超出日期筛选范围（只统计范围内已上课记录）。
 
 ## 5. 鉴权与会话
 
@@ -227,7 +240,7 @@ node scripts/ui-mobile-smoke.mjs
 | 生产/预发布默认 `/api` | 需要 Nginx 同源反代（见第 3 节） | 若独立部署后端域名，构建时覆盖 `VITE_API_URL` 为完整地址 |
 | 移动端宽表横向滚动 | 表格保留全部列，窄屏左右滑动查看（有提示）；不是卡片式列表 | 固定操作列在窄屏会把内容挤没，因此统一取消 `fixed`；后续可按页改为卡片列表 |
 | 桌面固定操作列 | 已移除 10 个页面的 `fixed="right"`，窄桌面宽表也会横向滚动 | 如确需桌面固定列，可用 ≥769px 媒体查询单独启用，避免移动端挤压 |
-| Excel 导出范围 | 两个导出表均只含**已上课（completed）**：上课明细=每节课日期/场地/上课时间/学生/教练；趋势汇总=按日/按月统计 + 分类汇总；不包含 pending/confirmed/cancelled 等全部预约流水、用户列表或充值流水；趋势按日/月补 0（>366 天/>120 个月时仅列有记录时间） | 如需“全部预约明细/用户/充值”导出，可按同一 `ClassReportExcelWriter` 模式扩展；未做流式导出 |
+| Excel 导出 / Web 趋势范围 | 均只含**已上课（completed）**：上课明细=每节课日期/场地/上课时间/学生/教练；趋势汇总=按周/按月/按季/按日统计 + 分类汇总；不包含 pending/confirmed/cancelled 等全部预约流水、用户列表或充值流水；趋势按周/月/季/日补 0（周>104/月>120/季>40/日>366 时仅列有记录时间）；Web 选项仅周/月/季 | 如需“全部预约明细/用户/充值”导出，可按同一 `ClassReportExcelWriter` 模式扩展；未做流式导出；Excel 未内嵌图表 |
 
 ## 9. 目录结构（主要）
 
@@ -265,7 +278,11 @@ src/
   - 若你本地仍出现：确认已拉取最新 `develop`（`1c451bc` 起），并检查是否残留重复目录 `src/src/`（此前一次误提交已 force-push 修正）；`src/src/` 会让同一批 `.vue` 被扫描两份，删除后重启 `pnpm dev`。
 - **页面提示“pageSize 不能超过 100”**：后端分页上限为 100；客户端不要传 `pageSize: 1000`。需要全量数据（课时充值页学生列表、欢迎页待确认统计）请使用 `src/utils/pagination.ts` 的 `fetchAllPages()`（按 100 循环翻页）。
 - **手机/窄屏页面出现横向溢出或组件相互挤压**：移动端样式在 `src/style/mobile.scss`（≤768px），并已做成 2 列卡片、上下堆叠与表格横向滚动；若新增页面使用了固定像素宽度的筛选控件或超宽表格，请在 360/390 px 下检查（可参照 `scripts/ui-mobile-smoke.mjs`），并复用 `el-form :inline`、`el-row`/`el-col :xs/:sm/:lg` 或 `mobile.scss` 的模式，避免写死 `width: 500px` 之类。
+- **上课趋势汇总（Web）不显示 / 切换没反应 / 数据为空**：
+  - 确认后端已重启到含 `GET /admin/stats/trend` 的版本、`/auth/info` 权限含 `admin:dashboard:view`；旧后端会 404 → 前端提示“获取趋势汇总失败”。
+  - 切换只调 `/admin/stats/trend`；日期筛选（当日/本周/本月/本季/全部/自定义范围）会传入 `startDate/endDate`，`granularity` 为 `week|month|quarter`；若筛选范围内没有已上课记录，给定了日期时表格会显示补 0 周期（全 0），未给日期时为空表 + “暂无已上课数据”。
+  - 周为自然周（周一~周日，ISO 周次如 `2026-W01` 可能跨年）、季为自然季度（Q1 1-3 / Q2 4-6 / Q3 7-9 / Q4 10-12）；首尾周期可能超出筛选日期范围，但只统计范围内的已上课记录。环比首期 `—`、上期 0→`新增`、由有到无 `-100.0%`。
 - **导出 Excel 失败 / 下载到的是 JSON / 按钮不显示**：
   - 按钮不显示：确认 `/auth/login` 与 `/auth/info` 的 `permissions` 含 `admin:report:export`（Phase A 静态权限；旧后端/旧登录缓存需重新登录或刷新触发 `/auth/info`）。
   - 日期范围不合法（开始晚于结束）会返回业务码 400（HTTP 200 + JSON）；无权限为 403/1006，未登录为 401。`exportClassReportApi` 已识别 Blob 的 JSON 类型并转为中文提示；若绕过它直接 `window.open`，浏览器会把 JSON 显示/下载出来。
-  - 导出口径：仅 `completed` 预约、按上课日期过滤；明细按“每名学生一行”，同一节课多名学生会有多行；趋势汇总按日/月补 0（空档 0 行/备注“当月无已上课记录”），首月环比为 `—`、上月 0 本月有课为 `新增`、由有到无 `-100.0%`。跨域读取 `Content-Disposition` 需后端暴露该响应头（已配置）；前端不依赖它，自行生成下载文件名。
+  - 导出口径：仅 `completed` 预约、按上课日期过滤；明细按“每名学生一行”，同一节课多名学生会有多行；趋势汇总按周/月/季/日补 0（空档 0 行/备注“该周/当月/该季无已上课记录”），首期环比为 `—`、上期 0 本期有课为 `新增`、由有到无 `-100.0%`。跨域读取 `Content-Disposition` 需后端暴露该响应头（已配置）；前端不依赖它，自行生成下载文件名。

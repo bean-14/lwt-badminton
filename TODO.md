@@ -266,3 +266,13 @@
 - [x] `platform-config.json` 默认 dark / `#3B9EFF` / `responsive-v2-` / HideFooter；`main.ts` 导入主题并强制 `dark`
 - [x] 验证：`role-web-smoke` 33/33、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76、登录 390 审计、ESLint/typecheck/build；截图 `review/ui-ai-2026-12-29/`；说明 `review/ui-ai-dark-2026-12-29.md`
 - [ ] 可选：完整浅色主题适配（对标参考站的明暗切换）；welcome 图标底色/趋势表日期列微调
+
+### 2026-12-29 晚续：浅色主题（默认，参考 token.aitoolbox.xin 浅色）+ 深浅双主题切换
+- [x] 参考站浅色模式：白底 + 天蓝/薄荷/淡紫柔光 + 浅网格；近黑文字；蓝紫渐变标题；白玻璃卡片/面板；蓝渐变主按钮
+- [x] 深色隔离：`aitoolbox.scss` → `aitoolbox-dark.source.scss`；`scripts/build-aitoolbox-dark.cjs` 生成 `aitoolbox-dark.scss`（全部规则限定 `html.dark`）；新增 `aitoolbox-light.scss`（`html:not(.dark)`，默认）
+- [x] 默认浅色：`DarkMode=false / OverallStyle=light / ResponsiveStorageNameSpace=responsive-v3-`；`main.ts` 不再强制 dark；顺序 dark → ai-auth → light
+- [x] 浅色侧边栏白玻璃 + 蓝紫 active 胶囊、navbar/tags 白玻璃；Element 白玻璃组件（卡片/按钮/输入/表格/分页/弹窗/标签/描述）；角色页浅色 Hero（白+柔光、蓝紫统计）+ 卡片微调；登录/注册浅色
+- [x] `ThemeToggle` 组件：登录/注册顶部 + 应用顶栏（通知铃铛右侧）；浅↔深切换、图标/title 同步、`responsive-v3-layout` 持久化（刷新保持）
+- [x] 看板 ECharts 随主题换色：`useDark()` + `chartTheme`；浅色坐标/白 tooltip/蓝青紫渐变柱/深青折线；`watch(isDark)` 重绘四图
+- [x] 验证：`role-web-smoke` 33/33、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76（默认浅色）；登录 390、切换/持久化、浅/深看板、学生端深色回归、浅色角色页无错；截图 `review/ui-ai-light-2026-12-29/`（24 张）；说明 `review/ui-ai-light-2026-12-29.md`
+- [ ] 可选：看板趋势表“起止日期”列折行优化；“系统”跟随主题入口（设置面板已有，未改）

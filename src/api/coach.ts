@@ -1,13 +1,20 @@
 import { http } from "@/utils/http";
 import type {
   BookingVO,
+  CoachScheduleStudents,
   PageQuery,
   PageResult,
   ScheduleVO,
   Venue
 } from "./types";
 
-export type { BookingVO, ScheduleVO, Venue } from "./types";
+export type {
+  BookingVO,
+  CoachEnrollmentStudent,
+  CoachScheduleStudents,
+  ScheduleVO,
+  Venue
+} from "./types";
 export type { PageQuery, PageResult } from "./types";
 
 /** 教练可读场地列表（仅启用，不分页；教练端排课下拉专用） */
@@ -31,6 +38,17 @@ export const getMySchedulesApi = (params?: { date?: string } & PageQuery) => {
   return http.request<PageResult<ScheduleVO>>("get", "/coach/schedules", {
     params
   });
+};
+
+/**
+ * 查看某节排课的报名学生（教练端“查看课程”组件 / 详情页）
+ * 返回课程摘要 + 按报名先后排序的完整学生名单（含待确认/已确认/请假待审批/已完成）。
+ */
+export const getScheduleStudentsApi = (scheduleId: number) => {
+  return http.request<CoachScheduleStudents>(
+    "get",
+    `/coach/schedules/${scheduleId}/students`
+  );
 };
 
 /** 启用/禁用排课时段（启用时后端会校验冲突） */

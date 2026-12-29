@@ -18,6 +18,17 @@ export default {
       }
     },
     {
+      // 排课卡片“报名学生”组件点击进入的详情页（不在侧边栏显示）
+      path: "/coach/schedules/:id/students",
+      name: "CoachScheduleStudents",
+      component: () => import("@/views/coach/schedule-students/index.vue"),
+      meta: {
+        title: "报名学生",
+        roles: ["coach"],
+        showLink: false
+      }
+    },
+    {
       path: "/coach/bookings",
       name: "CoachBookings",
       component: () => import("@/views/coach/bookings/index.vue"),

@@ -238,6 +238,20 @@ node scripts/ui-mobile-smoke.mjs
 - **验证**：全新 profile 首屏 `layout-theme-light` + 白底；登录/注册/顶栏切换、深色刷新持久化、侧栏 active 渐变、浅/深看板、学生端深色回归、390 登录与角色页；`role-web-smoke` 33/33、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76（默认浅色）；ESLint/typecheck/build（3.69 MB）通过；截图 `review/ui-ai-light-2026-12-29/`（24 张）；说明 `review/ui-ai-light-2026-12-29.md`。
 - **不改**：路由/权限/API/store/业务/后端/数据。旧浅色截图目录与上一版全深色截图（`review/ui-ai-2026-12-29/`）保留对照；最新浅色/深色回归截图在 `review/ui-ai-light-2026-12-29/`。
 
+### 4.8 教练端“查看课程报名学生”（hover 前五 + 省略号 + 详情页，2026-12-29 晚续）
+
+- **组件** `src/components/ScheduleEnrollPreview/index.vue`（排课管理卡片 `.sched-enroll` 内）：
+  - 触发按钮：`报名学生` + 前 5 位报名学生头像（按报名先后、6 套渐变首字头像）+ 超过 5 位时末尾 `…` 头像 + 人数；≤768px 隐藏文字/箭头、头像 19px，单行 29px 不换行；
+  - `el-popover` hover 浮层（`popper-class="enroll-popover"`，`show-after=120`，teleported）：前 5 位（报名序号、姓名+`@账号`、手机号/分组/剩余课时、状态标签、报名时间）；`total > 5` 显示 `… 还有 N 位学生，点击查看全部`，≤5 显示“已展示全部报名学生”；脚注“按报名先后排序 · 仅展示前 5 位” + “查看全部 N 位学生”；
+  - 点击组件或浮层 → `router.push({ name: "CoachScheduleStudents", params: { id } })`；0 人/加载/错误状态；挂载/激活/`bookedCount` 变化时请求并 500ms 去抖；`aria-label`/`title`/按钮可键盘聚焦；
+  - 样式集中在 `src/style/coach-enroll.scss`（全局，teleported 浮层需要；浅/深主题全部使用 `--ai-*` 变量与半透明蓝，`main.ts` 引入）。
+- **详情页** `src/views/coach/schedule-students/index.vue`（`/coach/schedules/:id/students`，`CoachScheduleStudents`，`roles:["coach"]`，`showLink:false`）：Hero 课程摘要 + 报名学生/当前有效/待确认/已完成统计；全部学生卡片（#1~#N 报名序号、头像、姓名+状态、账号、预约单号、学生 ID、报名时间、手机号、学员分组、剩余课时、确认时间、请假原因/时间）；状态筛选（带人数）、姓名/账号/手机号搜索、清空筛选、刷新、返回排课管理；404/403 错误态与重试；`route.params.id` 变化重载；`--ai-*` 变量样式，浅/深色、1440/390 适配。
+- **API**：`src/api/coach.ts` 新增 `getScheduleStudentsApi(scheduleId)`；`src/api/types.ts` 新增 `CoachEnrollmentStudent`、`CoachScheduleStudents` 类型；后端 `GET /coach/schedules/{scheduleId}/students`（`coach:schedule:view`，仅本人；见仓库根 `API.md` §3.2.1）。
+- **路由**：`src/router/modules/coach.ts` 增加隐藏详情路由（不占侧边栏菜单；详情页内“返回排课管理”可用）。
+- **数据口径**：名单含 `pending/confirmed/leave_pending/completed`（含已完成；不含 `cancelled/rejected/no_confirm`），按 `createTime` 升序（同时间按 ID）；同一学生去重保留最早；`total` 为报名学生总数，`activeCount = pending + confirmed + leave_pending`（= 排课卡片“已约 N 人”）；历史课程会显示“已约 0 人 / 报名学生 3 人（已完成）”，浮层与详情页标注“含已完成”。
+- **验证**：`role-web-smoke` **42/42**（+9 项报名学生：真实鼠标 hover 前五、省略行、点击详情、6 位完整名单、字段、筛选、搜索；预约列表 10 张/共 11 条/待确认 6）；新增 `scripts/coach-enroll-smoke.mjs` **24/24**（接口/排序/字段/去重/历史/403/404/401）；`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；JUnit 29；390 排课/详情 `docW=390`；浅/深色与错误态实测。截图 `review/coach-enroll-2026-12-29/`；说明 `review/coach-enroll-2026-12-29.md`。
+- **已知小项**：隐藏详情路由下侧边栏“排课管理”/面包屑不高亮（页内返回按钮可用）；详情页只读，无导出/联系学生；仅教练本人可看。
+
 ## 5. 鉴权与会话
 
 - 登录有效期 **24 小时**（与后端 JWT / Redis 会话一致）。登录响应返回 `{ token, userId, userType, permissions }`；token 保存在 `authorized-token` Cookie（JS 可读），`user-info` localStorage 只存 `userId/userType/nickname/roles/permissions/avatarUrl/expires`。

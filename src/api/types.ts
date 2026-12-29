@@ -56,6 +56,38 @@ export type ScheduleVO = {
   status: number;
 };
 
+/** 教练端：课程报名学生（单个学生；GET /coach/schedules/{id}/students） */
+export type CoachEnrollmentStudent = {
+  bookingId: number;
+  studentId: number;
+  username?: string | null;
+  nickname: string;
+  phone?: string | null;
+  avatarUrl?: string | null;
+  groupId?: number | null;
+  groupName?: string | null;
+  remainingHours?: number | null;
+  /** pending 待确认 / confirmed 已确认 / leave_pending 请假待审批 / completed 已完成 */
+  status: string;
+  /** 报名时间（按此升序展示；前 5 位用于 hover 预览） */
+  createTime?: string | null;
+  confirmTime?: string | null;
+  leaveReason?: string | null;
+  leaveTime?: string | null;
+};
+
+/** 教练端：某节排课的报名学生聚合（课程摘要 + 完整名单 + 各状态人数） */
+export type CoachScheduleStudents = {
+  schedule: ScheduleVO;
+  total: number;
+  activeCount: number;
+  pendingCount: number;
+  confirmedCount: number;
+  leavePendingCount: number;
+  completedCount: number;
+  students: CoachEnrollmentStudent[];
+};
+
 /** 预约记录 VO（学生端/教练端共用） */
 export type BookingVO = {
   id: number;

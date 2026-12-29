@@ -173,6 +173,10 @@
                 {{ row.status === 1 ? "启用中 · 可预约" : "已禁用" }}
               </el-tag>
             </div>
+            <!-- 查看课程报名学生：悬浮看前 5 位（>5 省略），点击进详情页看全部 -->
+            <div class="sched-enroll">
+              <ScheduleEnrollPreview :schedule="row" />
+            </div>
           </div>
           <div class="sched-actions">
             <template v-if="canManageSchedule">
@@ -236,6 +240,7 @@ import type { FormInstance } from "element-plus";
 import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
 import { emitter } from "@/utils/mitt";
 import { hasPerms } from "@/utils/auth";
+import ScheduleEnrollPreview from "@/components/ScheduleEnrollPreview/index.vue";
 
 defineOptions({ name: "CoachSchedules" });
 
@@ -576,6 +581,10 @@ onBeforeUnmount(() => {
   margin-top: 6px;
   font-size: 12px;
   color: #606266;
+}
+
+.sched-enroll {
+  margin-top: 8px;
 }
 
 .meta-item {

@@ -258,3 +258,11 @@
 - [x] 演示数据 `sql/seed-role-web-demo.sql`（已应用，幂等）：student1 历史 3 班/5 completed、8 未来排课、student1 pending+confirmed、Coach Wang 待确认 1、时段班课模板 1 + 开放时段 3 + student1 报名 1；当前库 64 completed / 24 班课 / 7889 分钟；另有 pending 2/confirmed 1
 - [x] 验证：新增 `scripts/role-web-smoke.mjs` 33/33；`ui-smoke` 62/62；`ui-mobile-smoke` 76/76；360 审计学生 5 页 + 教练 3 页 `docW=360`；JUnit 24、export 28/28、trend 45/45、history 37/37；截图 `review/role-web-2026-12-29/`；说明 `review/role-web-2026-12-29.md`
 - [ ] 可选：Web 注册页（小程序 register）；通知 tab 化；可预约/我的预约默认“今天”开关；时段班课演示截止日期延长
+
+### 2026-12-29 晚间追加：全站 AI 平台深色主题（参考 token.aitoolbox.xin 风格）
+- [x] 全局深色主题 `src/style/aitoolbox.scss`：深墨底 + 青绿/蓝/紫光晕 + 细网格；玻璃卡片；Element Plus 全组件暗色覆盖；侧边栏渐变/胶囊菜单/active 渐变；navbar/tags 毛玻璃；修复 pure-admin 子菜单深红背景；学生/教练/管理端卡片页、时段班课 Hero、Coach 胶囊、时间块、表单 label 对比度
+- [x] 登录/注册页落地页改版 `src/views/login/index.vue`、`src/views/register/index.vue`、`src/style/ai-auth.scss`：Hero + 渐变标题 + 功能 chips + 统计条 + 玻璃登录面板 + mono 状态脚；保留所有登录/注册逻辑与测试选择器；移动端 390 无溢出
+- [x] 看板 ECharts 暗色画板：暗坐标/图例/tooltip；场地蓝、教练青绿、学生紫渐变柱；趋势蓝柱+青色折线+渐变面积
+- [x] `platform-config.json` 默认 dark / `#3B9EFF` / `responsive-v2-` / HideFooter；`main.ts` 导入主题并强制 `dark`
+- [x] 验证：`role-web-smoke` 33/33、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76、登录 390 审计、ESLint/typecheck/build；截图 `review/ui-ai-2026-12-29/`；说明 `review/ui-ai-dark-2026-12-29.md`
+- [ ] 可选：完整浅色主题适配（对标参考站的明暗切换）；welcome 图标底色/趋势表日期列微调

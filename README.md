@@ -259,6 +259,20 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **验证**：`scripts/role-web-smoke.mjs` **33/33**（学生 5 页 + 教练 3 页结构/交互/弹窗/筛选/表单/no-error）；`ui-smoke` **62/62**（+学生时段班课 2 项）；`ui-mobile-smoke` **76/76**（+时段班课路由 3 项）；360 审计：学生 5 页 + 教练 3 页均 `docW=360`、卡片不溢出；JUnit 24、export 28/28、trend 45/45、history 37/37 均通过；截图 `review/role-web-2026-12-29/`（学生 5 页 + 教练 3 页桌面/390，含教练筛选、新增排课表单、时段班课已报名/我的报名）。
 - **取舍**：Web 学生可预约/我的预约默认全部日期（小程序默认今天/全部日期按钮）；未做 Web 注册页；通知沿用全局通知中心；时段班课 Web 仅学生端；`role-web-smoke` 依赖两条演示种子（不含种子时部分演示数据断言不适用）；时段班课截止时间为固定日期（过期后开放列表自然为空）。
 
+### 2026-12-29 Web 端 UI 改版：AI 平台深色主题（参考 `token.aitoolbox.xin`）
+
+按用户提供的 AI 网关落地页（New API）的视觉语言，对全站 Web UI 做主题级改版（仅借鉴风格，不复制品牌/文案/图片/代码）：
+
+- **风格**：深墨色底（`#070b10`）+ 青绿/蓝/紫环境光晕 + 细网格；大号粗体 + 蓝→紫渐变标题；玻璃拟态卡片（细边框/圆角/内高光/模糊）；亮蓝渐变胶囊主按钮；mono 状态小字（`POST /auth/login`、`● 200 READY`、`SMART COURT`）；青绿/蓝/紫/琥珀图表色板。
+- **登录 / 注册页重做**：Hero 落地页 + 玻璃登录面板（`让每一场训练 / 清晰可约，有迹可循`、功能 chips、3 项统计条、演示账号提示、mono 状态脚）；注册页同款 Hero + 双列注册表单；原有登录/注册逻辑、输入框 placeholder、按钮文案全部保留；移动端 390 无溢出。**注册页 `/register` 原本已存在，本次一并改版**（上一节“未做 Web 注册页”指此前未新增独立注册页）。
+- **全局主题**（`src/style/aitoolbox.scss`）：强制暗色 + Element Plus 全组件暗色覆盖（卡片/按钮/输入/下拉/日期/表格/分页/弹窗/消息框/标签/描述列表/开关等）；侧边栏渐变 + 胶囊菜单 + 蓝紫 active；navbar/tags-view 毛玻璃；修复 pure-admin `layout-theme-default.css` 的子菜单深红高优先级背景；学生/教练/管理端上课历史卡片、时段班课 Hero、Coach 胶囊、时间块、我的菜单等全部暗色重绘。
+- **看板 ECharts**（`src/views/admin/dashboard/index.vue`）：暗色坐标轴/分割线/图例/tooltip；场地蓝、教练青绿、学生紫渐变柱；趋势蓝柱 + 青色折线（渐变面积）。
+- **配置**：`public/platform-config.json` 默认 `DarkMode=true / OverallStyle=dark / Theme=default / EpThemeColor=#3B9EFF / TooltipEffect=dark / HideFooter=true / ResponsiveStorageNameSpace=responsive-v2-`（旧浅色偏好重置）；`src/main.ts` 末尾导入主题与 auth 样式、启动加 `dark` 类。
+- **不改**：路由、权限、API、store、业务逻辑、演示数据、后端 Java/接口/schema。登录页的主题切换开关随新版落地页移除，当前为深色主题；设置面板的浅色选项仍在但主题规则以深色为主，完整浅色主题可后续单独适配。
+- **验证**：`role-web-smoke` **33/33**、`ui-smoke` **62/62**、`ui-mobile-smoke` **76/76** 全部通过；登录页 390 `docW=390`；截图流程（登录/注册/看板/上课历史/用户/欢迎/通知/学生 5 页/教练 3 页）无控制台异常；ESLint / typecheck / build 通过；JUnit 24、export 28/28、trend 45/45、history 37/37 未受后端/数据变更影响（本轮未改后端/数据，未重跑）。
+- **截图 / 说明**：`review/ui-ai-2026-12-29/`（登录桌面+390、注册、看板、管理端历史/用户/欢迎/通知、学生 5 页桌面+390、教练 3 页桌面+390）；`review/ui-ai-dark-2026-12-29.md`。此前 `review/role-web-2026-12-29/`、`review/class-history-2026-12-29/`、`review/trend-2026-12-29/`、`review/export-2026-12-29/` 截图为改版前浅色版，保留作对照。
+- **提交**：`develop`（主题/登录/注册/看板/文档）与 `master`（截图/说明/文档）。
+
 ## 测试 / 验证
 
 仓库提供多种可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：

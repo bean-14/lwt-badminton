@@ -221,3 +221,51 @@ export const getTrendSummaryApi = (params?: {
 }) => {
   return http.request<TrendSummary>("get", "/admin/stats/trend", { params });
 };
+
+/** 上课历史（按班课）搜索范围：全部 / 仅学生 / 仅教练 */
+export type ClassHistorySearchType = "all" | "student" | "coach";
+
+/** 上课历史的一名学生（matched=当前关键词命中该学生姓名/用户名） */
+export type ClassHistoryStudent = {
+  studentId: number;
+  studentName: string;
+  username?: string;
+  matched?: boolean;
+};
+
+/** 管理端上课历史：一个班课（同一日期/起止时间/场地/教练的已上课预约合并） */
+export type ClassHistoryItem = {
+  classKey: string;
+  scheduleDate: string;
+  weekday: string;
+  startTime: string;
+  endTime: string;
+  timeRange: string;
+  venueId: number;
+  venueName: string;
+  venueLocation?: string;
+  coachId: number;
+  coachName: string;
+  coachUsername?: string;
+  studentCount: number;
+  durationMinutes: number;
+  matchedStudentCount: number;
+  coachMatched: boolean;
+  students: ClassHistoryStudent[];
+};
+
+/** 管理端上课历史（按班课排列；可按学生/教练搜索；分页以班课为单位的 PageHelper） */
+export const getClassHistoryApi = (params?: {
+  keyword?: string;
+  searchType?: ClassHistorySearchType;
+  startDate?: string;
+  endDate?: string;
+  pageNum?: number;
+  pageSize?: number;
+}) => {
+  return http.request<PageResult<ClassHistoryItem>>(
+    "get",
+    "/admin/class-history",
+    { params }
+  );
+};

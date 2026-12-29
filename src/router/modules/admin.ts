@@ -18,6 +18,15 @@ export default {
       }
     },
     {
+      path: "/admin/class-history",
+      name: "AdminClassHistory",
+      component: () => import("@/views/admin/class-history/index.vue"),
+      meta: {
+        title: "上课历史",
+        roles: ["admin"]
+      }
+    },
+    {
       path: "/admin/venues",
       name: "AdminVenues",
       component: () => import("@/views/admin/venues/index.vue"),

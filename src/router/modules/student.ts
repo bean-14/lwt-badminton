@@ -27,6 +27,15 @@ export default {
       }
     },
     {
+      path: "/student/slots",
+      name: "StudentSlots",
+      component: () => import("@/views/student/slots/index.vue"),
+      meta: {
+        title: "时段班课",
+        roles: ["student"]
+      }
+    },
+    {
       path: "/student/history",
       name: "StudentHistory",
       component: () => import("@/views/student/history/index.vue"),

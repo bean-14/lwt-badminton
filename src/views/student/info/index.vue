@@ -61,6 +61,67 @@
       </div>
     </el-card>
 
+    <!-- 我的快捷入口（仿小程序“我的”页） -->
+    <el-card shadow="never" class="mb-4 profile-menu-card">
+      <div class="profile-menu">
+        <button
+          type="button"
+          class="profile-menu__item"
+          @click="go('/notifications')"
+        >
+          <span class="profile-menu__icon"
+            ><el-icon :size="18"><Bell /></el-icon
+          ></span>
+          <span class="profile-menu__text">通知中心</span>
+          <el-icon class="profile-menu__arrow"><ArrowRight /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="profile-menu__item"
+          @click="go('/student/bookings')"
+        >
+          <span class="profile-menu__icon"
+            ><el-icon :size="18"><List /></el-icon
+          ></span>
+          <span class="profile-menu__text">我的预约</span>
+          <el-icon class="profile-menu__arrow"><ArrowRight /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="profile-menu__item"
+          @click="go('/student/slots')"
+        >
+          <span class="profile-menu__icon"
+            ><el-icon :size="18"><Tickets /></el-icon
+          ></span>
+          <span class="profile-menu__text">时段班课</span>
+          <el-icon class="profile-menu__arrow"><ArrowRight /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="profile-menu__item"
+          @click="go('/student/history')"
+        >
+          <span class="profile-menu__icon"
+            ><el-icon :size="18"><Notebook /></el-icon
+          ></span>
+          <span class="profile-menu__text">上课历史</span>
+          <el-icon class="profile-menu__arrow"><ArrowRight /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="profile-menu__item"
+          @click="handleEditNickname"
+        >
+          <span class="profile-menu__icon"
+            ><el-icon :size="18"><EditPen /></el-icon
+          ></span>
+          <span class="profile-menu__text">修改昵称</span>
+          <el-icon class="profile-menu__arrow"><ArrowRight /></el-icon>
+        </button>
+      </div>
+    </el-card>
+
     <!-- 个人信息卡片 -->
     <el-card shadow="never">
       <template #header>
@@ -83,6 +144,13 @@
       </el-descriptions>
     </el-card>
 
+    <div class="mt-4 flex justify-center">
+      <el-button type="danger" plain round size="large" @click="handleLogout">
+        <template #icon><SwitchButton /></template>
+        退出登录
+      </el-button>
+    </div>
+
     <!-- 隐藏的文件上传（JPG/PNG/WebP，≤2MB；上传到服务器，跨设备同步） -->
     <input
       ref="fileInputRef"
@@ -96,10 +164,21 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
+import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { User, Camera } from "@element-plus/icons-vue";
+import {
+  ArrowRight,
+  Bell,
+  Camera,
+  EditPen,
+  List,
+  Notebook,
+  SwitchButton,
+  Tickets,
+  User
+} from "@element-plus/icons-vue";
 import { getMyInfoApi } from "@/api/student";
-import { uploadAvatarApi, deleteAvatarApi } from "@/api/user";
+import { deleteAvatarApi, updateProfileApi, uploadAvatarApi } from "@/api/user";
 import { useUserStoreHook } from "@/store/modules/user";
 import { hasPerms } from "@/utils/auth";
 import { resolveAssetUrl } from "@/utils/apiBase";
@@ -111,6 +190,7 @@ const loading = ref(false);
 const uploading = ref(false);
 const removingAvatar = ref(false);
 const fileInputRef = ref<HTMLInputElement>();
+const router = useRouter();
 const userStore = useUserStoreHook();
 const canUploadAvatar = hasPerms("avatar:upload");
 
@@ -204,7 +284,109 @@ async function handleRemoveAvatar() {
   }
 }
 
+function go(path: string) {
+  void router.push(path);
+}
+
+/** 修改昵称：调用 /auth/profile，并同步页面与 store/localStorage */
+async function handleEditNickname() {
+  try {
+    const result: any = await ElMessageBox.prompt(
+      "请输入新的昵称（1-50 个字）",
+      "修改昵称",
+      {
+        inputValue: userInfo.nickname || "",
+        inputPlaceholder: "请输入昵称",
+        confirmButtonText: "保存",
+        cancelButtonText: "取消",
+        inputValidator: (value: string) => {
+          if (!value || !value.trim()) return "请输入昵称";
+          if (value.trim().length > 50) return "昵称不能超过 50 个字";
+          return true;
+        }
+      }
+    );
+    const nickname = String(result?.value || "").trim();
+    await updateProfileApi({ nickname });
+    userInfo.nickname = nickname;
+    await userStore.getUserInfo();
+    ElMessage.success("昵称已更新");
+  } catch (e: any) {
+    if (e === "cancel" || e === "close") return;
+    ElMessage.error(e?.message || "修改昵称失败");
+  }
+}
+
+async function handleLogout() {
+  try {
+    await ElMessageBox.confirm("确定退出登录吗？", "退出登录", {
+      type: "warning",
+      confirmButtonText: "退出登录",
+      cancelButtonText: "取消"
+    });
+  } catch {
+    return;
+  }
+  await userStore.logOut();
+}
+
 onMounted(() => {
   fetchInfo();
 });
 </script>
+
+<style scoped>
+.profile-menu-card :deep(.el-card__body) {
+  padding: 4px 6px;
+}
+
+.profile-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-menu__item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 12px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: #303133;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #f2f3f5;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+}
+
+.profile-menu__item:last-child {
+  border-bottom: none;
+}
+
+.profile-menu__item:hover {
+  background: #f5f9ff;
+}
+
+.profile-menu__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: #409eff;
+  background: #ecf5ff;
+  border-radius: 9px;
+}
+
+.profile-menu__text {
+  flex: 1;
+}
+
+.profile-menu__arrow {
+  color: #c0c4cc;
+}
+</style>

@@ -207,6 +207,18 @@ node scripts/ui-mobile-smoke.mjs
 - 演示数据：`sql/seed-role-web-demo.sql`（student1 历史 3 条 / 我的预约 pending+confirmed / 时段班课 1 条已报名；coach1 待确认 1 条；3 个开放时段）；当前库 64 completed / 24 班课 / 7889 分钟；详见 `review/role-web-2026-12-29.md`。
 - 取舍：Web 学生可预约/我的预约默认全部日期（小程序默认今天/全部日期按钮）；未做 Web 注册页；通知仍为独立菜单而非底部 tab；`role-web-smoke` 依赖演示种子；时段班课截止时间为固定日期（过期后开放列表为空）。
 
+### 4.6 全站 AI 平台深色主题（参考 `token.aitoolbox.xin`，2026-12-29 晚）
+
+按用户提供的 AI 网关落地页视觉语言做**主题级改版**（只借鉴风格，不复制品牌/文案/图片/代码）：
+
+- **全局主题** `src/style/aitoolbox.scss`：深墨底 `#070b10` + 青绿/蓝/紫 radial 光晕 + 46px 细网格；玻璃卡片（细边框、16px 圆角、内高光、backdrop blur）；蓝渐变主按钮 + 半透明 plain 按钮 + 暗玻璃默认按钮；高优先级覆盖 Element Plus 暗色变量与卡片/输入/下拉/日期/表格/分页/弹窗/消息框/标签/描述列表/开关/loading；侧边栏渐变 + 胶囊菜单 + 蓝紫 active + 青色指示条；navbar/tags-view 毛玻璃；修复 pure-admin `layout-theme-default.css` 子菜单 `#0f0303` 高优先级深红背景；Tailwind `text-gray-*`/`bg-white`/`bg-gray-50` 暗色适配；学生/教练/管理端上课历史卡片、时段班课/上课历史 Hero（深玻璃 + 光晕 + 网格）、Coach 胶囊、时间块、我的菜单、表单 label 等逐项重绘（截图复查后修正了胶囊 active、slot 人数 chip、`.cb-time` 对比度、label 颜色）。
+- **登录 / 注册页** `src/views/login/index.vue`、`src/views/register/index.vue` + `src/style/ai-auth.scss`（新增）：Hero 落地页 + 玻璃面板——`羽` 渐变 logo + `SMART COURT`，徽章，超大标题（白→青蓝→紫渐变），功能 chips，3 项统计条；登录面板含 `— 账号登录 / ● 服务在线`、账号/密码（placeholder 仍为 **账号/密码**）、蓝渐变登录按钮、演示账号 `admin / admin123`、去注册、`POST /auth/login` / `● 200 READY` 状态脚；注册页同款 Hero + 双列表单 + 学生/教练单选。**所有原登录/注册逻辑（角色跳转、WS 连接、initRouter、校验、注册 API）保持不变**；登录页原有主题切换开关移除（默认深色）；移动端 390 `docW=390`、无溢出。
+- **数据看板 ECharts** `src/views/admin/dashboard/index.vue`：暗色坐标轴/分割线/图例/tooltip；场地蓝、教练青绿、学生紫渐变柱；趋势蓝柱 + 青色折线（渐变面积）；空状态浅色字。
+- **配置**：`public/platform-config.json` → `Theme: default`、`DarkMode: true`、`OverallStyle: dark`、`EpThemeColor: #3B9EFF`、`TooltipEffect: dark`、`HideFooter: true`、`ResponsiveStorageNameSpace: responsive-v2-`（旧浅色偏好重置）；`src/main.ts` 末尾导入 `aitoolbox.scss` / `ai-auth.scss`，启动即给 `html` 加 `dark` 类。
+- **不改**：路由、权限、API、store、业务逻辑、后端/数据库/演示数据。
+- **验证**：`role-web-smoke` 33/33、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；登录/注册/看板/上课历史/用户/学生 5 页/教练 3 页截图流程无控制台异常；ESLint 0 warning、`pnpm typecheck`、`pnpm run build`（3.66 MB）通过。截图：`review/ui-ai-2026-12-29/`；说明：`review/ui-ai-dark-2026-12-29.md`。
+- **已知取舍**：全站为深色主题；设置面板的“浅色”未移除但主题规则以深色为主，完整浅色主题待后续适配；welcome 图标浅色底、看板趋势表“起止日期”列在 1440 换行属小瑕疵；旧 `review/role-web-2026-12-29/`、`review/class-history-2026-12-29/`、`review/trend-2026-12-29/`、`review/export-2026-12-29/` 截图为改版前浅色版。
+
 ## 5. 鉴权与会话
 
 - 登录有效期 **24 小时**（与后端 JWT / Redis 会话一致）。登录响应返回 `{ token, userId, userType, permissions }`；token 保存在 `authorized-token` Cookie（JS 可读），`user-info` localStorage 只存 `userId/userType/nickname/roles/permissions/avatarUrl/expires`。

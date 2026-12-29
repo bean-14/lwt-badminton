@@ -4,11 +4,9 @@ import { message } from "@/utils/message";
 import type { FormInstance } from "element-plus";
 import { ref, reactive } from "vue";
 import { registerApi } from "@/api/user";
-import { bg, illustration } from "./../login/utils/static";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
-import { useDataThemeChange } from "@/layout/hooks/useDataThemeChange";
-import dayIcon from "@/assets/svg/day.svg?component";
-import darkIcon from "@/assets/svg/dark.svg?component";
+import { useNav } from "@/layout/hooks/useNav";
+import { ArrowLeft } from "@element-plus/icons-vue";
 import User from "@iconify-icons/ri/user-3-fill";
 import Lock from "@iconify-icons/ri/lock-fill";
 import Phone from "@iconify-icons/ri/phone-fill";
@@ -17,10 +15,9 @@ import UserSmile from "@iconify-icons/ri/user-smile-fill";
 defineOptions({ name: "Register" });
 
 const router = useRouter();
+const { title } = useNav();
 const loading = ref(false);
 const formRef = ref<FormInstance>();
-const { dataTheme, dataThemeChange } = useDataThemeChange();
-dataThemeChange(localStorage.getItem("dataTheme") || "light");
 
 const form = reactive({
   username: "",
@@ -84,34 +81,86 @@ async function handleRegister() {
 </script>
 
 <template>
-  <div class="select-none">
-    <img :src="bg" class="wave" />
-    <div class="flex-c absolute right-5 top-3">
-      <el-switch
-        v-model="dataTheme"
-        inline-prompt
-        :active-icon="dayIcon"
-        :inactive-icon="darkIcon"
-        @change="dataThemeChange"
-      />
-    </div>
-    <div class="login-container">
-      <div class="img">
-        <component :is="illustration" />
-      </div>
-      <div class="login-box">
-        <div class="login-form">
-          <h2 class="text-center text-2xl font-bold mb-6 outline-none">
-            注册账号
-          </h2>
+  <div class="ai-auth ai-auth--register">
+    <div class="ai-auth__backdrop" />
+    <div class="ai-auth__grid" />
 
-          <el-form ref="formRef" :model="form" :rules="rules" size="large">
+    <header class="ai-auth__nav">
+      <div class="ai-brand">
+        <span class="ai-brand__mark">羽</span>
+        <span>{{ title || "羽毛球课程预约" }}</span>
+        <span class="ai-brand__sub">SMART COURT</span>
+      </div>
+      <el-button class="ai-nav-btn" round @click="router.push('/login')">
+        <el-icon class="mr-1"><ArrowLeft /></el-icon>
+        返回登录
+      </el-button>
+    </header>
+
+    <main class="ai-auth__main">
+      <section class="ai-hero">
+        <div class="ai-hero__badge">
+          <i />
+          加入 · 开启你的羽球课堂
+        </div>
+        <h1>
+          创建账号<br />
+          <span class="grad">开始你的训练计划</span>
+        </h1>
+        <p>
+          学生注册后可预约时段、报名时段班课、查看上课历史；
+          教练注册后可发布排课、处理学生预约与请假，实时接收通知。
+        </p>
+        <div class="ai-hero__chips">
+          <span class="ai-chip"><i />学生 / 教练两种身份</span>
+          <span class="ai-chip"><i />注册后即可登录</span>
+          <span class="ai-chip"><i />管理员账号由系统初始化</span>
+        </div>
+        <div class="ai-hero__stats">
+          <div>
+            <div class="ai-stat__num">学生</div>
+            <div class="ai-stat__label">预约 · 时段班课 · 上课历史</div>
+          </div>
+          <div>
+            <div class="ai-stat__num">教练</div>
+            <div class="ai-stat__label">排课 · 预约确认 · 请假审批</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ai-auth__panel ai-auth__panel--register">
+        <div class="ai-panel__meta">
+          <span class="tab">注册账号</span>
+          <span class="status"><i />开放注册</span>
+        </div>
+        <h2>创建账号</h2>
+        <p class="ai-panel__hint">
+          填写账号信息，选择学生或教练身份；管理员账号由系统初始化
+        </p>
+
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          size="large"
+          @submit.prevent
+        >
+          <div class="ai-form-grid">
             <el-form-item prop="username">
               <el-input
                 v-model="form.username"
                 clearable
                 placeholder="用户名"
                 :prefix-icon="useRenderIcon(User)"
+              />
+            </el-form-item>
+
+            <el-form-item prop="nickname">
+              <el-input
+                v-model="form.nickname"
+                clearable
+                placeholder="昵称（选填）"
+                :prefix-icon="useRenderIcon(UserSmile)"
               />
             </el-form-item>
 
@@ -134,55 +183,53 @@ async function handleRegister() {
                 :prefix-icon="useRenderIcon(Lock)"
               />
             </el-form-item>
+          </div>
 
-            <el-form-item prop="nickname">
-              <el-input
-                v-model="form.nickname"
-                clearable
-                placeholder="昵称（选填）"
-                :prefix-icon="useRenderIcon(UserSmile)"
-              />
-            </el-form-item>
+          <el-form-item prop="phone">
+            <el-input
+              v-model="form.phone"
+              clearable
+              placeholder="手机号（选填）"
+              :prefix-icon="useRenderIcon(Phone)"
+            />
+          </el-form-item>
 
-            <el-form-item prop="phone">
-              <el-input
-                v-model="form.phone"
-                clearable
-                placeholder="手机号（选填）"
-                :prefix-icon="useRenderIcon(Phone)"
-              />
-            </el-form-item>
+          <el-form-item prop="userType">
+            <el-radio-group v-model="form.userType">
+              <el-radio value="student">学生</el-radio>
+              <el-radio value="coach">教练</el-radio>
+            </el-radio-group>
+          </el-form-item>
 
-            <el-form-item prop="userType">
-              <el-radio-group v-model="form.userType" class="w-full">
-                <el-radio value="student" class="mr-8">学生</el-radio>
-                <el-radio value="coach">教练</el-radio>
-              </el-radio-group>
-            </el-form-item>
+          <el-button
+            class="ai-login-btn"
+            size="large"
+            type="primary"
+            :loading="loading"
+            @click="handleRegister"
+          >
+            注册
+          </el-button>
 
-            <el-button
-              class="w-full"
-              size="default"
-              type="primary"
-              :loading="loading"
-              @click="handleRegister"
-            >
-              注册
+          <div class="ai-switch">
+            已有账号？
+            <el-button text type="primary" @click="router.push('/login')">
+              去登录
             </el-button>
+          </div>
+        </el-form>
 
-            <div class="text-center mt-4">
-              <span class="text-gray-400 text-sm">已有账号？</span>
-              <el-button text type="primary" @click="router.push('/login')">
-                去登录
-              </el-button>
-            </div>
-          </el-form>
+        <div class="ai-foot">
+          <span>POST /auth/register</span>
+          <span class="ok">● READY</span>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
+
+    <footer class="ai-auth__foot">
+      Copyright © 2020-present {{ title || "羽毛球课程预约" }}
+      <i />
+      注册即表示同意遵守平台使用规范
+    </footer>
   </div>
 </template>
-
-<style scoped>
-@import url("@/style/login.css");
-</style>

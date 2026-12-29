@@ -495,6 +495,47 @@ function percentOfTotal(count: number) {
   return Math.min(100, Math.round((Number(count) / total) * 100));
 }
 
+/** AI 平台深色主题下的 ECharts 统一色板（与全局暗色 UI 保持一致） */
+const CHART_TEXT = "#94a3b8";
+const CHART_TEXT_DIM = "#7f90a6";
+const CHART_LINE = "rgba(148,163,184,.16)";
+const CHART_SPLIT = "rgba(148,163,184,.08)";
+const chartTooltip = {
+  backgroundColor: "rgba(10,16,24,.95)",
+  borderColor: "rgba(148,163,184,.22)",
+  borderWidth: 1,
+  textStyle: { color: "#e6edf7", fontSize: 12 },
+  extraCssText:
+    "box-shadow:0 12px 32px rgba(0,0,0,.45);border-radius:10px;padding:10px 12px;"
+};
+function barGradient(from: string, to: string) {
+  return new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+    { offset: 0, color: from },
+    { offset: 1, color: to }
+  ]);
+}
+function chartXAxis(data: string[], extra: Record<string, any> = {}) {
+  return {
+    type: "category",
+    data,
+    axisTick: { show: false },
+    axisLine: { lineStyle: { color: CHART_LINE } },
+    axisLabel: { color: CHART_TEXT, fontSize: 12, ...extra }
+  };
+}
+function chartYAxis(extra: Record<string, any> = {}) {
+  return {
+    type: "value",
+    minInterval: 1,
+    axisTick: { show: false },
+    axisLine: { show: false },
+    axisLabel: { color: CHART_TEXT_DIM, fontSize: 11 },
+    splitLine: { lineStyle: { color: CHART_SPLIT } },
+    nameTextStyle: { color: CHART_TEXT_DIM, fontSize: 11 },
+    ...extra
+  };
+}
+
 function emptyGraphic(length: number) {
   return length
     ? []
@@ -503,7 +544,7 @@ function emptyGraphic(length: number) {
           type: "text",
           left: "center",
           top: "middle",
-          style: { text: "暂无已上课数据", fill: "#909399", fontSize: 14 }
+          style: { text: "暂无已上课数据", fill: "#7f90a6", fontSize: 14 }
         }
       ];
 }
@@ -512,21 +553,20 @@ function renderVenueChart() {
   if (!venueChartRef.value) return;
   if (!venueChart) venueChart = echarts.init(venueChartRef.value);
   const option: any = {
-    tooltip: { trigger: "axis" },
+    tooltip: { ...chartTooltip, trigger: "axis" },
     graphic: emptyGraphic(venueStats.value.length),
     grid: { left: "3%", right: "4%", bottom: "10%", containLabel: true },
-    xAxis: {
-      type: "category",
-      data: venueStats.value.map(v => v.venueName),
-      axisLabel: { fontSize: 12 }
-    },
-    yAxis: { type: "value", minInterval: 1 },
+    xAxis: chartXAxis(venueStats.value.map(v => v.venueName)),
+    yAxis: chartYAxis(),
     series: [
       {
         type: "bar",
         data: venueStats.value.map(v => v.usageCount),
-        itemStyle: { borderRadius: [4, 4, 0, 0], color: "#409EFF" },
-        barWidth: "50%"
+        itemStyle: {
+          borderRadius: [6, 6, 0, 0],
+          color: barGradient("#5bb6ff", "#2f7df6")
+        },
+        barWidth: "46%"
       }
     ]
   };
@@ -538,21 +578,20 @@ function renderCoachChart() {
   if (!coachChartRef.value) return;
   if (!coachChart) coachChart = echarts.init(coachChartRef.value);
   const option: any = {
-    tooltip: { trigger: "axis" },
+    tooltip: { ...chartTooltip, trigger: "axis" },
     graphic: emptyGraphic(coachStats.value.length),
     grid: { left: "3%", right: "4%", bottom: "10%", containLabel: true },
-    xAxis: {
-      type: "category",
-      data: coachStats.value.map(v => v.coachName),
-      axisLabel: { fontSize: 12 }
-    },
-    yAxis: { type: "value", minInterval: 1 },
+    xAxis: chartXAxis(coachStats.value.map(v => v.coachName)),
+    yAxis: chartYAxis(),
     series: [
       {
         type: "bar",
         data: coachStats.value.map(v => v.classCount),
-        itemStyle: { borderRadius: [4, 4, 0, 0], color: "#67C23A" },
-        barWidth: "50%"
+        itemStyle: {
+          borderRadius: [6, 6, 0, 0],
+          color: barGradient("#5eead4", "#0d9488")
+        },
+        barWidth: "46%"
       }
     ]
   };
@@ -564,24 +603,26 @@ function renderStudentChart() {
   if (!studentChartRef.value) return;
   if (!studentChart) studentChart = echarts.init(studentChartRef.value);
   const option: any = {
-    tooltip: { trigger: "axis" },
+    tooltip: { ...chartTooltip, trigger: "axis" },
     graphic: emptyGraphic(studentStats.value.length),
     grid: { left: "3%", right: "4%", bottom: "15%", containLabel: true },
-    xAxis: {
-      type: "category",
-      data: studentStats.value.map(v => v.studentName),
-      axisLabel: {
+    xAxis: chartXAxis(
+      studentStats.value.map(v => v.studentName),
+      {
         fontSize: 12,
         rotate: studentStats.value.length > 8 ? 30 : 0
       }
-    },
-    yAxis: { type: "value", minInterval: 1 },
+    ),
+    yAxis: chartYAxis(),
     series: [
       {
         type: "bar",
         data: studentStats.value.map(v => v.classCount),
-        itemStyle: { borderRadius: [4, 4, 0, 0], color: "#E6A23C" },
-        barWidth: "40%"
+        itemStyle: {
+          borderRadius: [6, 6, 0, 0],
+          color: barGradient("#c4b5fd", "#7c5cf6")
+        },
+        barWidth: "38%"
       }
     ]
   };
@@ -604,6 +645,7 @@ function renderTrendChart() {
   const labels = buckets.map(b => b.period);
   const option: any = {
     tooltip: {
+      ...chartTooltip,
       trigger: "axis",
       axisPointer: { type: "shadow" },
       formatter: (params: any) => {
@@ -620,7 +662,14 @@ function renderTrendChart() {
         ].join("<br/>");
       }
     },
-    legend: { top: 0, data: ["已上课次数", "上课学生数"] },
+    legend: {
+      top: 0,
+      data: ["已上课次数", "上课学生数"],
+      textStyle: { color: "#c6d2e1" },
+      icon: "roundRect",
+      itemWidth: 12,
+      itemHeight: 8
+    },
     grid: {
       left: "3%",
       right: "4%",
@@ -628,23 +677,22 @@ function renderTrendChart() {
       bottom: labels.length > 8 ? 48 : 24,
       containLabel: true
     },
-    xAxis: {
-      type: "category",
-      data: labels,
-      axisLabel: {
-        fontSize: 11,
-        rotate: labels.length > 8 ? 30 : 0,
-        interval: "auto"
-      }
-    },
-    yAxis: { type: "value", minInterval: 1, name: "次数 / 人数" },
+    xAxis: chartXAxis(labels, {
+      fontSize: 11,
+      rotate: labels.length > 8 ? 30 : 0,
+      interval: "auto"
+    }),
+    yAxis: chartYAxis({ name: "次数 / 人数" }),
     series: [
       {
         name: "已上课次数",
         type: "bar",
         data: buckets.map(b => b.classCount),
         barMaxWidth: 34,
-        itemStyle: { color: "#409EFF", borderRadius: [4, 4, 0, 0] }
+        itemStyle: {
+          color: barGradient("#7cc4ff", "#3b6df6"),
+          borderRadius: [6, 6, 0, 0]
+        }
       },
       {
         name: "上课学生数",
@@ -652,8 +700,14 @@ function renderTrendChart() {
         smooth: true,
         symbolSize: 6,
         data: buckets.map(b => b.studentCount),
-        itemStyle: { color: "#67C23A" },
-        lineStyle: { width: 2 }
+        itemStyle: { color: "#5eead4" },
+        lineStyle: { width: 2.5, color: "#5eead4" },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: "rgba(94,234,212,.20)" },
+            { offset: 1, color: "rgba(94,234,212,0)" }
+          ])
+        }
       }
     ],
     graphic: buckets.length
@@ -665,7 +719,7 @@ function renderTrendChart() {
             top: "middle",
             style: {
               text: "暂无已上课数据",
-              fill: "#909399",
+              fill: "#7f90a6",
               fontSize: 14
             }
           }

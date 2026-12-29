@@ -1,0 +1,596 @@
+/* 登录 / 注册页：参考 AI 平台落地页的深色科技风（Hero + 玻璃登录面板 + 底部状态） */
+
+.ai-auth {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100vh;
+  overflow: hidden;
+  color: #e6edf7;
+  background: #070b10;
+}
+
+.ai-auth__backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+      900px 620px at 6% -6%,
+      rgb(45 212 191 / 18%),
+      transparent 62%
+    ),
+    radial-gradient(
+      900px 620px at 96% 2%,
+      rgb(59 130 246 / 24%),
+      transparent 60%
+    ),
+    radial-gradient(
+      760px 520px at 50% 112%,
+      rgb(139 92 246 / 14%),
+      transparent 66%
+    );
+}
+
+.ai-auth__grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(rgb(148 163 184 / 6%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(148 163 184 / 6%) 1px, transparent 1px);
+  background-size: 52px 52px;
+  mask-image: radial-gradient(
+    ellipse 85% 70% at 50% 28%,
+    #000 18%,
+    transparent 84%
+  );
+}
+
+/* 顶部品牌栏 */
+.ai-auth__nav {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 1220px;
+  padding: 24px 36px;
+  margin: 0 auto;
+}
+
+.ai-brand {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: #f3f8ff;
+  letter-spacing: 0.2px;
+}
+
+.ai-brand__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #06131e;
+  background: linear-gradient(135deg, #5eead4, #3b9eff 52%, #a78bfa);
+  border-radius: 10px;
+  box-shadow: 0 0 26px rgb(59 158 255 / 45%);
+}
+
+.ai-brand__sub {
+  padding: 2px 6px;
+  margin-left: 2px;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 9px;
+  font-weight: 500;
+  color: #8ac8ff;
+  letter-spacing: 1.2px;
+  background: rgb(59 158 255 / 10%);
+  border: 1px solid rgb(59 158 255 / 22%);
+  border-radius: 5px;
+}
+
+.ai-navlinks {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.ai-navlinks span {
+  cursor: default;
+  transition: color 0.18s ease;
+}
+
+.ai-navlinks span:hover {
+  color: #e6edf7;
+}
+
+.ai-nav-btn {
+  color: #dbeafe !important;
+  background: rgb(148 163 184 / 9%) !important;
+  border: 1px solid rgb(148 163 184 / 20%) !important;
+}
+
+.ai-nav-btn:hover {
+  color: #fff !important;
+  background: rgb(59 158 255 / 18%) !important;
+  border-color: rgb(96 165 250 / 42%) !important;
+}
+
+/* 主区：Hero + 登录面板 */
+.ai-auth__main {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(360px, 0.88fr);
+  gap: 56px;
+  align-items: center;
+  width: 100%;
+  max-width: 1220px;
+  padding: 20px 36px 40px;
+  margin: 0 auto;
+}
+
+.ai-hero {
+  min-width: 0;
+}
+
+.ai-hero__badge {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 13px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #9fd8ff;
+  letter-spacing: 0.4px;
+  background: rgb(59 158 255 / 8%);
+  border: 1px solid rgb(59 158 255 / 24%);
+  border-radius: 999px;
+}
+
+.ai-hero__badge i {
+  width: 6px;
+  height: 6px;
+  background: #5eead4;
+  border-radius: 50%;
+  box-shadow: 0 0 10px #5eead4;
+}
+
+.ai-hero h1 {
+  margin: 22px 0 18px;
+  font-size: clamp(34px, 4.1vw, 54px);
+  font-weight: 800;
+  line-height: 1.16;
+  color: #f5f9ff;
+  letter-spacing: -0.5px;
+}
+
+.ai-hero h1 .grad {
+  color: transparent;
+  background: linear-gradient(
+    96deg,
+    #8ee8ff 0%,
+    #62b2ff 36%,
+    #a78bfa 74%,
+    #d8b4fe
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.ai-hero p {
+  max-width: 540px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.9;
+  color: #94a3b8;
+}
+
+.ai-hero__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.ai-chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 11px;
+  font-size: 12px;
+  color: #b9c6d8;
+  background: rgb(148 163 184 / 6%);
+  border: 1px solid rgb(148 163 184 / 14%);
+  border-radius: 8px;
+}
+
+.ai-chip i {
+  width: 5px;
+  height: 5px;
+  background: #5eead4;
+  border-radius: 50%;
+}
+
+.ai-chip:nth-child(2) i {
+  background: #7cc4ff;
+}
+
+.ai-chip:nth-child(3) i {
+  background: #a78bfa;
+}
+
+.ai-chip:nth-child(4) i {
+  background: #fbbf24;
+}
+
+.ai-hero__stats {
+  display: flex;
+  gap: 36px;
+  padding-top: 22px;
+  margin-top: 34px;
+  border-top: 1px solid rgb(148 163 184 / 10%);
+}
+
+.ai-stat__num {
+  font-size: 25px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #f4f9ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-stat__num small {
+  margin-left: 3px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #94a3b8;
+}
+
+.ai-stat__label {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #7f90a6;
+}
+
+/* 登录玻璃面板 */
+.ai-auth__panel {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  justify-self: end;
+  padding: 24px 26px 16px;
+  background: linear-gradient(180deg, rgb(18 29 42 / 92%), rgb(10 16 25 / 95%));
+  border: 1px solid rgb(148 163 184 / 16%);
+  border-radius: 20px;
+  box-shadow:
+    0 30px 80px rgb(0 0 0 / 50%),
+    0 0 0 1px rgb(255 255 255 / 3%),
+    0 0 70px rgb(59 158 255 / 8%);
+  backdrop-filter: blur(20px);
+}
+
+.ai-auth__panel::before {
+  position: absolute;
+  top: 0;
+  right: 24px;
+  left: 24px;
+  height: 1px;
+  content: "";
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(94 234 212 / 60%),
+    rgb(96 165 250 / 70%),
+    transparent
+  );
+}
+
+.ai-panel__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  font-size: 12px;
+  color: #7f90a6;
+}
+
+.ai-panel__meta .tab {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+  color: #e6edf7;
+}
+
+.ai-panel__meta .tab::before {
+  width: 14px;
+  height: 2px;
+  content: "";
+  background: linear-gradient(90deg, #5eead4, #3b9eff);
+  border-radius: 2px;
+}
+
+.ai-panel__meta .status {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: #6ee7b7;
+}
+
+.ai-panel__meta .status i {
+  width: 5px;
+  height: 5px;
+  background: #34d399;
+  border-radius: 50%;
+  box-shadow: 0 0 8px rgb(52 211 153 / 80%);
+}
+
+.ai-auth__panel h2 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 800;
+  color: #f4f9ff;
+  letter-spacing: 0.2px;
+}
+
+.ai-panel__hint {
+  margin: 6px 0 18px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #7f90a6;
+}
+
+.ai-auth__panel .el-form-item {
+  margin-bottom: 16px;
+}
+
+.ai-auth__panel .el-input__wrapper {
+  min-height: 42px;
+  background-color: rgb(148 163 184 / 7%) !important;
+  border-radius: 11px !important;
+}
+
+.ai-auth__panel .el-input__inner {
+  height: 40px;
+  font-size: 14px;
+}
+
+.ai-auth__panel .el-form-item__error {
+  padding-top: 3px;
+  color: #f87171;
+}
+
+.ai-login-btn {
+  width: 100%;
+  height: 44px;
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  border-radius: 11px !important;
+}
+
+.ai-auth__panel .ai-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  margin-top: 16px;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  color: #5f7086;
+  border-top: 1px solid rgb(148 163 184 / 9%);
+  letter-spacing: 0.3px;
+}
+
+.ai-auth__panel .ai-foot .ok {
+  color: #6ee7b7;
+}
+
+.ai-auth__panel .ai-divider {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 16px 0 4px;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.ai-auth__panel .ai-divider::before,
+.ai-auth__panel .ai-divider::after {
+  flex: 1;
+  height: 1px;
+  content: "";
+  background: rgb(148 163 184 / 10%);
+}
+
+.ai-auth__panel .ai-switch {
+  margin-top: 10px;
+  font-size: 13px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.ai-auth__panel .ai-switch .el-button {
+  font-size: 13px;
+}
+
+.ai-demo-hint {
+  margin-top: 10px;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  color: #64748b;
+  text-align: center;
+}
+
+.ai-demo-hint code {
+  padding: 1px 6px;
+  color: #9fd8ff;
+  background: rgb(59 158 255 / 10%);
+  border: 1px solid rgb(59 158 255 / 16%);
+  border-radius: 4px;
+}
+
+.ai-auth__foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px 22px;
+  font-size: 11px;
+  color: #5f7086;
+}
+
+.ai-auth__foot i {
+  width: 4px;
+  height: 4px;
+  background: #34d399;
+  border-radius: 50%;
+  box-shadow: 0 0 8px rgb(52 211 153 / 70%);
+}
+
+/* 注册页：同款壳 + 更宽面板 */
+.ai-auth__panel--register {
+  max-width: 470px;
+  padding-top: 22px;
+}
+
+.ai-auth__panel--register .ai-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+
+.ai-auth__panel--register .ai-form-grid .el-form-item {
+  margin-bottom: 14px;
+}
+
+.ai-auth__panel--register .el-radio {
+  margin-right: 24px;
+  color: #c6d2e1;
+}
+
+.ai-auth__panel--register .el-radio__label {
+  color: #c6d2e1;
+}
+
+.ai-auth__panel--register .el-radio__input.is-checked + .el-radio__label {
+  color: #8ac8ff;
+}
+
+.ai-auth__panel--register .ai-form-grid .el-form-item__error {
+  position: static;
+  padding-top: 3px;
+}
+
+/* 响应式 */
+@media (max-width: 1020px) {
+  .ai-auth__nav {
+    padding: 20px 24px;
+  }
+
+  .ai-auth__main {
+    grid-template-columns: 1fr;
+    gap: 26px;
+    padding: 8px 24px 32px;
+  }
+
+  .ai-navlinks {
+    display: none;
+  }
+
+  .ai-hero h1 {
+    margin-top: 18px;
+    font-size: clamp(30px, 6vw, 42px);
+  }
+
+  .ai-hero__stats {
+    margin-top: 24px;
+  }
+
+  .ai-auth__panel {
+    max-width: 460px;
+    margin: 0 auto;
+    justify-self: center;
+  }
+}
+
+@media (max-width: 600px) {
+  .ai-auth__nav {
+    padding: 16px 16px 10px;
+  }
+
+  .ai-brand {
+    font-size: 14px;
+  }
+
+  .ai-brand__mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  .ai-brand__sub {
+    display: none;
+  }
+
+  .ai-auth__main {
+    gap: 18px;
+    padding: 6px 14px 24px;
+  }
+
+  .ai-hero__badge {
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+
+  .ai-hero h1 {
+    margin: 14px 0 8px;
+    font-size: 28px;
+  }
+
+  .ai-hero p {
+    font-size: 13px;
+    line-height: 1.7;
+  }
+
+  .ai-hero__chips,
+  .ai-hero__stats {
+    display: none;
+  }
+
+  .ai-auth__panel,
+  .ai-auth__panel--register {
+    max-width: 100%;
+    padding: 18px 16px 14px;
+    border-radius: 16px;
+  }
+
+  .ai-auth__panel h2 {
+    font-size: 20px;
+  }
+
+  .ai-auth__panel--register .ai-form-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .ai-auth__foot {
+    padding-bottom: 14px;
+    font-size: 10px;
+  }
+}

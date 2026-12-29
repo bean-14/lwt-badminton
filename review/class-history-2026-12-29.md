@@ -1,5 +1,7 @@
 # 2026-12-29 管理端“上课历史”：按班课排列 + 按学生/教练搜索
 
+> **傍晚追加演示数据**：已应用 `sql/seed-history-demo.sql`（+18 班课 / +52 completed / +18 排课），当前库为 **59 条 completed / 21 个班课**（原 7 条 / 3 个班课保留）。`scripts/history-smoke.mjs` 已改为数据无关校验（**37/37**，追加前 40 项版为 3 个班课快照）；UI 60/60、移动 73/73、JUnit 24 仍通过；截图已用新数据重拍（21 个班课、第一页 10 张卡；王小明命中 9 个、黄教练命中 7 个）。详见 `review/test-data-2026-12-29.md`。
+
 ## 1. 用户需求与理解
 
 > “在管理端加上一个直接看上课历史的功能，按班课排列并且可以按学生或教练搜索”
@@ -98,15 +100,15 @@
 
 ## 4. 验证
 
-环境：`master` 本次提交（`mvn clean package`；JUnit 24）、`develop` 本次提交；后端 8081、前端 preview 8849（`VITE_API_URL=8081`）；当前 DB 7 条 completed。
+环境：`master` 本次提交（`mvn clean package`；JUnit 24）、`develop` 本次提交；后端 8081、前端 preview 8849（`VITE_API_URL=8081`）；当前 DB **59 条 completed / 21 个班课**（追加演示数据后；追加前 7 条 / 3 个班课）。
 
 | 验证 | 结果 |
 |---|---|
 | JUnit **24 项** | 通过；新增 `ClassHistoryServiceTest` **7 项**：按班课分组 + 完整名单/排序/时长、学生搜索保留整班+命中标记、教练搜索/范围/用户名大小写、按班课分页/越界、日期范围、非法 searchType/日期范围、空结果 |
-| `scripts/history-smoke.mjs` | **PASS=40 FAIL=0**：默认 3 个班课（12-28→09-07→09-06）、字段/名单/时长/星期/场地、分页（pageSize=1/2 与越界）、`王小明`（命中 1、整班 4 人、仅 1 人 matched）、`林教练`（命中 1、教练高亮、2 人）、范围 student/coach 不误命中、用户名大小写 `STUDENT3`/`COACH4`、日期范围+组合、空结果、400（searchType/日期/pageNum/pageSize/keyword 长度）、学生 403、未登录 401 |
-| UI 冒烟 `scripts/ui-smoke.mjs` | **60/60**：新增“上课历史”6 项——默认 3 个班课且 1/2/4 人名单、卡片含教练/学生/时间/场地、按学生搜索（1 个班课/整班 4 人/高亮 1 人）、按教练搜索（09-07/2 人/教练高亮）、重置恢复 3 个班课、无控制台异常/失败请求 |
-| 移动冒烟 `scripts/ui-mobile-smoke.mjs` | **73/73**：`#/admin/class-history` 页面正常渲染、无整页横向溢出、卡片不超屏、筛选控件不超屏、卡片有学生胶囊；390 下 `docW=390`；360 手工审计 `docW=360`、3 个卡片不超屏 |
-| 截图 | 桌面 1440：默认/学生搜索/教练搜索；移动 390、360 默认；见 `review/class-history-2026-12-29/` |
+| `scripts/history-smoke.mjs` | **PASS=37 FAIL=0**（数据无关，追加前后均通过）：班课键/去重/字段/完整名单/倒序；分页按班课与越界；动态取首张卡学生“王小明”→命中 9 个班课且目标班课仍 4 人整班、仅 1 人 matched；动态取首卡教练“黄教练”→7 个班课且 coachMatched=true；student/coach 范围不误命中；用户名大小写；日期范围/组合；空结果；400（searchType/日期/pageNum/pageSize/keyword 长度）；403/401 |
+| UI 冒烟 `scripts/ui-smoke.mjs` | **60/60**：新增“上课历史”6 项（数据无关）——总数≥3、当前页 10 条/页、日期倒序、每班含完整名单；首卡含日期/星期/时间/时长/场地/教练/学生；按首卡学生（王小明）搜索命中 9 个班课、首班仍 4 人完整名单且高亮；按首卡教练（黄教练）搜索命中 7 个班课且教练高亮；重置恢复；无控制台异常/失败请求 |
+| 移动冒烟 `scripts/ui-mobile-smoke.mjs` | **73/73**：`#/admin/class-history` 页面正常渲染、无整页横向溢出、当前页 10 张卡片均不超屏、筛选控件不超屏、卡片有学生胶囊；390 下 `docW=390`；360 手工审计 `docW=360`、卡片不超屏 |
+| 截图 | 桌面 1440：默认（21 个班课/第一页 10 张）/学生搜索（9 个班课）/教练搜索（7 个班课）；移动 390、360 默认；已用新数据重拍，见 `review/class-history-2026-12-29/` |
 | 构建 | 后端 `mvn clean package`；前端 ESLint 0 warning、`pnpm typecheck`、`pnpm run build`（默认 `/api` 与 `VITE_API_URL=8081`）通过 |
 | CI | 推送后 `backend-ci`（JUnit 24）与 `web-ci`；结果见 GitHub Actions |
 
@@ -114,7 +116,7 @@
 
 后端 / master：
 - 新增：`lwt-pojo/.../vo/ClassHistoryVO.java`、`ClassHistoryStudentVO.java`；`lwt-server/.../controller/AdminClassHistoryController.java`；`lwt-server/.../service/ClassHistoryService.java`；`lwt-server/src/test/.../service/ClassHistoryServiceTest.java`
-- 新增脚本：`scripts/history-smoke.mjs`（40 项）
+- 新增脚本：`scripts/history-smoke.mjs`（37 项，数据无关）
 - 修改：`scripts/ui-smoke.mjs`（60）、`scripts/ui-mobile-smoke.mjs`（73）
 - 文档/样例：`API.md`（§4.10、速查表、变更 28）；`README.md`；`TODO.md`；`review/class-history-2026-12-29.md` + 5 张截图；`review/export-2026-12-29.md`、`review/trend-2026-12-29.md` 计数同步
 

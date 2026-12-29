@@ -75,7 +75,10 @@ for (const g of ["week", "month", "quarter"]) {
   check(`[${g}] code=200 且 granularity/label 正确`, body.code === 200 && d.granularity === g && d.granularityLabel === expectedLabel, `code=${body.code} label=${d.granularityLabel}`);
   check(`[${g}] 周期格式正确（${pattern}）`, buckets.length > 0 && buckets.every(b => pattern.test(b.period)), `n=${buckets.length} first=${buckets[0]?.period} last=${buckets[buckets.length - 1]?.period}`);
   check(`[${g}] 周期按时间升序且起止日期合法`, buckets.every((b, i) => i === 0 || b.startDate > buckets[i - 1].startDate) && buckets.every(b => b.startDate <= b.endDate), buckets.map(b => `${b.period}(${b.startDate}~${b.endDate})`).slice(0, 3).join(", "));
-  check(`[${g}] 已补 0 周期（存在 classCount=0 的空档）`, buckets.some(b => b.classCount === 0), `zero=${buckets.filter(b => b.classCount === 0).length}/${buckets.length}`);
+  // 补 0 验证用确定无数据的区间（2026-01~03），与演示数据多少无关；2026-08~10 月追加数据后可能没有空档
+  const emptyRes = await trend(admin.token, `granularity=${g}&startDate=2026-01-01&endDate=2026-03-31`);
+  const eb = emptyRes.body.data?.buckets || [];
+  check(`[${g}] 空区间补 0（2026-01~03 全部周期为 0）`, emptyRes.body.code === 200 && eb.length > 0 && eb.every(b => b.classCount === 0 && b.studentCount === 0 && b.coachCount === 0 && b.venueCount === 0 && b.totalMinutes === 0 && b.cumulativeCount === 0) && emptyRes.body.data?.totalClasses === 0 && emptyRes.body.data?.activeBuckets === 0, `n=${eb.length} total=${emptyRes.body.data?.totalClasses} active=${emptyRes.body.data?.activeBuckets}`);
   check(`[${g}] 各周期 classCount 之和 = totalClasses`, buckets.reduce((s, b) => s + b.classCount, 0) === d.totalClasses, `sum=${buckets.reduce((s, b) => s + b.classCount, 0)} total=${d.totalClasses}`);
   check(`[${g}] 累计次数末值 = totalClasses`, buckets.length > 0 && buckets[buckets.length - 1].cumulativeCount === d.totalClasses, `lastCum=${buckets[buckets.length - 1]?.cumulativeCount}`);
   check(`[${g}] 首期环比为 “—”`, buckets[0]?.change === "—", String(buckets[0]?.change));
@@ -100,11 +103,14 @@ check("区间 8–10 月：周 14 个、月 3 个、季 2 个", w.length === 14 
 console.log("\n=== 3. 跨粒度总数一致 ===");
 check("三种粒度 totalClasses 相同", results.week.totalClasses === results.month.totalClasses && results.month.totalClasses === results.quarter.totalClasses, `${results.month.totalClasses}`);
 check("三种粒度 totalMinutes/学生/教练/场地 相同", results.week.totalMinutes === results.month.totalMinutes && results.month.totalMinutes === results.quarter.totalMinutes && results.week.totalStudents === results.month.totalStudents && results.week.totalCoaches === results.month.totalCoaches && results.week.totalVenues === results.month.totalVenues, `min=${results.week.totalMinutes} s=${results.week.totalStudents} c=${results.week.totalCoaches} v=${results.week.totalVenues}`);
-check("按月 9 月与按周 W36+W37 次数一致（09-06 4 次 + 09-07 2 次）", (() => {
-  const sep = m.find(b => b.period === "2026-09");
-  const wk = w.filter(b => b.period === "2026-W36" || b.period === "2026-W37").reduce((s, b) => s + b.classCount, 0);
-  return sep && sep.classCount === wk;
-})(), `sep=${m.find(b => b.period === "2026-09")?.classCount} wk=${w.filter(b => b.period === "2026-W36" || b.period === "2026-W37").reduce((s, b) => s + b.classCount, 0)}`);
+// 按季次数 = 该季度内各月次数之和（8–10 月范围内 Q3=8+9 月、Q4=10 月；与追加演示数据无关）
+check("按季次数 = 该季度内各月次数之和", q.every(qb => {
+  const sum = m.filter(mb => {
+    const [y, mo] = mb.period.split("-").map(Number);
+    return `${y}-Q${Math.floor((mo - 1) / 3) + 1}` === qb.period;
+  }).reduce((s, mb) => s + mb.classCount, 0);
+  return qb.classCount === sum;
+}), q.map(qb => `${qb.period}=${qb.classCount}`).join(" "));
 
 console.log("\n=== 4. 默认粒度与错误/权限 ===");
 const def = await trend(admin.token, RANGE);

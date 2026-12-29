@@ -249,15 +249,20 @@ const historySnapshotExpr = `(() => {
   const cards = [...document.querySelectorAll('.history-card')];
   const txt = (document.body.innerText || '').replace(/\\s+/g, ' ');
   const input = document.querySelector('.history-keyword input');
+  const first = cards[0];
   return {
     cards: cards.length,
-    total: (txt.match(/共 (\\d+) 个班课/) || [])[1] || null,
-    dates: cards.map(c => (c.querySelector('.history-date')?.innerText || '').replace(/\\s+/g, ' ').trim()),
+    total: Number((txt.match(/共 (\\d+) 个班课/) || [])[1] || 0),
+    dates: cards.map(c => (c.querySelector('.history-date .font-semibold')?.innerText || '').trim()),
     studentCounts: cards.map(c => c.querySelectorAll('.history-student').length),
     matchedStudents: document.querySelectorAll('.history-student.is-matched').length,
     matchedCoaches: document.querySelectorAll('.history-coach.is-matched').length,
+    matchedStudentsFirstCard: first ? first.querySelectorAll('.history-student.is-matched').length : 0,
+    firstCoachMatched: !!first?.querySelector('.history-coach.is-matched'),
     keyword: input ? input.value : null,
-    firstCard: cards[0] ? cards[0].innerText.replace(/\\s+/g, ' ').trim() : '',
+    firstCard: first ? first.innerText.replace(/\\s+/g, ' ').trim() : '',
+    firstStudent: first?.querySelector('.history-student > span:not(.history-username)')?.innerText?.trim() || null,
+    firstCoach: first?.querySelector('.history-coach > span')?.innerText?.trim() || null,
     cardTexts: cards.map(c => (c.innerText || '').replace(/\\s+/g, ' ').trim())
   };
 })()`;
@@ -278,44 +283,45 @@ const clickHistoryButton = async (text) => await evaluate(`(() => {
 })()`);
 
 const histDefault = await evaluate(historySnapshotExpr);
+const histTotal = histDefault?.total || 0;
 check(
-  '管理端上课历史页面：按班课展示 3 个班课（12-28、09-07、09-06），含完整名单 1/2/4 人',
-  !!histDefault && histDefault.cards === 3 && histDefault.total === '3' && histDefault.dates[0]?.startsWith('2026-12-28') && histDefault.dates[1]?.startsWith('2026-09-07') && histDefault.dates[2]?.startsWith('2026-09-06') && JSON.stringify(histDefault.studentCounts) === JSON.stringify([1, 2, 4]),
-  JSON.stringify({ dates: histDefault?.dates, studentCounts: histDefault?.studentCounts, total: histDefault?.total })
+  '管理端上课历史页面：按班课展示（≥3 个班课，当前页 10 条/页，日期倒序），每班含完整名单',
+  !!histDefault && histTotal >= 3 && histDefault.cards === Math.min(10, histTotal) && histDefault.dates.every((d, i) => /^\d{4}-\d{2}-\d{2}$/.test(d) && (i === 0 || histDefault.dates[i - 1] >= d)) && histDefault.studentCounts.every(n => n >= 1) && histDefault.dates[0] === histDefault.dates.slice().sort().reverse()[0],
+  JSON.stringify({ total: histDefault?.total, cards: histDefault?.cards, firstDates: histDefault?.dates?.slice(0, 4), counts: histDefault?.studentCounts?.slice(0, 5) })
 );
 check(
-  '默认班课卡片含学生/教练/时间/场地（如 09-06 班课含黄教练、王小明、李小红）',
-  !!histDefault && /黄教练/.test(histDefault.cardTexts[2] || '') && /王小明/.test(histDefault.cardTexts[2] || '') && /李小红/.test(histDefault.cardTexts[2] || '') && /01:00-03:00/.test(histDefault.cardTexts[2] || '') && /演示馆/.test(histDefault.cardTexts[2] || '') && /林教练/.test(histDefault.cardTexts[1] || '') && /周一/.test(histDefault.cardTexts[0] || ''),
-  JSON.stringify({ sep6: histDefault?.cardTexts?.[2]?.slice(0, 140) })
+  '默认班课卡片含日期/星期/时间/时长/场地/教练/学生（首张卡含首名学生与教练）',
+  !!histDefault && histDefault.cardTexts.every(t => /\d{4}-\d{2}-\d{2}/.test(t) && /周[一二三四五六日]/.test(t) && /\d{2}:\d{2}-\d{2}:\d{2}/.test(t) && /（\d+ 分钟）/.test(t) && /人班/.test(t) && /教练/.test(t) && /学生/.test(t)) && !!histDefault.firstStudent && !!histDefault.firstCoach && histDefault.firstCard.includes(histDefault.firstStudent) && histDefault.firstCard.includes(histDefault.firstCoach),
+  JSON.stringify({ firstCard: histDefault?.firstCard?.slice(0, 160), firstStudent: histDefault?.firstStudent, firstCoach: histDefault?.firstCoach })
 );
 
-console.log('  set keyword 王小明:', await setHistoryKeyword('王小明'));
+console.log('  set keyword (first student):', histDefault?.firstStudent, await setHistoryKeyword(histDefault?.firstStudent || ''));
 console.log('  click 查询:', await clickHistoryButton('查询'));
 await sleep(1600);
 const histStudent = await evaluate(historySnapshotExpr);
 check(
-  '按学生搜索“王小明”：1 个班课，仍保留整班 4 人，命中学生高亮 1 人',
-  !!histStudent && histStudent.cards === 1 && histStudent.total === '1' && histStudent.studentCounts[0] === 4 && histStudent.matchedStudents === 1 && histStudent.matchedCoaches === 0 && histStudent.dates[0]?.startsWith('2026-09-06'),
-  JSON.stringify({ cards: histStudent?.cards, total: histStudent?.total, counts: histStudent?.studentCounts, matchedStudents: histStudent?.matchedStudents, dates: histStudent?.dates })
+  `按学生搜索“${histDefault?.firstStudent}”：命中≥1 个班课，首班仍保留整班名单、命中学生高亮`,
+  !!histStudent && histStudent.cards >= 1 && histStudent.total >= 1 && histStudent.dates[0] === histDefault?.dates[0] && histStudent.studentCounts[0] === histDefault?.studentCounts[0] && histStudent.matchedStudentsFirstCard >= 1 && histStudent.firstCard.includes(histDefault?.firstStudent || '__none__'),
+  JSON.stringify({ cards: histStudent?.cards, total: histStudent?.total, firstDate: histStudent?.dates?.[0], firstRoster: histStudent?.studentCounts?.[0], matchedFirst: histStudent?.matchedStudentsFirstCard, originalRoster: histDefault?.studentCounts?.[0] })
 );
 
-console.log('  set keyword 林教练:', await setHistoryKeyword('林教练'));
+console.log('  set keyword (first coach):', histDefault?.firstCoach, await setHistoryKeyword(histDefault?.firstCoach || ''));
 console.log('  click 查询:', await clickHistoryButton('查询'));
 await sleep(1600);
 const histCoach = await evaluate(historySnapshotExpr);
 check(
-  '按教练搜索“林教练”：1 个班课（09-07，2 人），教练高亮 1 人',
-  !!histCoach && histCoach.cards === 1 && histCoach.total === '1' && histCoach.studentCounts[0] === 2 && histCoach.matchedCoaches === 1 && histCoach.dates[0]?.startsWith('2026-09-07'),
-  JSON.stringify({ cards: histCoach?.cards, total: histCoach?.total, counts: histCoach?.studentCounts, matchedCoaches: histCoach?.matchedCoaches, dates: histCoach?.dates })
+  `按教练搜索“${histDefault?.firstCoach}”：命中≥1 个班课、首班教练高亮且卡片保留完整名单`,
+  !!histCoach && histCoach.cards >= 1 && histCoach.total >= 1 && histCoach.dates[0] === histDefault?.dates[0] && histCoach.matchedCoaches >= 1 && histCoach.firstCoachMatched && histCoach.studentCounts[0] === histDefault?.studentCounts[0] && histCoach.firstCard.includes(histDefault?.firstCoach || '__none__'),
+  JSON.stringify({ cards: histCoach?.cards, total: histCoach?.total, firstDate: histCoach?.dates?.[0], matchedCoaches: histCoach?.matchedCoaches, firstCoachMatched: histCoach?.firstCoachMatched })
 );
 
 console.log('  click 重置:', await clickHistoryButton('重置'));
 await sleep(1500);
 const histReset = await evaluate(historySnapshotExpr);
 check(
-  '点击重置：清空关键词并恢复 3 个班课',
-  !!histReset && histReset.cards === 3 && histReset.keyword === '' && histReset.matchedStudents === 0 && histReset.matchedCoaches === 0,
-  JSON.stringify({ cards: histReset?.cards, keyword: histReset?.keyword, matchedStudents: histReset?.matchedStudents, matchedCoaches: histReset?.matchedCoaches })
+  '点击重置：清空关键词、清除高亮并恢复原班课列表',
+  !!histReset && histReset.cards === histDefault?.cards && histReset.total === histDefault?.total && histReset.dates[0] === histDefault?.dates[0] && histReset.keyword === '' && histReset.matchedStudents === 0 && histReset.matchedCoaches === 0,
+  JSON.stringify({ cards: histReset?.cards, total: histReset?.total, keyword: histReset?.keyword, matchedStudents: histReset?.matchedStudents, matchedCoaches: histReset?.matchedCoaches })
 );
 const historyIssues = drainErrors('class-history');
 check('上课历史页面/搜索/重置无控制台异常/失败请求', historyIssues === 0, `issues=${historyIssues}`);

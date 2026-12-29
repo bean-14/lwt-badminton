@@ -283,7 +283,7 @@ for (const [role, routes] of Object.entries(ROUTES)) {
       })()`);
       check(
         "admin 上课历史按班课展示、筛选控件与卡片均不超屏",
-        !!history && history.cards === 3 && history.overflowCards === 0 && history.docW <= history.vw && history.studentChips > 0 && history.filterInputs.every(f => f && f.left >= 0 && f.right <= history.vw),
+        !!history && history.cards >= 3 && history.cards <= 10 && history.overflowCards === 0 && history.docW <= history.vw && history.studentChips > 0 && history.filterInputs.every(f => f && f.left >= 0 && f.right <= history.vw),
         JSON.stringify(history)
       );
     }

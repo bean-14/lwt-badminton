@@ -247,5 +247,6 @@
 - [x] 管理端菜单/页面 **上课历史**（`/admin/class-history`）：按班课卡片展示已上课记录（日期/星期、时间段/时长、场地/位置、教练、`N 人班`、完整学生名单）；按日期/开始时间倒序；分页以班课为单位
 - [x] 搜索：关键词匹配学生/教练昵称/用户名（包含、忽略大小写、trim、≤50 字）；范围 全部（学生或教练）/ 仅学生 / 仅教练；可选日期范围；查询/重置/回车/清空；点击学生/教练名字可快捷按该人搜索；命中保留整班名单并高亮命中项
 - [x] 后端 `GET /admin/class-history`（`admin:dashboard:view`，`@RequireRole("admin")`）：`ClassHistoryService` 按 `schedule_date+start_time+end_time+venue_id+coach_id` 合并 `completed` 预约；`ClassHistoryVO/ClassHistoryStudentVO`；无 schema 变更；未新增权限码
-- [x] 验证：JUnit 24（新增 `ClassHistoryServiceTest` 7 项）；`scripts/history-smoke.mjs` 40/40；UI 冒烟 60/60（+6 项）；移动冒烟 73/73（+上课历史）；360 手工审计；截图 `review/class-history-2026-12-29/`；说明 `review/class-history-2026-12-29.md`
+- [x] 验证：JUnit 24（新增 `ClassHistoryServiceTest` 7 项）；`scripts/history-smoke.mjs` 37/37（数据无关）；UI 冒烟 60/60（+6 项）；移动冒烟 73/73（+上课历史）；360 手工审计；截图 `review/class-history-2026-12-29/`；说明 `review/class-history-2026-12-29.md`
+- [x] 演示数据：`sql/seed-history-demo.sql` 已应用到当前库（+18 班课 / +52 completed / +18 排课；可重复执行）→ 59 条 completed / 21 个班课 / 11 学生 / 6 教练 / 3 场地 / 7559 分钟；明细与回退见 `review/test-data-2026-12-29.md`；冒烟脚本改为数据无关；截图重拍
 - [ ] 可选扩展：显示 `slot_class` 的时段班课模板名/学员分组；“只列命中学生”；搜索手机号；SQL 分组/班课分页（大数据量）；管理端全量预约流水页

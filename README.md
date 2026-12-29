@@ -160,7 +160,7 @@ node scripts/ui-mobile-smoke.mjs
 - 导出范围跟随看板当前日期筛选（当日/本周/本月/本季/全部/自定义日期范围），与图表/明细的 `completed` 口径一致；明细“上课时间”= 开始-结束；趋势总时长按 `start_time~end_time` 分钟求和；学生/教练/场地数为去重。
 - 错误处理：后端业务错误为 `HTTP 200 + {code,msg}`（开始日期晚于结束日期/非法 type `code=400`、无权限 `403/1006`、未登录 `401`）；`exportClassReportApi` 检测到返回 Blob 类型为 JSON/text 时解析 `code/msg` 抛中文错误（`ElMessage.error`），**不会把 JSON 错误体当 xlsx 下载**。
 - 服务端：`AdminReportController`（type 分发）+ `ClassReportService` + `ClassTrendCalculator`（周/月/季/日共用聚合）+ `ClassReportExcelWriter`（`write` 完整报表 / `writeDetail` 单表 / `writeSummary` 趋势；Apache POI 5.2.5）；权限 `admin:report:export`。
-- 验证：`scripts/export-smoke.mjs`（28 项）、`scripts/trend-smoke.mjs`（45 项）；JUnit `ClassReportExcelWriterTest` 9 项（含明细列/空明细/趋势周月季日/缺月补零/ISO 跨年周与自然季度）；无头 Edge 实际点击两个按钮下载并用 openpyxl 核对（全部 7 条 completed：明细 7 行、趋势 8 sheets——按月 4 个月补 0 合计 7 次/2159 分钟、按周 18 周有课 3、按季 2 季 Q3=6/Q4=1）；桌面 UI 冒烟 54 项、移动冒烟 69 项；390/360 两个按钮与趋势三选项均不超屏。样例见仓库根 `review/export-2026-12-29/`。
+- 验证：`scripts/export-smoke.mjs`（28 项）、`scripts/trend-smoke.mjs`（45 项）；JUnit `ClassReportExcelWriterTest` 9 项（含明细列/空明细/趋势周月季日/缺月补零/ISO 跨年周与自然季度）；无头 Edge 实际点击两个按钮下载并用 openpyxl 核对（最初 7 条 completed 时：明细 7 行、趋势 8 sheets——按月 4 个月补 0 合计 7 次/2159 分钟、按周 18 周有课 3、按季 2 季 Q3=6/Q4=1；**随后追加演示数据至 59 条/21 班课**，样例会随当前库变化）；桌面 UI 冒烟 60 项、移动冒烟 73 项；390/360 两个按钮与趋势三选项均不超屏。样例见仓库根 `review/export-2026-12-29/`。
 
 ### 4.3 上课趋势汇总：Web 按周 / 按月 / 按季 选项（2026-12-29）
 
@@ -185,7 +185,7 @@ node scripts/ui-mobile-smoke.mjs
   - **保留整班名单**：命中时仅高亮命中的学生/教练（绿色、`is-matched`、`匹配教练` 标签），不把同班其他学生过滤掉；顶部显示当前搜索摘要（按学生/教练 · “关键词”、命中 N 个班课、清除筛选）。
 - 空状态/防呆：无关键词/日期 → “暂无已上课记录”；有关键词 → “没有找到与“xxx”匹配的上课记录”；当前页变空自动回到最后一页；请求失败 `ElMessage.error`。
 - 响应类型：`ClassHistorySearchType`、`ClassHistoryStudent`、`ClassHistoryItem`（`src/api/admin.ts`）；`PageHelper` 用 `normalizePageResult` 规整。
-- 验证：UI 冒烟 **60/60**（新增 6 项：默认 3 个班课与 1/2/4 人名单、卡片字段、学生搜索整班保留/高亮、教练搜索、重置、无异常）；移动冒烟 **73/73**（`#/admin/class-history` 页面/无横向溢出/卡片/筛选不超屏）；390/360 手工审计通过；截图 `review/class-history-2026-12-29/`（桌面默认/学生搜索/教练搜索 + 手机 390/360）。
+- 验证：UI 冒烟 **60/60**（新增 6 项，数据无关：总数≥3、当前页 10 条/页、日期倒序、完整名单；首卡字段完整；按首卡学生（王小明）搜索命中 9 个班课仍保留整班 4 人并高亮；按首卡教练（黄教练）搜索命中 7 个班课且教练高亮；重置恢复；无异常）；移动冒烟 **73/73**（`#/admin/class-history` 页面/无横向溢出/当前页 10 张卡片/筛选不超屏）；390/360 手工审计通过；截图 `review/class-history-2026-12-29/`（已用追加后数据重拍：21 个班课/搜索王小明 9 个/黄教练 7 个 + 手机 390/360）。演示数据 `sql/seed-history-demo.sql` 已应用到当前库（59 条 completed / 21 个班课），详见仓库根 `review/test-data-2026-12-29.md`。
 - 说明：页面为卡片式列表（非表格），移动端无横向滚动需求；详情与取舍见仓库根 `review/class-history-2026-12-29.md`、`API.md` §4.10。
 
 ## 5. 鉴权与会话

@@ -151,15 +151,16 @@ $env:LWT_UI_URL='http://127.0.0.1:8849'; $env:LWT_CDP_URL='http://127.0.0.1:9250
 node scripts/ui-mobile-smoke.mjs
 ```
 
-### 4.2 上课统计 Excel 报表导出（2026-12-28）
+### 4.2 上课统计导出：两个 Excel 表（上课明细 + 趋势汇总，2026-12-29）
 
-- 入口：管理员数据看板筛选栏的 **“导出 Excel 报表”** 按钮（`hasPerms('admin:report:export')` 控制显示；仅管理员角色拥有该权限）。
-- 导出范围跟随看板当前日期筛选（当日/本周/本月/本季/全部/自定义日期范围），与图表/明细的 `completed` 口径一致；调用 `exportClassReportApi()` → `GET /admin/report/export?startDate=&endDate=`（`responseType: blob`，超时 60s）。
-- 工作簿 5 个 sheet：`报表概览`、`场地使用统计`、`教练上课统计`、`学生上课统计`、`已上课明细`；场地/教练/学生统计含占比与合计，学生表含学员分组/剩余课时，明细按日期/开始时间/预约 ID 升序（字段见仓库根 API.md §4.8）。
-- 下载文件名：`LWT-上课统计报表-{全部|起始至结束|起始起|至结束}-{yyyyMMdd-HHmmss}.xlsx`（前端本地生成；后端同时返回 UTF-8 `Content-Disposition`）。
-- 错误处理：后端业务错误为 `HTTP 200 + {code,msg}`（如开始日期晚于结束日期 `code=400`、无权限 `403/1006`、未登录 `401`）；`exportClassReportApi` 检测到返回 Blob 的类型是 JSON/text 时会解析 `code/msg` 并抛出中文错误（`ElMessage.error`），**不会把 JSON 错误体当 xlsx 下载**。
-- 服务端实现：`AdminReportController` + `ClassReportService`（复用看板统计 + 批次补充用户/分组信息）+ `ClassReportExcelWriter`（Apache POI 5.2.5，多 sheet/样式/冻结表头/自动筛选）；权限码 `admin:report:export`。
-- 验证：`scripts/export-smoke.mjs`（HTTP/权限/响应头/文件签名/CORS，21 项）；JUnit `ClassReportExcelWriterTest`（3 项，含空范围/字段/合计/冻结/筛选）；无头 Edge 实际点击下载并用 openpyxl 核对（全部：6 次已上课/1 场地/2 教练/6 学生；本月为空表）；桌面 UI 冒烟 49 项、移动冒烟 68 项。
+- 入口：管理员数据看板筛选栏两个按钮（均受 `hasPerms('admin:report:export')` 控制显示，仅管理员角色拥有该权限；旧版单个“导出 Excel 报表”按钮已替换）：
+  - **导出上课明细**：`exportClassReportApi(getParams(), 'detail')` → `GET /admin/report/export?type=detail&...`；单表 `上课明细`：**序号、上课日期、场地、上课时间（`HH:mm-HH:mm`）、学生、教练**；每节课每名学生一行，仅 completed，按日期/开始时间/预约ID 升序；下载名 `LWT-上课明细-{区间}-{时间}.xlsx`。
+  - **导出趋势汇总**：`exportClassReportApi(getParams(), 'summary')` → `type=summary`；6 个 sheet：`趋势总览`、`按月汇总`（月份/已上课次数/学生数/教练数/场地数/总时长分钟/累计/环比/备注）、`按日汇总`（日期/星期/次数/学生/教练/场地/时长/累计）、`场地使用统计`、`教练上课统计`、`学生上课统计`；按日/月补 0、累计、环比（首月 `—`、上月 0→`新增`、由有到无 `-100.0%`）；下载名 `LWT-上课趋势汇总-{区间}-{时间}.xlsx`。
+- `exportClassReportApi(params, type='all')` 仍支持 `type='all'`（12-28 的完整 5-sheet 报表，页面不再显示旧按钮，API 兼容）；`responseType: 'blob'`，超时 60s。
+- 导出范围跟随看板当前日期筛选（当日/本周/本月/本季/全部/自定义日期范围），与图表/明细的 `completed` 口径一致；明细“上课时间”= 开始-结束；趋势总时长按 `start_time~end_time` 分钟求和；学生/教练/场地数为去重。
+- 错误处理：后端业务错误为 `HTTP 200 + {code,msg}`（开始日期晚于结束日期/非法 type `code=400`、无权限 `403/1006`、未登录 `401`）；`exportClassReportApi` 检测到返回 Blob 类型为 JSON/text 时解析 `code/msg` 抛中文错误（`ElMessage.error`），**不会把 JSON 错误体当 xlsx 下载**。
+- 服务端：`AdminReportController`（type 分发）+ `ClassReportService` + `ClassReportExcelWriter`（`write` 完整报表 / `writeDetail` 单表 / `writeSummary` 趋势；Apache POI 5.2.5）；权限 `admin:report:export`。
+- 验证：`scripts/export-smoke.mjs`（28 项，含 detail/summary/非法 type）；JUnit `ClassReportExcelWriterTest` 8 项（含明细列/空明细/趋势月度日度/缺月补零环比）；无头 Edge 实际点击两个按钮下载并用 openpyxl 核对（全部 7 条 completed：明细 7 行、趋势 4 个月补 0 合计 7 次/2159 分钟；9 月明细 6 行；8–10 月趋势 0/6/0）；桌面 UI 冒烟 49 项、移动冒烟 68 项；390/360 两个按钮均不超屏。样例见仓库根 `review/export-2026-12-29/`。
 
 ## 5. 鉴权与会话
 
@@ -226,7 +227,7 @@ node scripts/ui-mobile-smoke.mjs
 | 生产/预发布默认 `/api` | 需要 Nginx 同源反代（见第 3 节） | 若独立部署后端域名，构建时覆盖 `VITE_API_URL` 为完整地址 |
 | 移动端宽表横向滚动 | 表格保留全部列，窄屏左右滑动查看（有提示）；不是卡片式列表 | 固定操作列在窄屏会把内容挤没，因此统一取消 `fixed`；后续可按页改为卡片列表 |
 | 桌面固定操作列 | 已移除 10 个页面的 `fixed="right"`，窄桌面宽表也会横向滚动 | 如确需桌面固定列，可用 ≥769px 媒体查询单独启用，避免移动端挤压 |
-| Excel 导出范围 | 当前报表仅导出**已上课（completed）统计 + 已上课明细**（与看板一致）；不包含 pending/confirmed/cancelled 等全部预约流水、用户列表或充值流水 | 如需“全部预约明细/用户/充值”导出，可按同一 `ClassReportExcelWriter` 模式扩展 sheet 或接口 |
+| Excel 导出范围 | 两个导出表均只含**已上课（completed）**：上课明细=每节课日期/场地/上课时间/学生/教练；趋势汇总=按日/按月统计 + 分类汇总；不包含 pending/confirmed/cancelled 等全部预约流水、用户列表或充值流水；趋势按日/月补 0（>366 天/>120 个月时仅列有记录时间） | 如需“全部预约明细/用户/充值”导出，可按同一 `ClassReportExcelWriter` 模式扩展；未做流式导出 |
 
 ## 9. 目录结构（主要）
 
@@ -267,4 +268,4 @@ src/
 - **导出 Excel 失败 / 下载到的是 JSON / 按钮不显示**：
   - 按钮不显示：确认 `/auth/login` 与 `/auth/info` 的 `permissions` 含 `admin:report:export`（Phase A 静态权限；旧后端/旧登录缓存需重新登录或刷新触发 `/auth/info`）。
   - 日期范围不合法（开始晚于结束）会返回业务码 400（HTTP 200 + JSON）；无权限为 403/1006，未登录为 401。`exportClassReportApi` 已识别 Blob 的 JSON 类型并转为中文提示；若绕过它直接 `window.open`，浏览器会把 JSON 显示/下载出来。
-  - 导出口径：仅 `completed` 预约、按上课日期过滤；若看板当前筛选范围没有已上课记录，会得到空表（表头 + “暂无…”提示），属正常。跨域读取 `Content-Disposition` 需后端暴露该响应头（已配置）；前端不依赖它，自行生成下载文件名。
+  - 导出口径：仅 `completed` 预约、按上课日期过滤；明细按“每名学生一行”，同一节课多名学生会有多行；趋势汇总按日/月补 0（空档 0 行/备注“当月无已上课记录”），首月环比为 `—`、上月 0 本月有课为 `新增`、由有到无 `-100.0%`。跨域读取 `Content-Disposition` 需后端暴露该响应头（已配置）；前端不依赖它，自行生成下载文件名。

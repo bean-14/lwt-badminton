@@ -84,18 +84,32 @@
           v-if="canExportReport"
           type="success"
           plain
-          :loading="exporting"
-          :disabled="loading"
-          @click="handleExport"
+          :loading="exportingType === 'detail'"
+          :disabled="loading || exportingType !== ''"
+          title="每节课明细：日期、场地、上课时间、学生、教练（仅已上课）"
+          @click="handleExport('detail')"
         >
           <el-icon class="mr-1"><Download /></el-icon>
-          导出 Excel 报表
+          导出上课明细
+        </el-button>
+
+        <el-button
+          v-if="canExportReport"
+          type="primary"
+          plain
+          :loading="exportingType === 'summary'"
+          :disabled="loading || exportingType !== ''"
+          title="趋势汇总：按日/按月上课次数、学生数、教练数、场地数、时长与环比"
+          @click="handleExport('summary')"
+        >
+          <el-icon class="mr-1"><Download /></el-icon>
+          导出趋势汇总
         </el-button>
 
         <span class="text-xs text-gray-400">
           统计口径：图表与明细仅统计状态为
           completed（已上课）的预约；场地/教练/学生总数为原始总数，不受日期筛选影响；导出
-          Excel 与当前日期筛选一致。
+          与当前日期筛选一致：<b>上课明细</b>为每节课一行（日期/场地/上课时间/学生/教练），<b>趋势汇总</b>按月/按日统计（含累计与环比）。
         </span>
       </div>
     </el-card>
@@ -229,6 +243,7 @@ import {
   exportClassReportApi
 } from "@/api/admin";
 import type {
+  ClassReportExportType,
   DashboardData,
   VenueStatsItem,
   CoachStatsItem,
@@ -241,7 +256,7 @@ import { hasPerms } from "@/utils/auth";
 defineOptions({ name: "AdminDashboard" });
 
 const loading = ref(false);
-const exporting = ref(false);
+const exportingType = ref<"" | "detail" | "summary">("");
 const canExportReport = hasPerms("admin:report:export");
 const dateRange = ref<[string, string] | null>(null);
 const quickRange = ref("");
@@ -476,35 +491,43 @@ function pad2(n: number) {
 }
 
 /** 前端生成下载文件名，与后端 Content-Disposition 的命名风格保持一致（不依赖跨域读取响应头） */
-function buildExportFilename() {
+function buildExportFilename(type: ClassReportExportType) {
   const now = new Date();
   const ts = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
   const range =
     dateRange.value && dateRange.value.length === 2
       ? `${dateRange.value[0]}至${dateRange.value[1]}`
       : "全部";
-  return `LWT-上课统计报表-${range}-${ts}.xlsx`;
+  const prefix =
+    type === "detail"
+      ? "LWT-上课明细"
+      : type === "summary"
+        ? "LWT-上课趋势汇总"
+        : "LWT-上课统计报表";
+  return `${prefix}-${range}-${ts}.xlsx`;
 }
 
-async function handleExport() {
-  if (exporting.value) return;
-  exporting.value = true;
+async function handleExport(type: "detail" | "summary") {
+  if (exportingType.value) return;
+  exportingType.value = type;
   try {
-    const blob = await exportClassReportApi(getParams());
+    const blob = await exportClassReportApi(getParams(), type);
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = buildExportFilename();
+    link.download = buildExportFilename(type);
     link.style.display = "none";
     document.body.appendChild(link);
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-    ElMessage.success("Excel 报表已开始下载");
+    ElMessage.success(
+      type === "detail" ? "上课明细已开始下载" : "趋势汇总已开始下载"
+    );
   } catch (e: any) {
     ElMessage.error(e?.message || "导出 Excel 失败，请稍后重试");
   } finally {
-    exporting.value = false;
+    exportingType.value = "";
   }
 }
 

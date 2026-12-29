@@ -116,6 +116,9 @@ type StatsRangeParams = {
   endDate?: string;
 };
 
+/** 导出类型：all=完整报表（兼容），detail=每节课明细，summary=趋势汇总 */
+export type ClassReportExportType = "all" | "detail" | "summary";
+
 /** 场地使用统计（仅 completed） */
 export const getVenueStatsApi = (params?: StatsRangeParams) => {
   return http.request<VenueStatsItem[]>("get", "/admin/stats/venue", {
@@ -138,17 +141,20 @@ export const getStudentStatsApi = (params?: StatsRangeParams) => {
 };
 
 /**
- * 导出上课统计 Excel 报表（xlsx，多工作表：报表概览/场地/教练/学生/已上课明细）。
- * 查询条件与看板一致（startDate/endDate 可选）；需要 admin:report:export。
+ * 导出上课统计 Excel 报表（xlsx）。查询条件与看板一致（startDate/endDate 可选）；需要 admin:report:export。
+ * - type='detail'：每节课明细（日期、场地、上课时间、学生、教练）；
+ * - type='summary'：趋势汇总（趋势总览、按月/按日汇总 + 场地/教练/学生统计）；
+ * - type='all'（默认）：完整报表（兼容旧调用）。
  *
  * 后端业务异常仍遵循 `{ code, msg }` + HTTP 200 的统一约定；responseType 为 blob 时
  * 错误体会被包成 application/json 的 Blob，这里统一解析成中文错误抛出，避免把 JSON 当 xlsx 下载。
  */
 export const exportClassReportApi = async (
-  params?: StatsRangeParams
+  params?: StatsRangeParams,
+  type: ClassReportExportType = "all"
 ): Promise<Blob> => {
   const data = await http.request<Blob>("get", "/admin/report/export", {
-    params,
+    params: { ...(params || {}), type },
     responseType: "blob",
     timeout: 60000
   });

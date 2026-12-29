@@ -291,6 +291,20 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **取舍**：默认浅色；深色保留上一版视觉；未改“系统”跟随逻辑；深色文件为生成产物（改 `aitoolbox-dark.source.scss` 后运行 `node scripts/build-aitoolbox-dark.cjs`）。
 - **提交**：`develop`（浅色主题/切换/看板/文档）与 `master`（浅色截图/说明/文档）。
 
+### 2026-12-29 晚续：教练端“查看课程报名学生”（hover 前五 + 省略号 + 详情页）
+
+按用户需求为教练端排课卡片新增“报名学生”组件与详情页：
+
+- **组件** `ScheduleEnrollPreview`（排课卡片内，每条排课显示）：`报名学生` + 前 5 位报名学生头像（按报名先后，6 套渐变首字头像）；**超过 5 位时末尾显示“…”头像** + 人数；鼠标**悬浮**弹出浮层，展示前 5 位学生（报名序号、姓名/账号、手机号、分组、剩余课时、状态、报名时间）；多于 5 位时底部显示 **“…” + 还有 N 位学生，点击查看全部**；**点击组件或浮层**进入详情页；≤5 位显示“已展示全部报名学生”并展示全部；0 人/加载/错误均有提示。
+- **详情页** `/coach/schedules/:id/students`（`CoachScheduleStudents`，`showLink:false` 隐藏路由）：课程摘要 Hero（日期/时间/场地/教练/排课号/启用状态）+ 统计（报名学生/当前有效/待确认/已完成）+ **所有报名学生完整信息**（报名序号 #1~#N、头像、姓名、账号、手机号、学员分组、剩余课时、状态、报名时间、确认时间、预约单号、请假原因/时间）；支持状态筛选（全部/待确认/已确认/请假待审批/已完成，带人数）、关键词搜索（姓名/账号/手机号）、清空筛选、刷新、返回排课管理；404/403 错误态；浅色/深色 + 桌面/390 适配。
+- **数据口径**：名单 = `pending/confirmed/leave_pending/completed`（**含已完成**；不含 `cancelled/rejected/no_confirm`），按 `create_time` 升序（同时间按 ID）；同一学生多条有效记录保留最早；`total`=去重报名学生数，`activeCount`=pending+confirmed+leave_pending（与排课卡片“已约 N 人”一致），另有各状态计数。历史课程可能“已约 0 人 / 报名学生 3 人（已完成）”，浮层与详情页标注“含已完成”。
+- **新接口**：`GET /coach/schedules/{scheduleId}/students`（`coach:schedule:view` + 仅教练本人）：返回 `CoachScheduleStudentsVO { schedule, total, activeCount, pendingCount, confirmedCount, leavePendingCount, completedCount, students[] }`；`students[]` 含 `bookingId/studentId/username/nickname/phone/avatarUrl/groupId/groupName/remainingHours/status/createTime/confirmTime/leaveReason/leaveTime`。他人排课 403、不存在 404、未登录 401、学生/管理员 403；无新增权限/表/schema。
+- **后端**：新增 `CoachEnrollmentService`（批量查学生/分组，无 N+1；去重；归属校验）、VO `CoachScheduleStudentsVO` / `CoachEnrollmentStudentVO`、`CoachController` 新端点；新增 JUnit `CoachEnrollmentServiceTest` 5 项（排序/前五数据/状态口径/字段/分组、去重、空名单、403、404）。
+- **演示数据** `sql/seed-coach-enroll-demo.sql`（已应用，幂等；备份 `%TEMP%\lwt-booking-before-enroll-seed.sql`）：在 coach1 的 **2027-01-04 09:00-11:00 演示馆**排课新增 5 位 pending（王小明/李小红/张小强/刘小芳/赵大宝，报名 2026-12-28 09:00~09:04；原 Student Chen 12-29 10:40 第 6）→ 共 **6 位**，前五 hover、第 6 位仅详情；历史 12-26 课程 3 位 completed 用于“≤5 不省略、全部已完成”验证。**当前库**：completed 64 / 24 班课 / 7889 分钟不变；pending **7**、confirmed 1；coach1 预约 **11 条**（5 完成+6 待确认；第一页 10 条）、01-04 已约 **6 人**；student1 预约 5 条/历史 3 条不受影响。
+- **验证**：JUnit **29 项**（+5）；新 `scripts/coach-enroll-smoke.mjs` **24/24**；`scripts/role-web-smoke.mjs` **42/42**（原 33 + 9 项报名学生：真实 hover 前五/省略/点击详情/字段/筛选/搜索；预约列表 10 张共 11 条/待确认 6）；`ui-smoke` **62/62**、`ui-mobile-smoke` **76/76**；390 排课/详情 `docW=390`、组件单行 29px（2 人 98px / 3 人 112px / 6 人 154px）；错误态/历史课程/深色/浅色实测通过；ESLint/typecheck/build（3.72 MB）通过。截图 `review/coach-enroll-2026-12-29/`（10 张：排课组件、浅/深 hover、历史 hover、详情浅/深/全页、404、390 排课/详情）；说明 `review/coach-enroll-2026-12-29.md`；`API.md` 新增 §3.2.1。
+- **备注**：新种子使既有快照变化：`role-web-smoke` 33→42、JUnit 24→29、coach1 预约 6→11、01-04 已约 1→6（上文旧章节为当时快照）；详情页为隐藏路由，侧边栏/面包屑不高亮（页内有“返回排课管理”）；详情只读、无导出/联系学生；仅教练本人可看。
+- **提交**：`develop`（组件/详情页/路由/样式/文档）与 `master`（接口/服务/VO/JUnit/种子/冒烟/截图/文档）。
+
 ## 测试 / 验证
 
 仓库提供多种可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：
@@ -348,7 +362,7 @@ node scripts/history-smoke.mjs     # 37 项（数据无关）：班课分组/完
 # msedge --headless=new --remote-debugging-port=9294 --remote-allow-origins=* --user-data-dir=<临时目录> about:blank
 $env:LWT_UI_URL = 'http://127.0.0.1:8849'
 $env:LWT_CDP_URL = 'http://127.0.0.1:9294'
-node scripts/role-web-smoke.mjs    # 33 项：学生 5 页 + 教练 3 页（卡片/弹窗/筛选/新增表单/时段班课/统计）
+node scripts/role-web-smoke.mjs    # 42 项：学生 5 页 + 教练 3 页（卡片/弹窗/筛选/新增表单/时段班课/统计 + 报名学生 hover/省略/详情）
 ```
 
 最近一次运行结果（2026-12-29，最终演示数据 64 completed / 24 班课 + 角色演示数据）：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟 **62/62 通过**（含 24h 令牌、WS、看板四图表、趋势按周/按月/按季切换、两个导出按钮、上课历史 6 项、学生时段班课等、用户管理/充值/通知/权限/头像等）；移动冒烟 **76/76 通过**（390×844，含趋势三选项、导出按钮、上课历史、学生时段班课、教练/学生页面卡片）；角色页面冒烟 **33/33 通过**；360px 小屏审计：核心页面均 `docW=360`、卡片不溢出。**导出冒烟 28/28**、**趋势接口冒烟 45/45**、**上课历史接口冒烟 37/37**、JUnit **24 项**（`ClassReportExcelWriterTest` 9 + `ClassHistoryServiceTest` 7 + 其余 8）；无头 Edge 实际下载两个导出 + Web 三粒度切换 + 上课历史搜索 + 角色页面交互 + openpyxl 核对通过；详见 `review/export-2026-12-29.md`、`review/trend-2026-12-29.md`、`review/class-history-2026-12-29.md`、`review/test-data-2026-12-29.md`、`review/role-web-2026-12-29.md`、`review/mobile-adaptation-2026-12-28.md`。

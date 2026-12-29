@@ -8,8 +8,10 @@ import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.pojo.dto.ScheduleDTO;
 import edu.scau.mis.lwt.pojo.entity.Venue;
 import edu.scau.mis.lwt.pojo.vo.BookingVO;
+import edu.scau.mis.lwt.pojo.vo.CoachScheduleStudentsVO;
 import edu.scau.mis.lwt.pojo.vo.ScheduleVO;
 import edu.scau.mis.lwt.service.BookingService;
+import edu.scau.mis.lwt.service.CoachEnrollmentService;
 import edu.scau.mis.lwt.service.CoachScheduleService;
 import edu.scau.mis.lwt.service.VenueService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -43,6 +45,9 @@ public class CoachController extends BaseController {
 
     @Autowired
     private VenueService venueService;
+
+    @Autowired
+    private CoachEnrollmentService coachEnrollmentService;
 
     /**
      * 教练可读的场地列表（仅启用场地，不分页）
@@ -85,6 +90,23 @@ public class CoachController extends BaseController {
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
             @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
         return Result.ok(coachScheduleService.getCoachSchedules(coachId, date, pageNum, pageSize));
+    }
+
+    /**
+     * 查看某节排课的报名学生（教练端“查看课程”组件 / 详情页）：
+     * 返回课程摘要 + 报名学生完整名单（按报名先后排序；含待确认/已确认/请假待审批/已完成）。
+     * 仅排课所属教练可查看；其他教练 403，排课不存在 404。
+     *
+     * @param coachId    教练ID（从JWT解析）
+     * @param scheduleId 排课ID
+     * @return 报名学生聚合结果
+     */
+    @GetMapping("/schedules/{scheduleId}/students")
+    @RequirePermission("coach:schedule:view")
+    public Result<CoachScheduleStudentsVO> getScheduleStudents(
+            @RequestAttribute("userId") Long coachId,
+            @PathVariable Long scheduleId) {
+        return Result.ok(coachEnrollmentService.getScheduleStudents(scheduleId, coachId));
     }
 
     /**

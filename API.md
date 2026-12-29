@@ -106,6 +106,7 @@ Authorization: Bearer <token>
 | GET | `/coach/venues` | 教练可读场地列表（仅启用、不分页；用于排课下拉） |
 | POST | `/coach/schedule` | 设置可预约时段 |
 | GET | `/coach/schedules` | 查看我的排课 |
+| GET | `/coach/schedules/{scheduleId}/students` | 查看某节排课的报名学生（完整名单，教练端“查看课程”组件/详情页） |
 | PUT | `/coach/schedule/{scheduleId}/toggle?enable=true\|false` | 启用/禁用排课 |
 | DELETE | `/coach/schedule/{scheduleId}` | 删除排课时段 |
 | GET | `/coach/bookings` | 查看预约列表 |
@@ -372,6 +373,32 @@ Authorization: Bearer <token>
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | date | String | 否 | 日期筛选 |
+
+---
+
+### 3.2.1 查看某节排课的报名学生
+**GET** `/coach/schedules/{scheduleId}/students`（`coach:schedule:view`，仅排课所属教练）
+
+> **说明**：教练端“查看课程报名学生”组件 / 详情页专用。
+> - 课程 = `coach_schedule` 的一条排课；报名记录按“教练 + 日期 + 开始时间 + 结束时间”关联（与排课 `bookedCount` 口径一致）。
+> - **报名学生名单**包含 `pending`（待确认）、`confirmed`（已确认）、`leave_pending`（请假待审批）、`completed`（已完成）；**不包含** `cancelled`、`rejected`、`no_confirm`（已取消 / 已拒绝 / 教练未确认）。
+> - 按 `create_time` 升序（最早报名在前；同时间按预约 ID 升序）；同一学生多条有效记录只保留最早一条。
+> - 排课卡片 hover 预览取 `students` 前 5 条；`total > 5` 时前端用“…”省略，点击组件/浮层进入详情页展示全部。
+> - 仅排课所属教练可查看：他人排课返回 `403 无权查看该课程的报名学生`；排课不存在返回 `404 排课不存在`；未登录 401，其他角色 403。
+
+**返回 `data` 结构（`CoachScheduleStudentsVO`）**：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| schedule | ScheduleVO | 课程摘要（coachName / venueName / scheduleDate / startTime / endTime / status 等）；`bookedCount` = 当前有效报名人数（pending + confirmed + leave_pending，不含已完成） |
+| total | Integer | 报名学生总数（去重学生；含已完成，不含已取消/已拒绝/未确认） |
+| activeCount | Integer | 当前有效报名人数（= schedule.bookedCount） |
+| pendingCount / confirmedCount / leavePendingCount / completedCount | Integer | 各状态人数（去重学生口径） |
+| students | CoachEnrollmentStudentVO[] | 完整报名学生名单（按报名先后排序；前 5 位用于 hover 预览） |
+
+**`CoachEnrollmentStudentVO` 字段**：`bookingId` 预约单号、`studentId` 学生ID、`username` 账号、`nickname` 姓名、`phone` 手机号、`avatarUrl` 头像、`groupId`/`groupName` 学员分组、`remainingHours` 剩余课时、`status` 状态、`createTime` 报名时间、`confirmTime` 确认时间、`leaveReason` 请假原因、`leaveTime` 请假申请时间。不返回密码等敏感字段。
+
+**示例（演示数据：2027-01-04 09:00-11:00 演示馆 · Coach Wang）**：`total=6`、`activeCount=6`、`pendingCount=6`；`students` 顺序为王小明、李小红、张小强、刘小芳、赵大宝、Student Chen（前 5 位为 hover 预览，第 6 位在详情页展示）。
 
 ---
 

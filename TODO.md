@@ -276,3 +276,11 @@
 - [x] 看板 ECharts 随主题换色：`useDark()` + `chartTheme`；浅色坐标/白 tooltip/蓝青紫渐变柱/深青折线；`watch(isDark)` 重绘四图
 - [x] 验证：`role-web-smoke` 33/33、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76（默认浅色）；登录 390、切换/持久化、浅/深看板、学生端深色回归、浅色角色页无错；截图 `review/ui-ai-light-2026-12-29/`（24 张）；说明 `review/ui-ai-light-2026-12-29.md`
 - [ ] 可选：看板趋势表“起止日期”列折行优化；“系统”跟随主题入口（设置面板已有，未改）
+
+### 2026-12-29 晚续：教练端“查看课程报名学生”（hover 前五 + 省略号 + 详情页）
+- [x] 后端：`CoachEnrollmentService` + `CoachScheduleStudentsVO` / `CoachEnrollmentStudentVO` + `GET /coach/schedules/{id}/students`（`coach:schedule:view`，仅排课所属教练；他人 403、不存在 404）；名单含 pending/confirmed/leave_pending/completed，按报名时间升序、学生去重；返回账号/手机号/分组/剩余课时/状态/报名与确认时间/请假信息/预约单号；无新增权限/表/schema
+- [x] 前端组件 `ScheduleEnrollPreview`：排课卡片显示“报名学生”+ 前五头像 + “…”（>5）+ 人数；真实 hover 浮层展示前五（序号/姓名/账号/手机号/分组/课时/状态/报名时间）+ “…”省略行“还有 N 位学生，点击查看全部”；点击组件/浮层进入详情页；≤5 全部展示；0 人/加载/错误提示；390 单行 29px
+- [x] 详情页 `/coach/schedules/:id/students`（隐藏路由）：Hero 课程摘要 + 统计（报名学生/当前有效/待确认/已完成）+ 全部报名学生完整信息卡片（#1~#N）；状态筛选（带人数）、姓名/账号/手机号搜索、清空筛选、刷新、返回；404/403 错误态；浅色/深色/桌面/390
+- [x] 演示数据 `sql/seed-coach-enroll-demo.sql`（已应用，幂等）：coach1 01-04 排课新增 5 位 pending → 共 6 位（前五王小明/李小红/张小强/刘小芳/赵大宝，第 6 Student Chen）；历史 12-26 3 位 completed；pending 总数 7；coach1 预约 11 条
+- [x] 测试：JUnit +5 → **29**；新增 `scripts/coach-enroll-smoke.mjs` **24/24**；`role-web-smoke` **42/42**（+9）；`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；错误态/历史/深浅色/390 实测；截图 `review/coach-enroll-2026-12-29/`（10 张）；说明 `review/coach-enroll-2026-12-29.md`；`API.md` §3.2.1
+- [ ] 可选：详情页侧边栏/面包屑高亮（隐藏路由）；导出名单/批量联系学生；管理员查看任意课程名单

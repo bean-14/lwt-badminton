@@ -224,7 +224,7 @@ const csched = await evaluate(`(() => {
 })()`);
 check("教练登录进入教练端；排课管理无错误提示", csched.hash === "#/coach/schedules" && !csched.hasErr, `cards=${csched.cards}`);
 check("排课以卡片展示（3 个：10-18、12-26、01-04 启用），含启用开关与新增排课按钮", csched.cards === 3 && csched.switches === 3 && csched.addBtn, `cards=${csched.cards} switches=${csched.switches}`);
-check("排课卡片含时间/场地/已约人数/状态（01-04 已约 1 人、启用中）", csched.texts.some(t => t.includes("09:00") && t.includes("11:00") && t.includes("演示馆") && t.includes("已约 1 人") && t.includes("启用中")), csched.texts[2]?.slice(0, 140));
+check("排课卡片含时间/场地/已约人数/状态（01-04 已约 6 人、启用中）", csched.texts.some(t => t.includes("09:00") && t.includes("11:00") && t.includes("演示馆") && t.includes("已约 6 人") && t.includes("启用中")), csched.texts[2]?.slice(0, 140));
 console.log("  click 新增排课:", await clickButtonByText("新增排课"));
 await sleep(800);
 const addForm = await evaluate(`(() => { const f = document.querySelector('.add-form'); return f ? { labels: [...f.querySelectorAll('.el-form-item__label')].map(e => e.innerText.trim()), submit: [...f.querySelectorAll('button')].some(b => (b.innerText || '').includes('添加排课')) } : null; })()`);
@@ -232,6 +232,79 @@ check("点击“新增排课”展开内联表单（日期/场地/开始时间/�
 console.log("  click 收起:", await clickButtonByText("收起"));
 await sleep(600);
 check("点击“收起”关闭新增排课表单", !(await evaluate(`!!document.querySelector('.add-form')`)));
+
+console.log("\n=== 6.1 教练端“查看课程报名学生”：hover 前五 + 省略号 + 点击详情页 ===");
+const preview = await evaluate(`(() => {
+  const card = [...document.querySelectorAll('.coach-schedule-card')].find(c => (c.innerText || '').includes('已约 6 人'));
+  const p = card?.querySelector('.enroll-preview');
+  if (!p) return null;
+  const r = p.getBoundingClientRect();
+  return {
+    x: Math.round(r.x + r.width / 2),
+    y: Math.round(r.y + r.height / 2),
+    text: (p.innerText || '').replace(/\\s+/g, ' ').trim(),
+    avatars: p.querySelectorAll('.enroll-avatar').length,
+    hasEllipsis: !!p.querySelector('.enroll-avatar--more'),
+    title: p.getAttribute('title') || ''
+  };
+})()`);
+check("排课卡片内显示“报名学生”组件：前五头像 + “…” + 共 6 人", !!preview && preview.avatars === 6 && preview.hasEllipsis && preview.text.includes("报名学生") && preview.text.includes("6 人"), JSON.stringify(preview));
+// 真实鼠标悬浮触发 el-popover（hover）
+if (preview) {
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: preview.x, y: preview.y });
+  await sleep(1100);
+}
+const enrollPop = await evaluate(`(() => {
+  const p = document.querySelector('.enroll-popover');
+  if (!p || !p.offsetParent) return null;
+  const rows = [...p.querySelectorAll('.enroll-pop__row')];
+  return {
+    rows: rows.length,
+    names: rows.map(r => (r.querySelector('.enroll-pop__name')?.innerText || '').replace(/\\s+/g, ' ').trim()),
+    metas: rows.map(r => (r.querySelector('.enroll-pop__meta')?.innerText || '').replace(/\\s+/g, ' ').trim()),
+    statuses: rows.map(r => (r.querySelector('.el-tag')?.innerText || '').trim()),
+    more: (p.querySelector('.enroll-pop__more')?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    dots: !!p.querySelector('.enroll-pop__dots'),
+    title: (p.querySelector('.enroll-pop__title')?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    footer: (p.querySelector('.enroll-pop__foot')?.innerText || '').replace(/\\s+/g, ' ').trim()
+  };
+})()`);
+check("鼠标悬浮展示前 5 位报名学生（按报名先后：王小明→李小红→张小强→刘小芳→赵大宝）", !!enrollPop && enrollPop.rows === 5 && enrollPop.names[0]?.includes("王小明") && enrollPop.names[1]?.includes("李小红") && enrollPop.names[2]?.includes("张小强") && enrollPop.names[3]?.includes("刘小芳") && enrollPop.names[4]?.includes("赵大宝"), enrollPop ? enrollPop.names.join(" | ") : "no popover");
+check("悬浮每位学生含手机号/分组/课时/状态/报名时间（第 1 位王小明 · 高级组 · 7 课时 · 待确认）", !!enrollPop && enrollPop.metas[0]?.includes("13800000001") && enrollPop.metas[0]?.includes("高级组") && enrollPop.metas[0]?.includes("剩余 7 课时") && enrollPop.statuses[0] === "待确认" && enrollPop.rows === 5, enrollPop ? JSON.stringify({ meta: enrollPop.metas[0], status: enrollPop.statuses[0] }) : "no popover");
+check("超过 5 人用省略号表示后面：… 还有 1 位学生，点击查看全部（前五不含第 6 位 Student Chen）", !!enrollPop && enrollPop.dots && enrollPop.more.includes("…") && enrollPop.more.includes("还有 1 位学生") && enrollPop.more.includes("点击查看全部") && !enrollPop.names.join(" ").includes("Student Chen") && enrollPop.footer.includes("查看全部 6 位学生"), enrollPop ? `${enrollPop.more} / ${enrollPop.footer}` : "no popover");
+// 点击浮层中的学生行 → 详情页
+console.log("  click popover row:", await evaluate(`(() => { const r = document.querySelector('.enroll-pop__row'); if (!r) return false; r.click(); return true; })()`));
+await sleep(3400);
+const detail = await evaluate(`(() => {
+  const cards = [...document.querySelectorAll('.enroll-student-card')];
+  const text = (document.body.innerText || '').replace(/\\s+/g, ' ');
+  return {
+    hash: location.hash,
+    cards: cards.length,
+    seqs: cards.map(c => (c.querySelector('.enroll-student__order')?.innerText || '').trim()),
+    names: cards.map(c => (c.querySelector('.enroll-student__name')?.innerText || '').replace(/\\s+/g, ' ').trim()),
+    firstText: (cards[0]?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    lastText: (cards[cards.length - 1]?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    hasChip: text.includes("当前显示 6 / 6"),
+    hasSearch: !!document.querySelector('.enroll-search input'),
+    stats: [...document.querySelectorAll('.enroll-stat')].map(e => e.innerText.replace(/\\s+/g, ' ').trim())
+  };
+})()`);
+check("点击报名学生进入详情页 /coach/schedules/{id}/students", detail.hash.startsWith("#/coach/schedules/") && detail.hash.endsWith("/students") && detail.cards === 6, `hash=${detail.hash} cards=${detail.cards}`);
+check("详情页展示全部 6 位学生（报名序号 #1~#6，含第 6 位 Student Chen）", JSON.stringify(detail.seqs) === JSON.stringify(["#1", "#2", "#3", "#4", "#5", "#6"]) && detail.names[0]?.includes("王小明") && detail.names[4]?.includes("赵大宝") && detail.names[5]?.includes("Student Chen") && detail.lastText.includes("Student Chen") && detail.hasChip, detail.names.join(" | "));
+check("详情页含完整学生信息：账号/手机号/分组/剩余课时/状态/报名时间/确认时间/预约单号", detail.firstText.includes("王小明") && detail.firstText.includes("student3") && detail.firstText.includes("13800000001") && detail.firstText.includes("高级组") && detail.firstText.includes("7") && detail.firstText.includes("待确认") && detail.firstText.includes("报名时间") && detail.firstText.includes("确认时间") && detail.firstText.includes("2026-12-28 09:00:00") && detail.firstText.includes("预约单号 #"), detail.firstText.slice(0, 180));
+// 筛选 + 搜索
+await evaluate(`(() => { const b = [...document.querySelectorAll('.enroll-filter')].find(b => (b.innerText || '').includes('待确认')); b?.click(); return true; })()`);
+await sleep(500);
+check("详情页状态筛选“待确认”：6 位（全部为待确认）", (await evaluate(`document.querySelectorAll('.enroll-student-card').length`)) === 6);
+await evaluate(`(() => { const i = document.querySelector('.enroll-search input'); const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; s.call(i, '王小明'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+await sleep(600);
+check("详情页按姓名搜索“王小明”仅显示 1 位", (await evaluate(`(() => ({ cards: document.querySelectorAll('.enroll-student-card').length, name: (document.querySelector('.enroll-student__name')?.innerText || '').replace(/\\s+/g, ' ') }))()`)).cards === 1 && (await evaluate(`(document.querySelector('.enroll-student__name')?.innerText || '').includes('王小明')`)));
+// 返回排课管理，继续后续用例
+console.log("  click 清空筛选:", await clickButtonByText("清空筛选"));
+await sleep(400);
+console.log("  click 返回排课管理:", await clickButtonByText("返回排课管理"));
+await sleep(3000);
 
 console.log("\n=== 7. 教练端：预约列表（学生预约卡片 + 待确认操作） ===");
 await navigate(BASE + "/#/coach/bookings", 2800);
@@ -241,14 +314,15 @@ const cbook = await evaluate(`(() => {
   return {
     cards: cards.length,
     pending: cards.filter(c => c.classList.contains('status-pending')).length,
+    totalText: (document.body.innerText.match(/共\\s*(\\d+)\\s*条/) || [])[1] || '',
     pendingText: pending ? (pending.innerText || '').replace(/\\s+/g, ' ').trim() : '',
     pendingActions: pending ? [...pending.querySelectorAll('.cb-actions button')].map(b => (b.innerText || '').trim()) : [],
     allDates: [...document.querySelectorAll('button')].some(b => (b.innerText || '').trim() === '重置'),
     hasErr: /请求失败|获取.*失败|资源不存在/.test(document.body.innerText || '')
   };
 })()`);
-check("预约列表：6 张学生预约卡片，无错误提示", cbook.cards === 6 && !cbook.hasErr, `cards=${cbook.cards}`);
-check("待确认预约（Student Chen）显示“拒绝 / 接收预约”操作", cbook.pending === 1 && cbook.pendingText.includes("Student Chen") && cbook.pendingText.includes("待确认") && JSON.stringify(cbook.pendingActions) === JSON.stringify(["拒绝", "接收预约"]), cbook.pendingActions.join(","));
+check("预约列表：第一页 10 张学生预约卡片（共 11 条），无错误提示", cbook.cards === 10 && cbook.totalText === "11" && !cbook.hasErr, `cards=${cbook.cards} total=${cbook.totalText}`);
+check("待确认预约 6 位（含 Student Chen）显示“拒绝 / 接收预约”操作", cbook.pending === 6 && cbook.pendingText.includes("Student Chen") && cbook.pendingText.includes("待确认") && JSON.stringify(cbook.pendingActions) === JSON.stringify(["拒绝", "接收预约"]), `pending=${cbook.pending} ${cbook.pendingActions.join(",")}`);
 check("已完成预约卡片不显示操作按钮（仅显示已完成）", await evaluate(`(() => { const c = [...document.querySelectorAll('.coach-booking-card')].find(c => c.classList.contains('status-completed')); return !!c && c.querySelectorAll('.cb-actions button').length === 0 && (c.innerText || '').includes('已完成'); })()`));
 
 console.log("\n=== 8. 教练端：我的（通知中心 / 修改昵称 / 退出登录） ===");

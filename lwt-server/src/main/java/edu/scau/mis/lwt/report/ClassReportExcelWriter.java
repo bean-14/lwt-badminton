@@ -186,7 +186,8 @@ public class ClassReportExcelWriter {
     private void writeOverviewSheet(Sheet sheet, Styles st, ClassReportData data, String title, LocalDateTime generatedAt) {
         sheet.setDisplayGridlines(false);
         sheet.setColumnWidth(0, 22 * 256 + 512);
-        sheet.setColumnWidth(1, 100 * 256 + 512);
+        // 概览/说明列加宽：避免“统计口径/工作表说明”在 Excel/WPS 中被挤成多行或裁切
+        sheet.setColumnWidth(1, 140 * 256 + 512);
 
         Row r0 = sheet.createRow(0);
         r0.setHeightInPoints(36);
@@ -206,7 +207,7 @@ public class ClassReportExcelWriter {
         row = labelValueRow(sheet, row, "导出人", hasText(data.getGeneratedBy()) ? data.getGeneratedBy() : "—", st);
 
         Row caliberRow = sheet.createRow(row++);
-        caliberRow.setHeightInPoints(48);
+        caliberRow.setHeightInPoints(64);
         textCell(caliberRow, 0, "统计口径", st.label);
         Cell caliber = caliberRow.createCell(1);
         caliber.setCellValue(CALIBER);
@@ -241,7 +242,7 @@ public class ClassReportExcelWriter {
 
         for (String desc : SHEET_DESCRIPTIONS) {
             Row descRow = sheet.createRow(row++);
-            descRow.setHeightInPoints(24);
+            descRow.setHeightInPoints(30);
             String name = desc.substring(0, desc.indexOf('：'));
             String body = desc.substring(desc.indexOf('：') + 1);
             textCell(descRow, 0, name, st.label);
@@ -252,7 +253,7 @@ public class ClassReportExcelWriter {
 
         sheet.createRow(row++).setHeightInPoints(8);
         Row noteRow = sheet.createRow(row);
-        noteRow.setHeightInPoints(46);
+        noteRow.setHeightInPoints(50);
         textCell(noteRow, 0,
                 "说明：本报表由系统根据当前数据自动生成，统计范围与管理员数据看板当前日期筛选一致。"
                         + "如需按日期统计，请在看板选择“当日/本周/本月/本季”或日期范围后重新导出。"
@@ -771,7 +772,8 @@ public class ClassReportExcelWriter {
     private void writeTrendOverviewSheet(Sheet sheet, Styles st, ClassReportData data, TrendData trend) {
         sheet.setDisplayGridlines(false);
         sheet.setColumnWidth(0, 26 * 256 + 512);
-        sheet.setColumnWidth(1, 100 * 256 + 512);
+        // 趋势总览的“统计口径/工作表说明”说明列加宽，避免窄列多行挤在一起
+        sheet.setColumnWidth(1, 160 * 256 + 512);
 
         Row r0 = sheet.createRow(0);
         r0.setHeightInPoints(36);
@@ -780,7 +782,7 @@ public class ClassReportExcelWriter {
 
         Row r1 = sheet.createRow(1);
         r1.setHeightInPoints(20);
-        textCell(r1, 0, SUBTITLE + " · 趋势汇总（按月/按日，用于看趋势）", st.subtitle);
+        textCell(r1, 0, SUBTITLE + " · 趋势汇总（按周/按月/按季/按日，用于看趋势）", st.subtitle);
         merge(sheet, 1, 1, 0, 1);
         sheet.createRow(2).setHeightInPoints(6);
 
@@ -790,12 +792,12 @@ public class ClassReportExcelWriter {
         row = labelValueRow(sheet, row, "导出人", hasText(data.getGeneratedBy()) ? data.getGeneratedBy() : "—", st);
 
         Row caliberRow = sheet.createRow(row++);
-        caliberRow.setHeightInPoints(62);
+        caliberRow.setHeightInPoints(88);
         textCell(caliberRow, 0, "统计口径", st.label);
         Cell caliber = caliberRow.createCell(1);
         caliber.setCellValue(CALIBER
-                + "趋势汇总中：按日/按月归属到 booking.schedule_date 所在自然日/自然月；区间内无课的日期/月份补 0（区间过大时仅列有记录的时间点，见各表副标题）；"
-                + "环比 = 本月已上课次数相对上一自然月；总上课时长按 booking.start_time~end_time 计算；学生/教练/场地数均为去重计数。");
+                + "趋势汇总中：按周/按月/按季/按日归属到 booking.schedule_date 所在自然周（周一~周日）/自然月/自然季/自然日；区间内无课的周期补 0（区间过大时仅列有记录的周期，见各表副标题）；"
+                + "环比 = 本周期已上课次数相对上一自然周期（首期无基线记 “—”）；总上课时长按 booking.start_time~end_time 计算；学生/教练/场地数均为去重计数。");
         caliber.setCellStyle(st.textWrap);
 
         sheet.createRow(row++).setHeightInPoints(8);
@@ -843,7 +845,7 @@ public class ClassReportExcelWriter {
         };
         for (String[] d : descriptions) {
             Row descRow = sheet.createRow(row++);
-            descRow.setHeightInPoints(26);
+            descRow.setHeightInPoints(38);
             textCell(descRow, 0, d[0], st.label);
             Cell cell = descRow.createCell(1);
             cell.setCellValue(d[1]);
@@ -856,7 +858,7 @@ public class ClassReportExcelWriter {
         textCell(section3, 0, "三、看趋势建议", st.section);
         merge(sheet, section3.getRowNum(), section3.getRowNum(), 0, 1);
         Row tipRow = sheet.createRow(row++);
-        tipRow.setHeightInPoints(46);
+        tipRow.setHeightInPoints(56);
         textCell(tipRow, 0,
                 "在“按周汇总/按月汇总/按季汇总”选中“周期 + 已上课次数/上课学生数/总上课时长”等列，插入折线图或柱状图即可看到周/月/季趋势与环比；"
                         + "“按日汇总”已对区间内日期补 0，适合做日趋势/峰值分析；" 
@@ -883,13 +885,13 @@ public class ClassReportExcelWriter {
     private void writeWeekSheet(Sheet sheet, Styles st, ClassReportData data, TrendSummary summary) {
         writePeriodBucketSheet(sheet, st, data, summary, "按周趋势汇总", "周次", "周",
                 "自然周（周一~周日），空档周补 0",
-                new int[]{12, 24, 14, 14, 14, 16, 18, 16, 14, 16});
+                new int[]{12, 26, 14, 14, 14, 16, 18, 16, 14, 24});
     }
 
     private void writeQuarterSheet(Sheet sheet, Styles st, ClassReportData data, TrendSummary summary) {
         writePeriodBucketSheet(sheet, st, data, summary, "按季趋势汇总", "季度", "季",
                 "自然季度（Q1 1-3月 / Q2 4-6月 / Q3 7-9月 / Q4 10-12月），空档季补 0",
-                new int[]{12, 24, 14, 14, 14, 16, 18, 16, 14, 16});
+                new int[]{12, 26, 14, 14, 14, 16, 18, 16, 14, 24});
     }
 
     private void writePeriodBucketSheet(Sheet sheet, Styles st, ClassReportData data, TrendSummary summary,
@@ -946,7 +948,8 @@ public class ClassReportExcelWriter {
 
     private void writeMonthlySheet(Sheet sheet, Styles st, ClassReportData data, TrendData trend) {
         sheet.setDisplayGridlines(false);
-        setWidths(sheet, 12, 14, 14, 14, 16, 18, 16, 14, 14);
+        // 末列“备注”加宽（“当月无已上课记录”不折行）
+        setWidths(sheet, 12, 14, 14, 14, 16, 18, 16, 14, 24);
         List<MonthlyRow> rows = trend.monthly;
         String subtitle = "统计区间：" + data.rangeLabel() + "　｜　仅统计已上课（completed）　｜　空档月份补 0（如有）　｜　共 "
                 + rows.size() + " 个月（有课 " + trend.activeMonths + " 个月）"

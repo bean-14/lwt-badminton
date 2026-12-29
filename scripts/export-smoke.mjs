@@ -95,6 +95,22 @@ const single = await exportRaw(admin.token, "?startDate=2026-09-01");
 check("仅传 startDate 也可导出", single.res.status === 200 && single.buf[0] === 0x50 && single.buf[1] === 0x4b, `size=${single.buf.length}`);
 
 console.log("\n=== 4. 错误与权限 ===");
+const detail = await exportRaw(admin.token, "?type=detail&startDate=2026-09-01&endDate=2026-09-30");
+check("type=detail 导出 HTTP 200 且为 xlsx", detail.res.status === 200 && (detail.res.headers.get("content-type") || "").includes("spreadsheetml.sheet"), `status=${detail.res.status} size=${detail.buf.length}`);
+check("detail 文件为 PK 签名且大小合理", detail.buf.length > 3000 && detail.buf[0] === 0x50 && detail.buf[1] === 0x4b, `size=${detail.buf.length}`);
+const detailCd = decodeURIComponent(detail.res.headers.get("content-disposition") || "");
+check("detail 文件名含“上课明细”与日期范围", /上课明细/.test(detailCd) && /2026-09-01/.test(detailCd) && /2026-09-30/.test(detailCd), detailCd.slice(0, 150));
+
+const summary = await exportRaw(admin.token, "?type=summary&startDate=2026-09-01&endDate=2026-09-30");
+check("type=summary 导出 HTTP 200 且为 xlsx", summary.res.status === 200 && (summary.res.headers.get("content-type") || "").includes("spreadsheetml.sheet"), `status=${summary.res.status} size=${summary.buf.length}`);
+check("summary 文件为 PK 签名且大小合理", summary.buf.length > 5000 && summary.buf[0] === 0x50 && summary.buf[1] === 0x4b, `size=${summary.buf.length}`);
+const summaryCd = decodeURIComponent(summary.res.headers.get("content-disposition") || "");
+check("summary 文件名含“趋势汇总”与日期范围", /趋势汇总/.test(summaryCd) && /2026-09-01/.test(summaryCd) && /2026-09-30/.test(summaryCd), summaryCd.slice(0, 150));
+
+const badType = await exportRaw(admin.token, "?type=unknown");
+const badTypeJson = isJson(badType.buf);
+check("非法 type → JSON code=400（type 只能为 all、detail、summary）", badTypeJson?.code === 400 && /type 只能为/.test(badTypeJson?.msg || ""), JSON.stringify(badTypeJson));
+
 const badRange = await exportRaw(admin.token, "?startDate=2026-12-31&endDate=2026-12-01");
 const badJson = isJson(badRange.buf);
 check("开始日期晚于结束日期 → JSON code=400", badJson?.code === 400 && /开始日期不能晚于结束日期/.test(badJson?.msg || ""), JSON.stringify(badJson));

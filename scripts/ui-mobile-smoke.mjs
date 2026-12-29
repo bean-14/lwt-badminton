@@ -224,14 +224,18 @@ for (const [role, routes] of Object.entries(ROUTES)) {
     );
     if (role === "admin" && hash === "#/admin/dashboard") {
       const exportBtn = await evaluate(`(() => {
-        const b = [...document.querySelectorAll('button')].find(b => (b.innerText || '').replace(/\\s+/g, ' ').trim().includes('导出 Excel 报表'));
-        if (!b) return null;
-        const r = b.getBoundingClientRect();
-        return { text: (b.innerText || '').replace(/\\s+/g, ' ').trim(), left: Math.round(r.left), right: Math.round(r.right), vw: window.innerWidth };
+        const want = ['导出上课明细', '导出趋势汇总'];
+        const btns = want.map(w => {
+          const b = [...document.querySelectorAll('button')].find(b => (b.innerText || '').replace(/\\s+/g, ' ').trim().includes(w));
+          if (!b) return { text: w, missing: true };
+          const r = b.getBoundingClientRect();
+          return { text: (b.innerText || '').replace(/\\s+/g, ' ').trim(), left: Math.round(r.left), right: Math.round(r.right), vw: window.innerWidth };
+        });
+        return { btns, vw: window.innerWidth };
       })()`);
       check(
-        "admin 数据看板显示导出 Excel 报表按钮且不超屏",
-        !!exportBtn && exportBtn.left >= 0 && exportBtn.right <= exportBtn.vw,
+        "admin 数据看板显示两个导出按钮且均不超屏",
+        Array.isArray(exportBtn?.btns) && exportBtn.btns.length === 2 && exportBtn.btns.every(b => b && !b.missing && b.left >= 0 && b.right <= exportBtn.vw),
         JSON.stringify(exportBtn)
       );
     }

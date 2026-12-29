@@ -223,12 +223,15 @@
 
 ### 已完成
 - [x] Web 移动端适配（≤768px）：`src/style/mobile.scss`（在 main.ts 中晚于 Tailwind/Element Plus 导入）；欢迎页 2 列/看板 2×2/充值上下堆叠；筛选纵向铺满、分页收拢、对话框自适应且表单项纵向堆叠；10 个页面取消 `fixed="right"`，宽表保留全部列横向滑动（有提示）；桌面 UI 冒烟 49、移动冒烟 68；详见 `review/mobile-adaptation-2026-12-28.md`
-- [x] 管理员数据看板“导出 Excel 报表”：`GET /admin/report/export`（`admin:report:export`，Apache POI 5.2.5）→ 5 sheets（报表概览/场地使用统计/教练上课统计/学生上课统计/已上课明细）；跟随当前日期筛选，仅 `completed` 口径；含用户名/手机号/学员分组/剩余课时、合计、冻结表头、自动筛选、空范围提示；错误 JSON 按 Blob 类型解析，不误下载
-- [x] 导出验证：JUnit 11（新增 `ClassReportExcelWriterTest` 3 项）、`scripts/export-smoke.mjs` 21/21、无头 Edge 实际下载 + openpyxl 核对（全部 6 次已上课 / 9 月范围 6 / 本月空表）；样例与截图 `review/export-2026-12-28/`、说明 `review/export-2026-12-28.md`
+- [x] 管理员数据看板导出（2026-12-28 首版 5-sheet；2026-12-29 按用户要求拆为两个导出表）：`GET /admin/report/export?type=detail|summary|all`（`admin:report:export`，Apache POI 5.2.5）：
+  - `type=detail`：每节课明细单表（序号、上课日期、场地、上课时间、学生、教练；每生每节一行）；
+  - `type=summary`：趋势汇总 6 sheets（趋势总览、按月汇总[补 0/累计/环比/备注]、按日汇总[补 0/星期/累计]、场地/教练/学生统计）；
+  - `type=all`：原 5-sheet 完整报表（API 兼容，页面不显示旧按钮）
+- [x] 导出验证：JUnit 16（`ClassReportExcelWriterTest` 8 项，含明细列/空明细/趋势月度日度/缺月补零环比）、`scripts/export-smoke.mjs` 28/28、无头 Edge 实际点击两个按钮下载 + openpyxl 核对（全部 7 条 completed：明细 7 行；趋势 4 个月补 0 合计 7 次/2159 分钟；9 月明细 6 行；8–10 月趋势 0/6/0）；样例与截图 `review/export-2026-12-29/`、说明 `review/export-2026-12-29.md`（12-28 首版见 `review/export-2026-12-28.md`）
 - [x] 权限：`PermissionCatalog` admin 增加 `admin:report:export`；前端看板按钮按 `hasPerms` 显示；API/README/前端 README 同步
 
 ### 后续可选
-- [ ] 扩展导出范围：全部预约流水（含 pending/confirmed/cancelled/leave 等）、用户列表、充值记录；或按 sheet/日期区间单独导出
+- [ ] 扩展导出范围：全部预约流水（含 pending/confirmed/cancelled/leave 等）、用户列表、充值记录；趋势汇总可加原生 Excel 折线图/按周汇总
 - [ ] 大数据量时改 SXSSF/流式或异步导出；导出审计日志（操作人/时间/范围）
 - [ ] 真机（Android Chrome / 微信内置浏览器）验证移动端表格横向滑动与对话框；按需把学生/教练列表改手机卡片式
 - [ ] 继续 Phase B（HttpOnly/部署）与 Phase C（微信真实 AppID）；轮换历史泄露的 MySQL 口令/JWT_SECRET

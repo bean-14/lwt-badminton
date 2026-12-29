@@ -194,13 +194,14 @@ check(
   /演示馆/.test(dashInfo.text) && /黄教练/.test(dashInfo.text) && /王小明/.test(dashInfo.text),
   (dashInfo.text || '').slice(0, 300)
 );
-const exportBtnInfo = await evaluate(`(() => {
-  const b = [...document.querySelectorAll('button')].find(b => (b.innerText || '').replace(/\\s+/g, ' ').trim().includes('导出 Excel 报表'));
-  if (!b) return null;
-  const r = b.getBoundingClientRect();
-  return { text: (b.innerText || '').replace(/\\s+/g, ' ').trim(), w: Math.round(r.width), h: Math.round(r.height) };
+const exportBtnsInfo = await evaluate(`(() => {
+  const texts = [...document.querySelectorAll('button')].map(b => (b.innerText || '').replace(/\\s+/g, ' ').trim());
+  const detail = texts.find(t => t.includes('导出上课明细')) || null;
+  const summary = texts.find(t => t.includes('导出趋势汇总')) || null;
+  const old = texts.find(t => t.includes('导出 Excel 报表')) || null;
+  return { detail, summary, old, exportBtnCount: texts.filter(t => t.includes('导出')).length };
 })()`);
-check('看板显示“导出 Excel 报表”按钮（admin:report:export）', !!exportBtnInfo && exportBtnInfo.text.includes('导出 Excel 报表'), JSON.stringify(exportBtnInfo));
+check('看板显示“导出上课明细”和“导出趋势汇总”两个按钮（admin:report:export）', !!exportBtnsInfo?.detail && !!exportBtnsInfo?.summary && !exportBtnsInfo?.old, JSON.stringify(exportBtnsInfo));
 const dashIssues = drainErrors('dashboard-charts');
 check('看板图表渲染无控制台异常/失败请求', dashIssues === 0, `issues=${dashIssues}`);
 

@@ -174,6 +174,9 @@ public class ClassReportService {
             SysUser s = users.get(b.getStudentId());
             detailRows.add(ClassReportData.ClassDetailRow.builder()
                     .bookingId(b.getId())
+                    .studentId(b.getStudentId())
+                    .coachId(b.getCoachId())
+                    .venueId(b.getVenueId())
                     .scheduleDate(b.getScheduleDate())
                     .startTime(b.getStartTime())
                     .endTime(b.getEndTime())

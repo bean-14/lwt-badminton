@@ -152,6 +152,9 @@ public class ClassReportData implements Serializable {
     @AllArgsConstructor
     public static class ClassDetailRow implements Serializable {
         private Long bookingId;
+        private Long studentId;
+        private Long coachId;
+        private Long venueId;
         private LocalDate scheduleDate;
         private LocalTime startTime;
         private LocalTime endTime;

@@ -188,7 +188,7 @@ check(
   /场地使用统计/.test(dashInfo.text) && /教练上课统计/.test(dashInfo.text) && /学生上课统计/.test(dashInfo.text),
   (dashInfo.text || '').slice(0, 200)
 );
-check('看板三个 ECharts 图表已渲染（canvas >= 3）', dashInfo.canvas >= 3, `canvas=${dashInfo.canvas}`);
+check('看板四个 ECharts 图表已渲染（含趋势图，canvas >= 4）', dashInfo.canvas >= 4, `canvas=${dashInfo.canvas}`);
 check(
   '看板显示迁移后的统计明细（演示馆 / 黄教练 / 王小明）',
   /演示馆/.test(dashInfo.text) && /黄教练/.test(dashInfo.text) && /王小明/.test(dashInfo.text),
@@ -202,6 +202,44 @@ const exportBtnsInfo = await evaluate(`(() => {
   return { detail, summary, old, exportBtnCount: texts.filter(t => t.includes('导出')).length };
 })()`);
 check('看板显示“导出上课明细”和“导出趋势汇总”两个按钮（admin:report:export）', !!exportBtnsInfo?.detail && !!exportBtnsInfo?.summary && !exportBtnsInfo?.old, JSON.stringify(exportBtnsInfo));
+
+// 上课趋势汇总：按周 / 按月 / 按季 选项按钮（Web 直接查看）
+const trendSnapshotExpr = `(() => {
+  const card = [...document.querySelectorAll('.el-card')].find(c => (c.innerText || '').includes('上课趋势汇总'));
+  if (!card) return null;
+  const radios = [...card.querySelectorAll('.el-radio-button')].map(e => (e.innerText || '').trim());
+  const active = [...card.querySelectorAll('.el-radio-button.is-active')].map(e => (e.innerText || '').trim());
+  const rows = [...card.querySelectorAll('.el-table__body-wrapper tbody tr')].map(tr => [...tr.querySelectorAll('td')].map(td => (td.innerText || '').trim()));
+  return { radios, active, rows: rows.length, first: rows[0] || null, canvas: card.querySelectorAll('canvas').length };
+})()`;
+const clickTrendOption = async (label) => await evaluate(`(() => {
+  const card = [...document.querySelectorAll('.el-card')].find(c => (c.innerText || '').includes('上课趋势汇总'));
+  if (!card) return false;
+  const el = [...card.querySelectorAll('.el-radio-button')].find(e => (e.innerText || '').trim() === ${JSON.stringify(label)});
+  if (!el) return false;
+  el.click();
+  return true;
+})()`);
+
+const trendDefault = await evaluate(trendSnapshotExpr);
+check('看板趋势汇总显示“按周/按月/按季”选项按钮且默认按月', !!trendDefault && JSON.stringify(trendDefault.radios) === JSON.stringify(['按周', '按月', '按季']) && trendDefault.active?.[0] === '按月', JSON.stringify(trendDefault));
+check('趋势汇总（按月）渲染图表 + 明细行（周期 yyyy-MM）', !!trendDefault && trendDefault.canvas >= 1 && trendDefault.rows > 0 && /^\d{4}-\d{2}$/.test(trendDefault.first?.[0] || ''), JSON.stringify({ rows: trendDefault?.rows, first: trendDefault?.first, canvas: trendDefault?.canvas }));
+
+console.log('  click 按季:', await clickTrendOption('按季'));
+await sleep(1800);
+const trendQuarter = await evaluate(trendSnapshotExpr);
+check('切换“按季”：周期为自然季度（yyyy-Q1..Q4）且表格有数据', !!trendQuarter && trendQuarter.active?.[0] === '按季' && trendQuarter.rows > 0 && trendQuarter.rows === (await evaluate(`(() => { const card = [...document.querySelectorAll('.el-card')].find(c => (c.innerText || '').includes('上课趋势汇总')); return [...card.querySelectorAll('.el-table__body-wrapper tbody tr')].filter(tr => /^\\d{4}-Q[1-4]$/.test((tr.querySelector('td')?.innerText || '').trim())).length; })()`)), JSON.stringify({ active: trendQuarter?.active, rows: trendQuarter?.rows, first: trendQuarter?.first }));
+
+console.log('  click 按周:', await clickTrendOption('按周'));
+await sleep(1800);
+const trendWeek = await evaluate(trendSnapshotExpr);
+check('切换“按周”：周期为自然周（yyyy-Www，周一~周日）且表格有数据', !!trendWeek && trendWeek.active?.[0] === '按周' && trendWeek.rows > 0 && /^\d{4}-W\d{2}$/.test(trendWeek.first?.[0] || '') && /^\d{4}-\d{2}-\d{2} ~ \d{4}-\d{2}-\d{2}$/.test(trendWeek.first?.[1] || ''), JSON.stringify({ active: trendWeek?.active, rows: trendWeek?.rows, first: trendWeek?.first }));
+
+console.log('  click 按月:', await clickTrendOption('按月'));
+await sleep(1600);
+const trendBack = await evaluate(trendSnapshotExpr);
+check('切回“按月”：周期恢复为 yyyy-MM 且数据正常', !!trendBack && trendBack.active?.[0] === '按月' && trendBack.rows > 0 && /^\d{4}-\d{2}$/.test(trendBack.first?.[0] || ''), JSON.stringify({ active: trendBack?.active, rows: trendBack?.rows, first: trendBack?.first }));
+
 const dashIssues = drainErrors('dashboard-charts');
 check('看板图表渲染无控制台异常/失败请求', dashIssues === 0, `issues=${dashIssues}`);
 

@@ -235,3 +235,10 @@
 - [ ] 大数据量时改 SXSSF/流式或异步导出；导出审计日志（操作人/时间/范围）
 - [ ] 真机（Android Chrome / 微信内置浏览器）验证移动端表格横向滑动与对话框；按需把学生/教练列表改手机卡片式
 - [ ] 继续 Phase B（HttpOnly/部署）与 Phase C（微信真实 AppID）；轮换历史泄露的 MySQL 口令/JWT_SECRET
+
+### 2026-12-29 下午追加：Web 上课趋势汇总（按周/按月/按季 选项）+ 趋势 Excel 扩展
+- [x] Web 看板顶部“上课趋势汇总”卡片：`按周 / 按月 / 按季` 选项按钮（`el-radio-group`，默认按月）+ ECharts 柱线图（柱=已上课次数、线=上课学生数）+ 合计摘要 + 明细表（周期/起止日期/次数/学生/教练/场地/时长/累计/环比，环比颜色）；随日期筛选同步刷新；移动端 390/360 不超屏
+- [x] 后端 `GET /admin/stats/trend?granularity=week|month|quarter|day&startDate=&endDate=`（`admin:dashboard:view`）；`ClassTrendCalculator` 统一按自然周（周一~周日，ISO 周）/自然月/自然季/自然日聚合；补 0（周≤104/月≤120/季≤40/日≤366）、累计、环比（首期 — / 上期 0→新增 / 由有到无 -100.0%）、去重人数/场地、时长（start~end）、峰值
+- [x] 趋势汇总 Excel 增加 `按周汇总`、`按季汇总` → 共 8 sheets（趋势总览/按周/按月/按季/按日/场地/教练/学生）；与 Web 共用计算，数字一致；`type=detail`/`type=all` 不变
+- [x] 验证：JUnit 17（`ClassReportExcelWriterTest` 9，含 ISO 跨年周与自然季度）；`scripts/trend-smoke.mjs` 45/45；`scripts/export-smoke.mjs` 28/28；UI 冒烟 54/54；移动冒烟 69/69；无头 Edge 截图 `review/trend-2026-12-29/`；样例 `review/export-2026-12-29/`（8 sheets）；说明 `review/trend-2026-12-29.md`
+- [ ] 如需：Web 增加“按日”选项；趋势汇总导出只导出当前选中粒度（`granularity` 参数）；Excel 内嵌折线图；按教练/学生/场地的周/月/季交叉趋势

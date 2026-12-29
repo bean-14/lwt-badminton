@@ -214,6 +214,14 @@ public class ClassReportService {
                 .build();
     }
 
+    /**
+     * 数据看板趋势汇总（按周/按月/按季/按日）；与导出共用同一套明细与 {@link ClassTrendCalculator}。
+     */
+    public TrendSummary buildTrend(LocalDate startDate, LocalDate endDate, TrendGranularity granularity) {
+        ClassReportData data = buildReport(startDate, endDate, null, null);
+        return ClassTrendCalculator.summarize(data, granularity);
+    }
+
     private Map<Long, SysUser> loadUsers(Set<Long> ids) {
         if (ids.isEmpty()) {
             return Collections.emptyMap();

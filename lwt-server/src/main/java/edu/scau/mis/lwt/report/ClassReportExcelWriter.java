@@ -60,7 +60,9 @@ public class ClassReportExcelWriter {
     public static final String SHEET_DETAIL = "已上课明细";
     public static final String SHEET_DETAIL_ONLY = "上课明细";
     public static final String SHEET_TREND_OVERVIEW = "趋势总览";
+    public static final String SHEET_WEEK = "按周汇总";
     public static final String SHEET_MONTHLY = "按月汇总";
+    public static final String SHEET_QUARTER = "按季汇总";
     public static final String SHEET_DAILY = "按日汇总";
 
     public static final String CONTENT_TYPE =
@@ -158,8 +160,12 @@ public class ClassReportExcelWriter {
             wb.getProperties().getCoreProperties().setDescription("仅统计 completed 预约；按日/按月汇总并补 0，用于趋势分析。");
             Styles st = new Styles(wb);
             TrendData trend = buildTrend(data);
+            TrendSummary weekTrend = ClassTrendCalculator.summarize(data, TrendGranularity.WEEK);
+            TrendSummary quarterTrend = ClassTrendCalculator.summarize(data, TrendGranularity.QUARTER);
             writeTrendOverviewSheet(wb.createSheet(SHEET_TREND_OVERVIEW), st, data, trend);
+            writeWeekSheet(wb.createSheet(SHEET_WEEK), st, data, weekTrend);
             writeMonthlySheet(wb.createSheet(SHEET_MONTHLY), st, data, trend);
+            writeQuarterSheet(wb.createSheet(SHEET_QUARTER), st, data, quarterTrend);
             writeDailySheet(wb.createSheet(SHEET_DAILY), st, data, trend);
             writeVenueSheet(wb.createSheet(SHEET_VENUE), st, data);
             writeCoachSheet(wb.createSheet(SHEET_COACH), st, data);
@@ -827,7 +833,9 @@ public class ClassReportExcelWriter {
         merge(sheet, section2.getRowNum(), section2.getRowNum(), 0, 1);
 
         String[][] descriptions = {
+                {"按周汇总", "周次（如 2026-W36）、起止日期（周一~周日）、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数、环比变化、备注；按自然周升序，空档周补 0（区间过大时仅列有记录周）；首周无上期基线，环比记 “—”。"},
                 {"按月汇总", "月份、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数、环比变化、备注；按自然月升序，空档月补 0（区间过大时仅列有记录月份）；首月无上月基线，环比记 “—”。"},
+                {"按季汇总", "季度（如 2026-Q3）、起止日期（自然季度）、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数、环比变化、备注；按自然季升序，空档季补 0（区间过大时仅列有记录季）；首季无上期基线，环比记 “—”。"},
                 {"按日汇总", "日期、星期、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数；按日期升序，空档日补 0（区间超过 " + MAX_DAILY_FILL_DAYS + " 天时仅列有记录日期）。"},
                 {"场地使用统计", "各场地在统计区间内的已上课次数与占比（降序）；明细见“每节课上课明细”导出。"},
                 {"教练上课统计", "各教练在统计区间内的已上课次数与占比（降序）；含用户名/手机号。"},
@@ -850,7 +858,7 @@ public class ClassReportExcelWriter {
         Row tipRow = sheet.createRow(row++);
         tipRow.setHeightInPoints(46);
         textCell(tipRow, 0,
-                "在“按月汇总”选中“月份 + 已上课次数/上课学生数/总上课时长”等列，插入折线图或柱状图即可看到月度趋势与环比；"
+                "在“按周汇总/按月汇总/按季汇总”选中“周期 + 已上课次数/上课学生数/总上课时长”等列，插入折线图或柱状图即可看到周/月/季趋势与环比；"
                         + "“按日汇总”已对区间内日期补 0，适合做日趋势/峰值分析；" 
                         + "如需核对每节课明细，请使用看板的“导出上课明细”。",
                 st.note);
@@ -868,6 +876,72 @@ public class ClassReportExcelWriter {
         cell.setCellValue(value == null ? "—" : value);
         cell.setCellStyle(st.text);
         return rowIdx + 1;
+    }
+
+    /* ---- 按周 / 按季汇总（与 Web 趋势接口共用 ClassTrendCalculator） ---- */
+
+    private void writeWeekSheet(Sheet sheet, Styles st, ClassReportData data, TrendSummary summary) {
+        writePeriodBucketSheet(sheet, st, data, summary, "按周趋势汇总", "周次", "周",
+                "自然周（周一~周日），空档周补 0",
+                new int[]{12, 24, 14, 14, 14, 16, 18, 16, 14, 16});
+    }
+
+    private void writeQuarterSheet(Sheet sheet, Styles st, ClassReportData data, TrendSummary summary) {
+        writePeriodBucketSheet(sheet, st, data, summary, "按季趋势汇总", "季度", "季",
+                "自然季度（Q1 1-3月 / Q2 4-6月 / Q3 7-9月 / Q4 10-12月），空档季补 0",
+                new int[]{12, 24, 14, 14, 14, 16, 18, 16, 14, 16});
+    }
+
+    private void writePeriodBucketSheet(Sheet sheet, Styles st, ClassReportData data, TrendSummary summary,
+                                       String sheetTitle, String periodHeader, String unitCn, String zeroNote,
+                                       int[] widths) {
+        sheet.setDisplayGridlines(false);
+        setWidths(sheet, widths);
+        List<TrendBucket> rows = summary == null || summary.getBuckets() == null
+                ? Collections.emptyList() : summary.getBuckets();
+        String subtitle = "统计区间：" + data.rangeLabel() + "　｜　仅统计已上课（completed）　｜　" + zeroNote
+                + "　｜　共 " + rows.size() + " 个" + unitCn + "（有课 " + (summary == null ? 0 : summary.getActiveBuckets()) + " 个）"
+                + (summary != null && hasText(summary.getNote()) ? "　｜　" + summary.getNote() : "");
+        int headerIdx = heading(sheet, st, sheetTitle, subtitle, 9);
+        headerRow(sheet, st, headerIdx, periodHeader, "起止日期", "已上课次数", "上课学生数", "上课教练数",
+                "使用场地数", "总上课时长（分钟）", "累计已上课次数", "环比变化", "备注");
+        int start = headerIdx + 1;
+        if (rows.isEmpty()) {
+            emptyRow(sheet, st, start, 9, "筛选范围内暂无已上课记录");
+            sheet.createFreezePane(0, start);
+            return;
+        }
+        int idx = 1;
+        for (TrendBucket b : rows) {
+            Row row = sheet.createRow(start + idx - 1);
+            row.setHeightInPoints(20);
+            textCell(row, 0, b.getPeriod(), st.textCenter);
+            textCell(row, 1, orDash(b.getStartDate()) + " ~ " + orDash(b.getEndDate()), st.textCenter);
+            numberCell(row, 2, b.getClassCount(), st.number);
+            numberCell(row, 3, b.getStudentCount(), st.number);
+            numberCell(row, 4, b.getCoachCount(), st.number);
+            numberCell(row, 5, b.getVenueCount(), st.number);
+            numberCell(row, 6, b.getTotalMinutes(), st.number);
+            numberCell(row, 7, b.getCumulativeCount(), st.number);
+            textCell(row, 8, orDash(b.getChange()), st.textCenter);
+            textCell(row, 9, b.getClassCount() == 0 ? ("该" + unitCn + "无已上课记录") : "", st.textCenter);
+            idx++;
+        }
+        int totalIdx = start + rows.size();
+        Row total = sheet.createRow(totalIdx);
+        total.setHeightInPoints(22);
+        textCell(total, 0, "合计", st.totalText);
+        textCell(total, 1, "", st.totalText);
+        numberCell(total, 2, summary.getTotalClasses(), st.totalNumber);
+        numberCell(total, 3, summary.getTotalStudents(), st.totalNumber);
+        numberCell(total, 4, summary.getTotalCoaches(), st.totalNumber);
+        numberCell(total, 5, summary.getTotalVenues(), st.totalNumber);
+        numberCell(total, 6, summary.getTotalMinutes(), st.totalNumber);
+        textCell(total, 7, "", st.totalText);
+        textCell(total, 8, "", st.totalText);
+        textCell(total, 9, "去重口径", st.totalText);
+        sheet.createFreezePane(0, start);
+        sheet.setAutoFilter(new CellRangeAddress(headerIdx, start + rows.size() - 1, 0, 9));
     }
 
     private void writeMonthlySheet(Sheet sheet, Styles st, ClassReportData data, TrendData trend) {

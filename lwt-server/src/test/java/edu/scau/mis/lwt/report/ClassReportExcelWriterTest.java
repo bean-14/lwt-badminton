@@ -396,13 +396,15 @@ class ClassReportExcelWriterTest {
     void trendSummaryHasMonthlyDailyAndCategorySheets() throws Exception {
         byte[] bytes = writer.writeSummary(twoMonthData());
         try (XSSFWorkbook wb = open(bytes)) {
-            assertEquals(6, wb.getNumberOfSheets());
+            assertEquals(8, wb.getNumberOfSheets());
             assertEquals(ClassReportExcelWriter.SHEET_TREND_OVERVIEW, wb.getSheetName(0));
-            assertEquals(ClassReportExcelWriter.SHEET_MONTHLY, wb.getSheetName(1));
-            assertEquals(ClassReportExcelWriter.SHEET_DAILY, wb.getSheetName(2));
-            assertEquals(ClassReportExcelWriter.SHEET_VENUE, wb.getSheetName(3));
-            assertEquals(ClassReportExcelWriter.SHEET_COACH, wb.getSheetName(4));
-            assertEquals(ClassReportExcelWriter.SHEET_STUDENT, wb.getSheetName(5));
+            assertEquals(ClassReportExcelWriter.SHEET_WEEK, wb.getSheetName(1));
+            assertEquals(ClassReportExcelWriter.SHEET_MONTHLY, wb.getSheetName(2));
+            assertEquals(ClassReportExcelWriter.SHEET_QUARTER, wb.getSheetName(3));
+            assertEquals(ClassReportExcelWriter.SHEET_DAILY, wb.getSheetName(4));
+            assertEquals(ClassReportExcelWriter.SHEET_VENUE, wb.getSheetName(5));
+            assertEquals(ClassReportExcelWriter.SHEET_COACH, wb.getSheetName(6));
+            assertEquals(ClassReportExcelWriter.SHEET_STUDENT, wb.getSheetName(7));
 
             // ---- 趋势总览 ----
             Sheet ov = wb.getSheetAt(0);
@@ -423,7 +425,55 @@ class ClassReportExcelWriterTest {
             assertTrue(rowOf(ov, "三、看趋势建议") > 0);
 
             // ---- 按月汇总：11 月 2 次，12 月 3 次，空档月补 0（本例为相邻两月）；12 月环比 +50.0% ----
-            Sheet month = wb.getSheetAt(1);
+            Sheet week = wb.getSheetAt(1);
+            assertEquals("按周趋势汇总", text(week, 0, 0));
+            assertTrue(text(week, 1, 0).contains("共 10 个周（有课 2 个）"));
+            assertEquals("周次", text(week, 3, 0));
+            assertEquals("起止日期", text(week, 3, 1));
+            assertEquals("已上课次数", text(week, 3, 2));
+            assertEquals("环比变化", text(week, 3, 8));
+            assertEquals("备注", text(week, 3, 9));
+            assertTrue(text(week, 4, 0).matches("2025-W\\d\\d|2026-W\\d\\d"));
+            assertEquals("2026-10-26 ~ 2026-11-01", text(week, 4, 1)); // 首周从 11-01 所在的周一开始
+            int wkNov16 = -1;
+            int wkDec7 = -1;
+            for (int i = 4; i < 4 + 10; i++) {
+                if ("2026-11-16 ~ 2026-11-22".equals(text(week, i, 1))) {
+                    wkNov16 = i;
+                }
+                if ("2026-12-07 ~ 2026-12-13".equals(text(week, i, 1))) {
+                    wkDec7 = i;
+                }
+            }
+            assertTrue(wkNov16 > 0);
+            assertEquals(2, (long) num(week, wkNov16, 2));
+            assertTrue(wkDec7 > 0);
+            assertEquals(3, (long) num(week, wkDec7, 2));
+            assertEquals("新增", text(week, wkDec7, 8));
+            int weekTotal = 4 + 10;
+            assertEquals("合计", text(week, weekTotal, 0));
+            assertEquals(5, (long) num(week, weekTotal, 2));
+            assertEquals(330, (long) num(week, weekTotal, 6));
+            assertEquals(4, week.getPaneInformation().getHorizontalSplitPosition());
+            assertTrue(((XSSFSheet) week).getCTWorksheet().isSetAutoFilter());
+
+            Sheet quarter = wb.getSheetAt(3);
+            assertEquals("按季趋势汇总", text(quarter, 0, 0));
+            assertEquals("季度", text(quarter, 3, 0));
+            assertEquals("起止日期", text(quarter, 3, 1));
+            assertEquals("2026-Q4", text(quarter, 4, 0));
+            assertEquals("2026-10-01 ~ 2026-12-31", text(quarter, 4, 1));
+            assertEquals(5, (long) num(quarter, 4, 2));
+            assertEquals(2, (long) num(quarter, 4, 3));
+            assertEquals(2, (long) num(quarter, 4, 4));
+            assertEquals(2, (long) num(quarter, 4, 5));
+            assertEquals(330, (long) num(quarter, 4, 6));
+            assertEquals(5, (long) num(quarter, 4, 7));
+            assertEquals("—", text(quarter, 4, 8));
+            assertEquals("合计", text(quarter, 5, 0));
+            assertEquals(5, (long) num(quarter, 5, 2));
+
+            Sheet month = wb.getSheetAt(2);
             assertEquals("按月趋势汇总", text(month, 0, 0));
             assertEquals("月份", text(month, 3, 0));
             assertEquals("已上课次数", text(month, 3, 1));
@@ -456,7 +506,7 @@ class ClassReportExcelWriterTest {
             assertTrue(((XSSFSheet) month).getCTWorksheet().isSetAutoFilter());
 
             // ---- 按日汇总：11-01 ~ 12-31 共 61 天补 0；有课 3 天 ----
-            Sheet day = wb.getSheetAt(2);
+            Sheet day = wb.getSheetAt(4);
             assertEquals("按日趋势汇总", text(day, 0, 0));
             assertTrue(text(day, 1, 0).contains("共 61 天（有课 3 天）"));
             assertEquals("日期", text(day, 3, 0));
@@ -498,16 +548,16 @@ class ClassReportExcelWriterTest {
             assertTrue(((XSSFSheet) day).getCTWorksheet().isSetAutoFilter());
 
             // ---- 分类汇总 sheet 仍在 ----
-            Sheet venue = wb.getSheetAt(3);
+            Sheet venue = wb.getSheetAt(5);
             assertEquals("场地使用统计", text(venue, 0, 0));
             assertEquals("演示馆", text(venue, 4, 1));
             assertEquals(4, (long) num(venue, 4, 3));
             assertEquals(80.0, num(venue, 4, 4), 0.001);
             assertEquals("合计", text(venue, 6, 0));
-            Sheet coach = wb.getSheetAt(4);
+            Sheet coach = wb.getSheetAt(6);
             assertEquals("教练上课统计", text(coach, 0, 0));
             assertEquals(3, (long) num(coach, 4, 4));
-            Sheet student = wb.getSheetAt(5);
+            Sheet student = wb.getSheetAt(7);
             assertEquals("学生上课统计", text(student, 0, 0));
             assertEquals(3, (long) num(student, 4, 6));
         }
@@ -531,28 +581,45 @@ class ClassReportExcelWriterTest {
                 .build();
         byte[] bytes = writer.writeSummary(empty);
         try (XSSFWorkbook wb = open(bytes)) {
+            assertEquals(8, wb.getNumberOfSheets());
             Sheet ov = wb.getSheetAt(0);
             assertEquals(0, (long) num(ov, rowOf(ov, "已上课总次数（completed）"), 1));
             assertEquals("—", text(ov, rowOf(ov, "日均上课次数（按有课天数）"), 1));
             assertEquals("—", text(ov, rowOf(ov, "单日最高"), 1));
 
-            Sheet month = wb.getSheetAt(1);
+            Sheet week = wb.getSheetAt(1);
+            assertTrue(text(week, 1, 0).contains("共 5 个周（有课 0 个）"));
+            assertTrue(text(week, 4, 0).matches("2026-W\\d\\d"));
+            assertEquals("2026-11-30 ~ 2026-12-06", text(week, 4, 1));
+            assertEquals(0, (long) num(week, 4, 2));
+            assertEquals("—", text(week, 4, 8));
+            assertEquals("该周无已上课记录", text(week, 4, 9));
+            assertEquals("合计", text(week, 4 + 5, 0));
+
+            Sheet month = wb.getSheetAt(2);
             assertEquals("2026-12", text(month, 4, 0));
             assertEquals(0, (long) num(month, 4, 1));
             assertEquals("—", text(month, 4, 7));
             assertEquals("当月无已上课记录", text(month, 4, 8));
             assertEquals("合计", text(month, 5, 0));
 
-            Sheet day = wb.getSheetAt(2);
+            Sheet quarter = wb.getSheetAt(3);
+            assertEquals("2026-Q4", text(quarter, 4, 0));
+            assertEquals("2026-10-01 ~ 2026-12-31", text(quarter, 4, 1));
+            assertEquals(0, (long) num(quarter, 4, 2));
+            assertEquals("该季无已上课记录", text(quarter, 4, 9));
+            assertEquals("合计", text(quarter, 5, 0));
+
+            Sheet day = wb.getSheetAt(4);
             assertTrue(text(day, 1, 0).contains("共 31 天（有课 0 天）"));
             assertEquals("2026-12-01", text(day, 4, 0));
             assertEquals(0, (long) num(day, 4, 2));
             assertEquals("2026-12-31", text(day, 4 + 30, 0));
             assertEquals("合计", text(day, 4 + 31, 0));
 
-            assertEquals("筛选范围内暂无已上课场地记录", text(wb.getSheetAt(3), 4, 0));
-            assertEquals("筛选范围内暂无已上课教练记录", text(wb.getSheetAt(4), 4, 0));
-            assertEquals("筛选范围内暂无已上课学生记录", text(wb.getSheetAt(5), 4, 0));
+            assertEquals("筛选范围内暂无已上课场地记录", text(wb.getSheetAt(5), 4, 0));
+            assertEquals("筛选范围内暂无已上课教练记录", text(wb.getSheetAt(6), 4, 0));
+            assertEquals("筛选范围内暂无已上课学生记录", text(wb.getSheetAt(7), 4, 0));
         }
     }
 
@@ -578,7 +645,7 @@ class ClassReportExcelWriterTest {
                 .build();
         byte[] bytes = writer.writeSummary(data);
         try (XSSFWorkbook wb = open(bytes)) {
-            Sheet month = wb.getSheetAt(1);
+            Sheet month = wb.getSheetAt(2);
             assertEquals("2026-01", text(month, 4, 0));
             assertEquals(1, (long) num(month, 4, 1));
             assertEquals("—", text(month, 4, 7));
@@ -593,13 +660,89 @@ class ClassReportExcelWriterTest {
             assertEquals(3, (long) num(month, 6, 6));
 
             // 1-1 ~ 3-31 共 90 天，按日补 0
-            Sheet day = wb.getSheetAt(2);
+            Sheet quarter = wb.getSheetAt(3);
+            assertEquals("2026-Q1", text(quarter, 4, 0));
+            assertEquals("2026-01-01 ~ 2026-03-31", text(quarter, 4, 1));
+            assertEquals(3, (long) num(quarter, 4, 2));
+            assertEquals("合计", text(quarter, 5, 0));
+
+            Sheet day = wb.getSheetAt(4);
             assertTrue(text(day, 1, 0).contains("共 90 天（有课 3 天）"));
             assertEquals(0, (long) num(day, 4 + 1, 2)); // 1 月 2 日
             assertEquals(1, (long) num(day, 4 + 9, 2)); // 1 月 10 日
             assertEquals(0, (long) num(day, 4 + 31 + 10, 2)); // 2 月 11 日
             assertEquals(1, (long) num(day, 4 + 59 + 4, 2)); // 3 月 5 日
             assertEquals(1, (long) num(day, 4 + 59 + 5, 2)); // 3 月 6 日
+        }
+    }
+
+    @Test
+    void isoWeekYearBoundaryAndNaturalQuarters() throws Exception {
+        // 2025-12-31（周三）与 2026-01-01（周四）同属 ISO 2026-W01（周一 2025-12-29 起）；
+        // 2026-04-01 在 Q2；验证周跨年、自然季度与季度环比/累计。
+        ClassReportData data = ClassReportData.builder()
+                .startDate(LocalDate.of(2025, 12, 1))
+                .endDate(LocalDate.of(2026, 4, 30))
+                .generatedAt(LocalDateTime.of(2026, 4, 30, 12, 0, 0))
+                .generatedBy("admin")
+                .totalClasses(3)
+                .totalVenues(1).totalCoaches(1).totalStudents(1)
+                .activeVenues(1).activeCoaches(1).activeStudents(1)
+                .venues(List.of(ClassReportData.VenueRow.builder().venueName("A馆").location("1楼").usageCount(3).share(100.0).build()))
+                .coaches(List.of(ClassReportData.CoachRow.builder().coachId(1L).coachName("教练A").username("c1").classCount(3).share(100.0).build()))
+                .students(List.of(ClassReportData.StudentRow.builder().studentId(1L).studentName("学生A").username("s1").groupName("未分组").remainingHours(5).classCount(3).share(100.0).build()))
+                .details(List.of(
+                        detailWithIds(1L, 1L, 1L, 1L, "2025-12-31", "09:00", "10:00", "A馆", "1楼", "教练A", "学生A"),
+                        detailWithIds(2L, 1L, 1L, 1L, "2026-01-01", "09:00", "10:00", "A馆", "1楼", "教练A", "学生A"),
+                        detailWithIds(3L, 1L, 1L, 1L, "2026-04-01", "09:00", "10:00", "A馆", "1楼", "教练A", "学生A")
+                ))
+                .build();
+        byte[] bytes = writer.writeSummary(data);
+        try (XSSFWorkbook wb = open(bytes)) {
+            assertEquals(8, wb.getNumberOfSheets());
+            Sheet week = wb.getSheetAt(1);
+            // 2025-12-31 与 2026-01-01 属同一 ISO 周（2026-W01），所以 3 节课分布在 2 个有课周
+            assertEquals("共 22 个周（有课 2 个）", text(week, 1, 0).replaceAll("^.*?共 ", "共 ").replaceAll("　.*$", ""));
+            assertEquals("2025-W49", text(week, 4, 0));
+            assertEquals("2025-12-01 ~ 2025-12-07", text(week, 4, 1));
+            int wkBoundary = -1;
+            int wkApr = -1;
+            for (int i = 4; i < 4 + 22; i++) {
+                if ("2025-12-29 ~ 2026-01-04".equals(text(week, i, 1))) {
+                    wkBoundary = i;
+                }
+                if ("2026-03-30 ~ 2026-04-05".equals(text(week, i, 1))) {
+                    wkApr = i;
+                }
+            }
+            assertTrue(wkBoundary > 0);
+            assertEquals("2026-W01", text(week, wkBoundary, 0));
+            assertEquals(2, (long) num(week, wkBoundary, 2)); // 2025-12-31 + 2026-01-01 同一 ISO 周
+            assertEquals("新增", text(week, wkBoundary, 8));
+            assertTrue(wkApr > 0);
+            assertEquals("2026-W14", text(week, wkApr, 0));
+            assertEquals(1, (long) num(week, wkApr, 2));
+            assertEquals("合计", text(week, 4 + 22, 0));
+            assertEquals(3, (long) num(week, 4 + 22, 2));
+
+            Sheet quarter = wb.getSheetAt(3);
+            assertTrue(text(quarter, 1, 0).contains("共 3 个季（有课 3 个）"));
+            assertEquals("2025-Q4", text(quarter, 4, 0));
+            assertEquals("2025-10-01 ~ 2025-12-31", text(quarter, 4, 1));
+            assertEquals(1, (long) num(quarter, 4, 2));
+            assertEquals("—", text(quarter, 4, 8));
+            assertEquals("2026-Q1", text(quarter, 5, 0));
+            assertEquals("2026-01-01 ~ 2026-03-31", text(quarter, 5, 1));
+            assertEquals(1, (long) num(quarter, 5, 2));
+            assertEquals("0.0%", text(quarter, 5, 8));
+            assertEquals(2, (long) num(quarter, 5, 7));
+            assertEquals("2026-Q2", text(quarter, 6, 0));
+            assertEquals("2026-04-01 ~ 2026-06-30", text(quarter, 6, 1));
+            assertEquals(1, (long) num(quarter, 6, 2));
+            assertEquals(3, (long) num(quarter, 6, 7));
+            assertEquals("合计", text(quarter, 7, 0));
+            assertEquals(3, (long) num(quarter, 7, 2));
+            assertEquals(180, (long) num(quarter, 7, 6));
         }
     }
 }

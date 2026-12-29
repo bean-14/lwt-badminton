@@ -238,6 +238,25 @@ for (const [role, routes] of Object.entries(ROUTES)) {
         Array.isArray(exportBtn?.btns) && exportBtn.btns.length === 2 && exportBtn.btns.every(b => b && !b.missing && b.left >= 0 && b.right <= exportBtn.vw),
         JSON.stringify(exportBtn)
       );
+
+      const trendOpts = await evaluate(`(() => {
+        const card = [...document.querySelectorAll('.el-card')].find(c => (c.innerText || '').includes('上课趋势汇总'));
+        if (!card) return null;
+        const want = ['按周', '按月', '按季'];
+        const btns = want.map(w => {
+          const b = [...card.querySelectorAll('.el-radio-button')].find(e => (e.innerText || '').trim() === w);
+          if (!b) return { w, missing: true };
+          const r = b.getBoundingClientRect();
+          return { w, left: Math.round(r.left), right: Math.round(r.right) };
+        });
+        const rows = card.querySelectorAll('.el-table__body-wrapper tbody tr').length;
+        return { btns, vw: window.innerWidth, docW: document.documentElement.scrollWidth, rows };
+      })()`);
+      check(
+        "admin 数据看板趋势汇总的按周/按月/按季按钮存在、不超屏且表格有数据",
+        !!trendOpts && Array.isArray(trendOpts.btns) && trendOpts.btns.length === 3 && trendOpts.btns.every(b => b && !b.missing && b.left >= 0 && b.right <= trendOpts.vw) && trendOpts.docW <= trendOpts.vw && trendOpts.rows > 0,
+        JSON.stringify(trendOpts)
+      );
     }
     if (hash === "#/welcome") {
       const labels = await evaluate(`JSON.stringify([...document.querySelectorAll('.welcome-stat-card .whitespace-nowrap')].map(e => ({ t: e.innerText, w: Math.round(e.getBoundingClientRect().width), sw: e.scrollWidth })))`);

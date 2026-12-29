@@ -201,15 +201,22 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 
 - **入口**：管理员 `/admin/dashboard` 筛选栏两个按钮（均需 `admin:report:export`，仅 admin 角色；`hasPerms` 控制显隐；跟随当前日期筛选）：
   - **导出上课明细**（`type=detail`）→ `LWT-上课明细-{区间}-{时间}.xlsx`，单表 `上课明细`：序号、**上课日期、场地、上课时间、学生、教练**（每节课每名学生一行；`上课时间` 为 `HH:mm-HH:mm`；仅 completed，按日期/开始时间/预约ID 升序；空范围输出表头 + 暂无提示）。
-  - **导出趋势汇总**（`type=summary`）→ `LWT-上课趋势汇总-{区间}-{时间}.xlsx`，6 个 sheet：
+  - **导出趋势汇总**（`type=summary`）→ `LWT-上课趋势汇总-{区间}-{时间}.xlsx`，8 个 sheet：
     - `趋势总览`：统计区间/时间/导出人/口径；已上课总次数、去重学生/教练/场地数、有课天数、有课月份数、总上课时长（分钟）、日均/月均上课次数、单日最高、单月最高、全量总数；
+    - `按周汇总`：周次（ISO 周 `2026-W36`）、起止日期（周一~周日）、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数、环比变化、备注；自然周升序、空档周补 0（区间 >104 周仅列有课周）；
     - `按月汇总`：月份、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数、环比变化、备注；自然月升序、空档月补 0（首月环比 `—`；上月 0→`新增`；由有到无→`-100.0%`；其余按 %）；
+    - `按季汇总`：季度（`2026-Q3`）、起止日期（自然季度 Q1 1-3 / Q2 4-6 / Q3 7-9 / Q4 10-12）、其余列同按周；空档季补 0（区间 >40 季仅列有课季）；
     - `按日汇总`：日期、星期、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数；按日升序、空白日补 0（区间 >366 天时仅列有课日期）；
     - `场地使用统计`、`教练上课统计`、`学生上课统计`：分类汇总（次数/占比/合计；教练含用户名/手机号；学生含用户名/手机号/学员分组/剩余课时）。
+- **Web 上课趋势汇总（2026-12-29 新增，直接看趋势）**：管理员看板筛选栏下方新增“上课趋势汇总”卡片（位于原有场地/教练/学生图表之前），右上 **按周 / 按月 / 按季** 选项按钮（`el-radio-group`）：
+  - 切换只重取 `GET /admin/stats/trend?granularity=week|month|quarter&startDate=&endDate=`（`admin:dashboard:view`），不影响看板其它数据；日期筛选变化时按当前粒度同步刷新；默认按月；
+  - 卡片内容：合计摘要（已上课次数、学生/教练/场地数、总时长、有课周期、峰值）、ECharts 柱线图（柱=已上课次数、线=上课学生数）、明细表（周期、起止日期、已上课次数、学生数、教练数、场地数、总时长、累计、环比；环比颜色：负红/新增橙/正绿）；
+  - 与趋势汇总 Excel **共用 `ClassTrendCalculator`**，周/月/季数字一致；自然周（周一~周日）/自然月/自然季；空档周期补 0；区间过大时仅列有记录周期并提示；首期环比 `—`、上期 0→`新增`、由有到无→`-100.0%`；
+  - 移动端 390/360：三个按钮不超屏、趋势表可横向滑动。
 - **接口**：`GET /admin/report/export?type=detail|summary|all&startDate=&endDate=`（`type` 默认 `all`，返回 12-28 的完整 5-sheet 报表；页面已不显示旧按钮）；xlsx 附件（UTF-8 `Content-Disposition`、`Cache-Control: no-store`、`Content-Length`）。日期不合法/`type` 非法 → 业务码 400；学生/未登录 → 403/401（统一 JSON，前端按 Blob 类型解析为中文提示，不会把 JSON 当 xlsx 下载）。
 - **口径**：与看板一致，仅 `completed` 预约、按 `booking.schedule_date` 过滤；总上课时长按 `start_time~end_time` 计算；学生/教练/场地数为去重计数；场地/教练/学生总数为全量原始总数（教练/学生仅启用）；占比分母为筛选范围内已上课总次数。
-- **实现**：`AdminReportController`（type 分发）+ `ClassReportService`（补充明细 ID/用户/分组）+ `ClassReportExcelWriter`（`write` 完整报表 / `writeDetail` 单表 / `writeSummary` 趋势；Apache POI 5.2.5）；前端 `exportClassReportApi(params, type)` + 两个按钮 + 文件名生成。详见 `API.md` §4.8 / `review/export-2026-12-29.md`。
-- **验证**（2026-12-29；验证时库内 7 条 completed：09-06×4、09-07×2、12-28×1）：`scripts/export-smoke.mjs` **28/28**（含 detail/summary/非法 type）；JUnit **16 项**（`ClassReportExcelWriterTest` 8 项，新增明细列/空明细/趋势月度日度/缺月补零环比等 5 项）；无头 Edge 实际点击两个按钮下载 + openpyxl 核对：全部明细 7 行/趋势 4 个月（9 月 6、10 月 0、11 月 0、12 月 1；合计 7 次/7 学生/3 教练/2 场地/2159 分钟），9 月明细 6 行，8–10 月趋势（8 月 0/9 月 6/10 月 0，环比 新增→-100.0%）；UI 冒烟 49/49、移动冒烟 68/68、390/360 两个按钮均不超屏。样例与截图 `review/export-2026-12-29/`。
+- **实现**：`AdminReportController`（type 分发）+ `ClassReportService`（补充明细 ID/用户/分组；`buildTrend`）+ `ClassTrendCalculator`（周/月/季/日聚合、补 0、累计、环比、峰值）+ `AdminTrendController`（`/admin/stats/trend`）+ `ClassReportExcelWriter`（`write` 完整报表 / `writeDetail` 单表 / `writeSummary` 趋势[周/月/季/日]；Apache POI 5.2.5）；前端 `getTrendSummaryApi` + 趋势卡片 + `exportClassReportApi(params, type)` + 两个导出按钮 + 文件名生成。详见 `API.md` §4.8/§4.9、`review/export-2026-12-29.md`、`review/trend-2026-12-29.md`。
+- **验证**（2026-12-29；验证时库内 7 条 completed：09-06×4、09-07×2、12-28×1）：`scripts/export-smoke.mjs` **28/28**；`scripts/trend-smoke.mjs` **45/45**（week/month/quarter 周期格式、自然起止、补 0、累计、环比、跨粒度一致性、默认/非法/权限）；JUnit **17 项**（`ClassReportExcelWriterTest` 9 项，新增明细/趋势月度日度/缺月补零/ISO 跨年周与自然季度等）；无头 Edge 实际点击两个导出按钮下载 + Web 三个选项切换 + openpyxl 核对：明细 7 行；按月 4 个月（9 月 6、10 月 0、11 月 0、12 月 1；7 次/7 学生/3 教练/2 场地/2159 分钟）；按周 18 周（W36=4、W37=2、W53=1，有课 3 周）；按季 2 季（Q3=6、Q4=1，环比 -83.3%）；8–10 月周 14 / 月 3 / 季 2；UI 冒烟 **54/54**、移动冒烟 **69/69**、390/360 两个导出按钮与趋势三选项均不超屏。样例与截图 `review/export-2026-12-29/`、`review/trend-2026-12-29/`。
 
 ## 测试 / 验证
 
@@ -248,13 +255,20 @@ $env:LWT_API_URL = 'http://127.0.0.1:8080'
 node scripts/export-smoke.mjs      # 28 项：权限/响应头/xlsx 签名/日期筛选/type=detail|summary|all/错误码/CORS
 ```
 
-最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟（2026-12-27，针对 8848 前端 + 修复后的 8080 后端）**31/31 通过**；2026-12-28 复跑 UI 冒烟 **49/49 通过**（含 24h 令牌、WS 连接、刷新保持当前页、看板三图表、用户管理操作按钮、篡改 localStorage 角色被拦截、课时充值全量学生列表、学生欢迎页统计、admin 权限码、通知中心分页控件、服务端头像上传入口、看板导出按钮）。Phase A 另新增 JUnit 8 项、通知/头像 API 19 项、WS 多标签 14 项，详见 `review/phase-a-2026-12-28.md`。2026-12-28 移动端适配：**移动冒烟 68/68 通过**（390×844），360px 小屏审计通过；详见 `review/mobile-adaptation-2026-12-28.md`。2026-12-29 两个导出表：**导出冒烟 28/28**、JUnit 新增 `ClassReportExcelWriterTest` 8 项（JUnit 共 **16** 项）；无头 Edge 实际下载 + openpyxl 核对通过；详见 `review/export-2026-12-29.md`。
+上课趋势汇总接口冒烟（Web 按周/按月/按季 的数据源）：
+
+```powershell
+$env:LWT_API_URL = 'http://127.0.0.1:8080'
+node scripts/trend-smoke.mjs       # 45 项：week/month/quarter 周期/补0/累计/环比/跨粒度一致/默认与错误权限
+```
+
+最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟 **54/54 通过**（含 24h 令牌、WS、看板四图表、趋势按周/按月/按季切换、两个导出按钮、用户管理/充值/通知/权限/头像等）；移动冒烟 **69/69 通过**（390×844，含趋势三选项与导出按钮不超屏）；360px 小屏审计通过。2026-12-29 两个导出表 + 趋势选项：**导出冒烟 28/28**、**趋势接口冒烟 45/45**、JUnit **17 项**（`ClassReportExcelWriterTest` 9 项 + 其余 8 项）；无头 Edge 实际下载两个导出 + Web 三粒度切换 + openpyxl 核对通过；详见 `review/export-2026-12-29.md`、`review/trend-2026-12-29.md`、`review/mobile-adaptation-2026-12-28.md`。
 
 > 2026-12-28 补充：课时充值/欢迎页的全量数据改用 `fetchAllPages`（每页 100 循环），修复后端 pageSize 上限 100 后的 `pageSize 不能超过 100`；开发 checker 关闭 `vueTsc`（保留 `typescript`/eslint），避免 vue-tsc 2.0.29 watch 模式的 `[vue-tsc] __VLS_* 冲突` 误报，SFC 类型检查使用 `pnpm typecheck`。详见 `review/fix-vuetsc-pagesize-2026-12-28.md`。
 
 - Web 前端：`pnpm typecheck`（`tsc --noEmit && vue-tsc --noEmit --skipLibCheck`）通过；`pnpm exec vite build` 通过。
 - 小程序：全部 JS `node --check` 通过（未在微信开发者工具/真机运行）。
-- JUnit 5 单元测试：`lwt-common/src/test`（JwtUtils 4 + PageHelper 1 + PermissionCatalog 2）与 `lwt-server/src/test`（OSS SDK 加载 1 + ClassReportExcelWriter 8）= 16 项；其余为上述脚本级冒烟。
+- JUnit 5 单元测试：`lwt-common/src/test`（JwtUtils 4 + PageHelper 1 + PermissionCatalog 2）与 `lwt-server/src/test`（OSS SDK 加载 1 + ClassReportExcelWriter 9）= 17 项；其余为上述脚本级冒烟。
 
 ## 时段班课（学员分组）——2026-12-28 移植
 
@@ -265,7 +279,7 @@ node scripts/export-smoke.mjs      # 28 项：权限/响应头/xlsx 签名/日�
 - 前端权限为**三角色静态权限**（`PermissionCatalog` 写死映射），尚未做按用户/角色动态配置的 RBAC；`hasPerms` 已按服务端 `permissions` 生效。
 - 在线状态标记仍仅作参考（不决定推送）；多标签页已按 WS 会话集合精确计数（Phase A）。
 - 头像上 OSS 需要你提供并配置 `OSS_ENDPOINT/OSS_BUCKET/OSS_ACCESS_KEY_ID/OSS_ACCESS_KEY_SECRET`（`AVATAR_STORAGE=oss`）；未配置时自动本地 `uploads/` 兜底（仅本机验证用，生产不持久）。
-- Excel 导出当前仅覆盖**已上课（completed）明细 + 统计/趋势**（与看板口径一致）；未包含非 completed 预约流水、用户列表、充值记录。趋势汇总按日/月补 0（>366 天仅列有课日期、>120 个月仅列有课月份）；如后续需要“全部预约明细/用户/充值”导出，可按 `ClassReportExcelWriter` 模式扩展；当前未做流式导出（全量数据量小时无碍）。
+- Excel 导出与 Web 趋势当前仅覆盖**已上课（completed）明细 + 统计/趋势**（与看板口径一致）；未包含非 completed 预约流水、用户列表、充值记录。趋势按周/月/季/日补 0（周>104/月>120/季>40/日>366 时仅列有记录周期）；Web 选项仅 按周/按月/按季（`day` 接口保留供导出/调试）；Excel 趋势汇总固定包含周/月/季/日四表（不随 Web 选中项变化）；未在 Excel 内嵌原生图表（Web 已有柱线图）；如后续需要“全部预约明细/用户/充值”导出，可按 `ClassReportExcelWriter` 模式扩展；当前未做流式导出。
 - **重要安全提醒**：git 历史初始提交（`5781da9`）曾误含真实 MySQL 口令（公开仓库可见），请尽快修改本机 MySQL 口令并更新 `application-local.yml`；`JWT_SECRET` 也建议轮换。gitleaks 默认规则未命中该短口令，但人工应处理。
 - 默认 `DB_PASSWORD` 已留空（不再内置 `123456`）；首次运行请按上文配置 `application-local.yml` 或 `DB_PASSWORD`。
 - 本次修复前的完整审查与逐条证据见 `review/summary.md` 及三份子报告。

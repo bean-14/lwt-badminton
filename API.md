@@ -60,9 +60,10 @@ http://localhost:8080
 > 25. **CI/依赖/密钥扫描**：master 增加 GitHub Actions `backend-ci`（mvn clean package + JUnit + gitleaks）；develop 增加 `web-ci`（ESLint + typecheck + vite build）；wechat 增加 `wechat-ci`（JS 语法/JSON 检查）。`.github/dependabot.yml` 曾添加后因自动创建 14 个升级 PR（含 major）已移除；已创建 PR 需手动关闭/评估。
 > 26. **上课统计 Excel 导出（2026-12-28；2026-12-29 拆为两个导出表）**：`GET /admin/report/export?type=detail|summary|all&startDate=&endDate=`（权限 `admin:report:export`）：
 >     - `type=detail`：**每节课明细**（单表：序号、上课日期、场地、上课时间、学生、教练）；
->     - `type=summary`：**趋势汇总**（趋势总览、按月汇总、按日汇总 + 场地/教练/学生统计；按日/月补 0、累计、环比）；
+>     - `type=summary`：**趋势汇总**（8 sheets：趋势总览、按周汇总、按月汇总、按季汇总、按日汇总 + 场地/教练/学生统计；按周/月/季/日补 0、累计、环比）；
 >     - `type=all`（默认，兼容 12-28 版本）：完整 5-sheet 报表（报表概览、场地/教练/学生统计、已上课明细）。
 >     统计口径与看板一致（仅 `completed`，按 `schedule_date` 过滤）。详见 4.8 节。
+> 27. **Web 上课趋势汇总选项（2026-12-29）**：新增 `GET /admin/stats/trend?granularity=week|month|quarter|day&startDate=&endDate=`（`admin:dashboard:view`）；Web 管理员数据看板顶部新增“上课趋势汇总”卡片，提供 **按周 / 按月 / 按季** 选项按钮，直接显示趋势图 + 明细表（与 `type=summary` 导出共用 `ClassTrendCalculator`）。`type=summary` 工作簿同步增加 `按周汇总`、`按季汇总` sheet（共 8 个）。详见 4.9 节。
 
 ## Authentication
 所有需要登录的接口需在请求头携带：
@@ -130,6 +131,7 @@ Authorization: Bearer <token>
 | GET | `/admin/stats/venue` | 场地使用统计 |
 | GET | `/admin/stats/coach` | 教练上课统计 |
 | GET | `/admin/stats/student` | 学生上课统计 |
+| GET | `/admin/stats/trend?granularity=week\|month\|quarter` | 上课趋势汇总（Web 按周/按月/按季 选项；补 0/累计/环比） |
 | GET | `/admin/report/export?type=detail\|summary\|all` | 导出 Excel：`detail`=每节课明细、`summary`=趋势汇总、`all`=完整报表（默认兼容）；`admin:report:export` |
 
 > 说明：`/admin/venues`、`/admin/coaches`、`/admin/students` 返回 `PageHelper` 分页结构；`totalBookings`、`venueStats`、`coachStats`、`usageCount`、`classCount` 均只统计 `completed`；dashboard 额外返回 `totalVenues`、`totalCoaches`、`totalStudents`。`DELETE /admin/venue/{id}` 在有排课/预约引用时返回 400。
@@ -701,19 +703,21 @@ Authorization: Bearer <token>
 - 仅 `completed`；按上课日期、开始时间、预约 ID 升序；空范围输出表头 + “筛选范围内暂无已上课记录”。
 - 含标题行、统计区间副标题、蓝底白字表头、冻结表头、自动筛选；文本均写字符串（不写公式）。
 
-#### 4.8.2 `type=summary`：趋势汇总（6 个 sheet）
+#### 4.8.2 `type=summary`：趋势汇总（8 个 sheet）
 
 | 工作表 | 内容 |
 |---|---|
 | `趋势总览` | 统计区间、导出时间、导出人、统计口径（含补 0/环比/时长说明）；已上课总次数、上课学生数（去重）、上课教练数（去重）、使用场地数（去重）、有课天数、有课月份数、总上课时长（分钟）、日均/月均上课次数（按有课天数/月份）、单日最高、单月最高、场地/教练/学生全量总数；工作表说明与“看趋势建议” |
+| `按周汇总` | 周次（ISO 周，如 `2026-W36`）、起止日期（周一~周日）、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数、环比变化、备注；自然周升序，空档周补 0；备注“该周无已上课记录” |
 | `按月汇总` | 月份（`yyyy-MM`）、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数、环比变化、备注；自然月升序，区间内空档月补 0；备注“当月无已上课记录” |
+| `按季汇总` | 季度（如 `2026-Q3`）、起止日期（自然季度）、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数、环比变化、备注；自然季升序，空档季补 0；备注“该季无已上课记录” |
 | `按日汇总` | 日期、星期（周一…周日）、已上课次数、上课学生数、上课教练数、使用场地数、总上课时长（分钟）、累计已上课次数；按日升序，区间内空白日补 0 |
 | `场地使用统计` | 序号、场地名称、位置、已上课次数、占已上课比例；含合计行 |
 | `教练上课统计` | 序号、教练姓名、用户名、手机号、已上课次数、占已上课比例；含合计行 |
 | `学生上课统计` | 序号、学生姓名、用户名、手机号、学员分组、剩余课时、已上课次数、占已上课比例；含合计行 |
 
-- **补 0 规则**：日期/月份范围由 `startDate/endDate` 决定；只给一边时另一边延伸到有记录的最晚/最早日期；都不给时取有记录的最小~最大日期。按日跨度 >366 天时仅列有上课记录的日期（副标题注明）；按月跨度 >120 个月时仅列有上课记录的月份。没有任何记录且未给日期 → 对应表输出表头 + 暂无提示。
-- **环比**（按月，字符串）：输出区间首月无上月基线 → `—`；上月 0 且本月 >0 → `新增`；上月 >0 且本月 0 → `-100.0%`；其余 `+x.x%` / `-x.x%` / `0.0%`。
+- **补 0 规则**：日期范围由 `startDate/endDate` 决定；只给一边时另一边延伸到有记录的最晚/最早日期；都不给时取有记录的最小~最大日期。周期按自然日/自然周（周一~周日）/自然月/自然季（Q1 1-3 月、Q2 4-6 月、Q3 7-9 月、Q4 10-12 月）归属，首尾周期可能覆盖到筛选范围外的日期（只统计范围内的已上课记录）。按日跨度 >366 天仅列有课日期；按周 >104 周仅列有课周；按月 >120 个月仅列有课月；按季 >40 季仅列有课季（副标题/note 注明）。没有任何记录且未给日期 → 对应表输出表头 + 暂无提示。
+- **环比**（字符串）：输出区间首个周期无上一周期基线 → `—`；上一周期 0 且本期 >0 → `新增`；上期 >0 且本期 0 → `-100.0%`；其余 `+x.x%` / `-x.x%` / `0.0%`（按周/月/季分别相对上一周/月/季）。
 - **总上课时长**：每节 `start_time~end_time` 的分钟数之和（`Duration`；负数按 0）；学生/教练/场地数为去重计数；`有课天数/月份数` 指有 ≥1 节已上课的天/月数。
 - 分类汇总表复用 4.6/4.7 的占比与合计口径（学生表补充学员分组/剩余课时/用户名/手机号、教练表补充用户名/手机号）。
 
@@ -735,6 +739,65 @@ Authorization: Bearer <token>
 ```json
 { "code": 400, "msg": "开始日期不能晚于结束日期", "data": null }
 ```
+
+---
+
+### 4.9 上课趋势汇总（Web 端按周 / 按月 / 按季 选项）
+**GET** `/admin/stats/trend`
+
+> **说明**：管理员数据看板顶部“上课趋势汇总”卡片的选项按钮（**按周 / 按月 / 按季**）数据源；与 `type=summary` 导出的按周/按月/按季/按日汇总共用 `ClassTrendCalculator`，数字一致。统计口径与看板一致（仅 `completed`、按 `booking.schedule_date` 过滤）；空档周期补 0、累计、环比。
+
+**权限**：`admin:dashboard:view`（管理员角色拥有；`@RequireRole("admin")` + `@RequirePermission`）。
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| granularity | String | 否 | `week`（自然周，周一~周日）/ `month`（自然月，默认）/ `quarter`（自然季）/ `day`（自然日；Web 不显示按钮，导出/调试兼容）；其他值 → `code=400`（`granularity 只能为 week、month、quarter、day`） |
+| startDate | String | 否 | 开始日期（`yyyy-MM-dd`）；不传 = 不限开始 |
+| endDate | String | 否 | 结束日期（`yyyy-MM-dd`）；不传 = 不限结束；`startDate > endDate` → `code=400` |
+
+**响应**（`code=200` + `data`）：
+```json
+{
+  "granularity": "month",
+  "granularityLabel": "按月",
+  "note": "",
+  "buckets": [
+    {
+      "period": "2026-09",
+      "startDate": "2026-09-01",
+      "endDate": "2026-09-30",
+      "classCount": 6,
+      "studentCount": 6,
+      "coachCount": 2,
+      "venueCount": 1,
+      "totalMinutes": 720,
+      "cumulativeCount": 6,
+      "change": "—"
+    }
+  ],
+  "totalClasses": 7,
+  "totalStudents": 7,
+  "totalCoaches": 3,
+  "totalVenues": 2,
+  "totalMinutes": 2159,
+  "activeBuckets": 2,
+  "peakBucket": { "period": "2026-09", "classCount": 6 }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| granularity / granularityLabel | week/month/quarter/day 与 按周/按月/按季/按日 |
+| note | 补 0 超限或暂无数据说明；正常为空字符串 |
+| buckets[] | 周期桶（升序）：`period`（`2026-W36` / `2026-09` / `2026-Q3` / `2026-09-06`）、`startDate`、`endDate`（自然周期起止）、`classCount`、`studentCount`、`coachCount`、`venueCount`（去重）、`totalMinutes`、`cumulativeCount`、`change`（环比字符串） |
+| totalClasses / totalStudents / totalCoaches / totalVenues / totalMinutes | 筛选范围内合计（去重人数/场地；与其它粒度一致） |
+| activeBuckets | 有 ≥1 节已上课的周期数（`buckets.length` 为含补 0 的输出周期数） |
+| peakBucket | 已上课次数最高的周期（并列取最早；无数据 null） |
+
+- 补 0 上限：日 366 / 周 104 / 月 120 / 季 40 个周期；超出时仅列有上课记录的周期并在 `note` 说明。无记录且未给日期 → `buckets=[]`、`note="暂无已上课记录"`；给了日期 → 按周期补 0。
+- 环比：首期 `—`；上期 0 且本期 >0 → `新增`；上期 >0 且本期 0 → `-100.0%`；其余 `±x.x%` / `0.0%`。
+- Web：数据看板筛选栏下方“上课趋势汇总”卡片 → 右上 `按周 / 按月 / 按季` 按钮（`el-radio-group`）；切换只重取 `/admin/stats/trend`，不影响看板其它数据。卡片展示：合计摘要（次数/学生/教练/场地/总时长/有课周期/峰值）、ECharts 柱线图（柱=已上课次数、线=上课学生数）、明细表（周期、起止日期、次数、学生、教练、场地、总时长、累计、环比）。日期筛选变化时按当前粒度同步刷新；默认按月。
+- 说明：周期按自然周/月/季；首尾周期可能超出日期筛选范围，只统计范围内的已上课记录；`type=summary` 导出始终包含按周/按月/按季/按日四张表（不随 Web 选中项变化）。
 
 ---
 

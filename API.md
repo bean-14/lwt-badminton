@@ -64,6 +64,7 @@ http://localhost:8080
 >     - `type=all`（默认，兼容 12-28 版本）：完整 5-sheet 报表（报表概览、场地/教练/学生统计、已上课明细）。
 >     统计口径与看板一致（仅 `completed`，按 `schedule_date` 过滤）。详见 4.8 节。
 > 27. **Web 上课趋势汇总选项（2026-12-29）**：新增 `GET /admin/stats/trend?granularity=week|month|quarter|day&startDate=&endDate=`（`admin:dashboard:view`）；Web 管理员数据看板顶部新增“上课趋势汇总”卡片，提供 **按周 / 按月 / 按季** 选项按钮，直接显示趋势图 + 明细表（与 `type=summary` 导出共用 `ClassTrendCalculator`）。`type=summary` 工作簿同步增加 `按周汇总`、`按季汇总` sheet（共 8 个）。详见 4.9 节。
+> 28. **管理端“上课历史”（2026-12-29）**：新增 `GET /admin/class-history?keyword=&searchType=all|student|coach&startDate=&endDate=&pageNum=&pageSize=`（`admin:dashboard:view`）：把同一日期/起止时间/场地/教练的 `completed` 预约合并为“班课”（完整学生名单），按日期倒序分页；关键词匹配学生或教练昵称/用户名（可限定范围），命中高亮、整班名单保留。Web 菜单“管理端 → 上课历史”（`/admin/class-history`）直接查看。详见 4.10 节。
 
 ## Authentication
 所有需要登录的接口需在请求头携带：
@@ -132,6 +133,7 @@ Authorization: Bearer <token>
 | GET | `/admin/stats/coach` | 教练上课统计 |
 | GET | `/admin/stats/student` | 学生上课统计 |
 | GET | `/admin/stats/trend?granularity=week\|month\|quarter` | 上课趋势汇总（Web 按周/按月/按季 选项；补 0/累计/环比） |
+| GET | `/admin/class-history?keyword=&searchType=all\|student\|coach` | 管理端上课历史（按班课排列；按学生/教练搜索；分页以班课计） |
 | GET | `/admin/report/export?type=detail\|summary\|all` | 导出 Excel：`detail`=每节课明细、`summary`=趋势汇总、`all`=完整报表（默认兼容）；`admin:report:export` |
 
 > 说明：`/admin/venues`、`/admin/coaches`、`/admin/students` 返回 `PageHelper` 分页结构；`totalBookings`、`venueStats`、`coachStats`、`usageCount`、`classCount` 均只统计 `completed`；dashboard 额外返回 `totalVenues`、`totalCoaches`、`totalStudents`。`DELETE /admin/venue/{id}` 在有排课/预约引用时返回 400。
@@ -798,6 +800,54 @@ Authorization: Bearer <token>
 - 环比：首期 `—`；上期 0 且本期 >0 → `新增`；上期 >0 且本期 0 → `-100.0%`；其余 `±x.x%` / `0.0%`。
 - Web：数据看板筛选栏下方“上课趋势汇总”卡片 → 右上 `按周 / 按月 / 按季` 按钮（`el-radio-group`）；切换只重取 `/admin/stats/trend`，不影响看板其它数据。卡片展示：合计摘要（次数/学生/教练/场地/总时长/有课周期/峰值）、ECharts 柱线图（柱=已上课次数、线=上课学生数）、明细表（周期、起止日期、次数、学生、教练、场地、总时长、累计、环比）。日期筛选变化时按当前粒度同步刷新；默认按月。
 - 说明：周期按自然周/月/季；首尾周期可能超出日期筛选范围，只统计范围内的已上课记录；`type=summary` 导出始终包含按周/按月/按季/按日四张表（不随 Web 选中项变化）。
+
+---
+
+### 4.10 管理端上课历史（按班课排列 + 按学生/教练搜索）
+**GET** `/admin/class-history`
+
+> **说明**：管理端直接查看已上课历史，不依赖导出；把同一 `schedule_date + start_time + end_time + venue_id + coach_id` 的 `completed` 预约合并为一个“班课”（同一班课的多名学生显示在一张卡片中，保留完整名单）。仅 `completed` 口径，与看板/导出/学生端上课历史一致。
+
+**权限**：`admin:dashboard:view`（复用看板只读权限；`@RequireRole("admin")` + `@RequirePermission`）。
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| keyword | String | 否 | 搜索学生或教练的昵称/用户名（包含匹配、不区分大小写、忽略首尾空格；最多 50 字） |
+| searchType | String | 否 | `all`（默认，学生或教练）/ `student`（仅学生）/ `coach`（仅教练）；其他值 → `code=400`（`searchType 只能为 all、student、coach`） |
+| startDate / endDate | String | 否 | 上课日期范围（`yyyy-MM-dd`，按 `booking.schedule_date`）；`startDate > endDate` → `code=400`（`开始日期不能晚于结束日期`） |
+| pageNum | Integer | 否 | 默认 1；`<1` → `code=400`；按**班课**分页，不是按预约条数 |
+| pageSize | Integer | 否 | 默认 10；最大 100；超过 → `code=400` |
+
+**响应**：`Result<PageHelper<ClassHistoryVO>>`（`data.pageNum/pageSize/total/pages/list`）：
+```json
+{
+  "classKey": "2026-09-06|01:00|03:00|1|7",
+  "scheduleDate": "2026-09-06",
+  "weekday": "周日",
+  "startTime": "01:00",
+  "endTime": "03:00",
+  "timeRange": "01:00-03:00",
+  "venueId": 1,
+  "venueName": "演示馆",
+  "venueLocation": "演示地址",
+  "coachId": 7,
+  "coachName": "黄教练",
+  "coachUsername": "coach4",
+  "studentCount": 4,
+  "durationMinutes": 120,
+  "matchedStudentCount": 1,
+  "coachMatched": false,
+  "students": [
+    { "studentId": 9, "studentName": "王小明", "username": "student3", "matched": true },
+    { "studentId": 10, "studentName": "李小红", "username": "student4", "matched": false }
+  ]
+}
+```
+
+- **分组/排序**：`schedule_date DESC, start_time DESC, end_time DESC, venue_id, coach_id`；班课内学生按预约 ID 顺序去重；`students` 始终是整班完整名单。
+- **搜索**：关键词对班课内任一学生（昵称/用户名）或教练（昵称/用户名）匹配；`searchType` 可限定仅学生/仅教练；命中的学生带 `matched=true`，教练命中 `coachMatched=true`；`matchedStudentCount` 为该班课命中学生数。未搜索时 `matched=false`、`coachMatched=false`。
+- `weekday` 周一~周日；`timeRange` 为 `HH:mm-HH:mm`（缺失时单边或 `—`）；`durationMinutes` 按 `start_time~end_time` 计算（负数/缺失为 0）。
+- Web：管理端菜单 **上课历史**（`/admin/class-history`）→ 筛选栏（搜索输入、范围 select、上课日期 range、查询/重置）+ 班课卡片列表（日期/星期、时间段/时长、场地/位置、`N 人班`、教练行、学生胶囊）+ 分页（10/20/50）。支持回车/清空输入查询；点击学生/教练名字可直接按该学生/教练搜索；搜索时整班名单保留、命中高亮。
 
 ---
 

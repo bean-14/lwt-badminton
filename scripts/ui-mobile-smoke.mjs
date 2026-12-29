@@ -177,6 +177,7 @@ await send("Emulation.setTouchEmulationEnabled", { enabled: true });
 const ROUTES = {
   admin: [
     ["#/admin/dashboard", "数据看板"],
+    ["#/admin/class-history", "上课历史"],
     ["#/admin/venues", "场地管理"],
     ["#/admin/users", "用户管理"],
     ["#/admin/recharge", "课时充值"],
@@ -256,6 +257,34 @@ for (const [role, routes] of Object.entries(ROUTES)) {
         "admin 数据看板趋势汇总的按周/按月/按季按钮存在、不超屏且表格有数据",
         !!trendOpts && Array.isArray(trendOpts.btns) && trendOpts.btns.length === 3 && trendOpts.btns.every(b => b && !b.missing && b.left >= 0 && b.right <= trendOpts.vw) && trendOpts.docW <= trendOpts.vw && trendOpts.rows > 0,
         JSON.stringify(trendOpts)
+      );
+    }
+    if (role === "admin" && hash === "#/admin/class-history") {
+      const history = await evaluate(`(() => {
+        const cards = [...document.querySelectorAll('.history-card')];
+        const filterInputs = [...document.querySelectorAll('.history-keyword, .history-scope, .history-date')].map(el => {
+          const r = el.getBoundingClientRect();
+          return { w: Math.round(r.width), left: Math.round(r.left), right: Math.round(r.right) };
+        });
+        const overflowCards = cards.filter(c => {
+          const r = c.getBoundingClientRect();
+          return r.left < -1 || r.right > innerWidth + 1;
+        }).length;
+        const names = cards[0] ? [...cards[0].querySelectorAll('.history-student')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()) : [];
+        return {
+          cards: cards.length,
+          overflowCards,
+          filterInputs,
+          vw: innerWidth,
+          docW: document.documentElement.scrollWidth,
+          coach: document.querySelector('.history-coach')?.innerText?.replace(/\\s+/g, ' ').trim() || null,
+          studentChips: names.length
+        };
+      })()`);
+      check(
+        "admin 上课历史按班课展示、筛选控件与卡片均不超屏",
+        !!history && history.cards === 3 && history.overflowCards === 0 && history.docW <= history.vw && history.studentChips > 0 && history.filterInputs.every(f => f && f.left >= 0 && f.right <= history.vw),
+        JSON.stringify(history)
       );
     }
     if (hash === "#/welcome") {

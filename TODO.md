@@ -242,3 +242,10 @@
 - [x] 趋势汇总 Excel 增加 `按周汇总`、`按季汇总` → 共 8 sheets（趋势总览/按周/按月/按季/按日/场地/教练/学生）；与 Web 共用计算，数字一致；`type=detail`/`type=all` 不变
 - [x] 验证：JUnit 17（`ClassReportExcelWriterTest` 9，含 ISO 跨年周与自然季度）；`scripts/trend-smoke.mjs` 45/45；`scripts/export-smoke.mjs` 28/28；UI 冒烟 54/54；移动冒烟 69/69；无头 Edge 截图 `review/trend-2026-12-29/`；样例 `review/export-2026-12-29/`（8 sheets）；说明 `review/trend-2026-12-29.md`
 - [ ] 如需：Web 增加“按日”选项；趋势汇总导出只导出当前选中粒度（`granularity` 参数）；Excel 内嵌折线图；按教练/学生/场地的周/月/季交叉趋势
+
+### 2026-12-29 傍晚追加：管理端“上课历史”（按班课排列 + 按学生/教练搜索）
+- [x] 管理端菜单/页面 **上课历史**（`/admin/class-history`）：按班课卡片展示已上课记录（日期/星期、时间段/时长、场地/位置、教练、`N 人班`、完整学生名单）；按日期/开始时间倒序；分页以班课为单位
+- [x] 搜索：关键词匹配学生/教练昵称/用户名（包含、忽略大小写、trim、≤50 字）；范围 全部（学生或教练）/ 仅学生 / 仅教练；可选日期范围；查询/重置/回车/清空；点击学生/教练名字可快捷按该人搜索；命中保留整班名单并高亮命中项
+- [x] 后端 `GET /admin/class-history`（`admin:dashboard:view`，`@RequireRole("admin")`）：`ClassHistoryService` 按 `schedule_date+start_time+end_time+venue_id+coach_id` 合并 `completed` 预约；`ClassHistoryVO/ClassHistoryStudentVO`；无 schema 变更；未新增权限码
+- [x] 验证：JUnit 24（新增 `ClassHistoryServiceTest` 7 项）；`scripts/history-smoke.mjs` 40/40；UI 冒烟 60/60（+6 项）；移动冒烟 73/73（+上课历史）；360 手工审计；截图 `review/class-history-2026-12-29/`；说明 `review/class-history-2026-12-29.md`
+- [ ] 可选扩展：显示 `slot_class` 的时段班课模板名/学员分组；“只列命中学生”；搜索手机号；SQL 分组/班课分页（大数据量）；管理端全量预约流水页

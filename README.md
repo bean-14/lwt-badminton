@@ -209,6 +209,8 @@ node scripts/ui-mobile-smoke.mjs
 
 ### 4.6 全站 AI 平台深色主题（参考 `token.aitoolbox.xin`，2026-12-29 晚）
 
+> 后续（21:15）：已实现**浅色主题并设为默认**，深色保留为可切换主题；见 §4.7。本节记录首次深色改版，其中“默认深色 / 强制暗色 / 登录页移除主题开关”已被取代。
+
 按用户提供的 AI 网关落地页视觉语言做**主题级改版**（只借鉴风格，不复制品牌/文案/图片/代码）：
 
 - **全局主题** `src/style/aitoolbox.scss`：深墨底 `#070b10` + 青绿/蓝/紫 radial 光晕 + 46px 细网格；玻璃卡片（细边框、16px 圆角、内高光、backdrop blur）；蓝渐变主按钮 + 半透明 plain 按钮 + 暗玻璃默认按钮；高优先级覆盖 Element Plus 暗色变量与卡片/输入/下拉/日期/表格/分页/弹窗/消息框/标签/描述列表/开关/loading；侧边栏渐变 + 胶囊菜单 + 蓝紫 active + 青色指示条；navbar/tags-view 毛玻璃；修复 pure-admin `layout-theme-default.css` 子菜单 `#0f0303` 高优先级深红背景；Tailwind `text-gray-*`/`bg-white`/`bg-gray-50` 暗色适配；学生/教练/管理端上课历史卡片、时段班课/上课历史 Hero（深玻璃 + 光晕 + 网格）、Coach 胶囊、时间块、我的菜单、表单 label 等逐项重绘（截图复查后修正了胶囊 active、slot 人数 chip、`.cb-time` 对比度、label 颜色）。
@@ -218,6 +220,23 @@ node scripts/ui-mobile-smoke.mjs
 - **不改**：路由、权限、API、store、业务逻辑、后端/数据库/演示数据。
 - **验证**：`role-web-smoke` 33/33、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；登录/注册/看板/上课历史/用户/学生 5 页/教练 3 页截图流程无控制台异常；ESLint 0 warning、`pnpm typecheck`、`pnpm run build`（3.66 MB）通过。截图：`review/ui-ai-2026-12-29/`；说明：`review/ui-ai-dark-2026-12-29.md`。
 - **已知取舍**：全站为深色主题；设置面板的“浅色”未移除但主题规则以深色为主，完整浅色主题待后续适配；welcome 图标浅色底、看板趋势表“起止日期”列在 1440 换行属小瑕疵；旧 `review/role-web-2026-12-29/`、`review/class-history-2026-12-29/`、`review/trend-2026-12-29/`、`review/export-2026-12-29/` 截图为改版前浅色版。
+
+### 4.7 浅色主题（默认，参考 `token.aitoolbox.xin` 浅色）+ 深浅双主题切换（2026-12-29 晚续）
+
+按用户“浅色的也按照参考站来，然后默认为浅色”的二次改版：
+
+- **默认浅色**：`public/platform-config.json` → `DarkMode=false`、`OverallStyle=light`、`Theme=default`、`EpThemeColor=#3B9EFF`、`HideFooter=true`、`ResponsiveStorageNameSpace=responsive-v3-`（旧 `responsive-v2-` 的深色偏好失效）；`src/main.ts` 移除强制 `dark`，导入顺序 `aitoolbox-dark.scss` → `ai-auth.scss` → `aitoolbox-light.scss`（最后）。
+- **深色隔离**：`src/style/aitoolbox.scss` 改名 **`aitoolbox-dark.source.scss`**（源），新增 **`scripts/build-aitoolbox-dark.cjs`** 生成 **`aitoolbox-dark.scss`**（sass 编译 + PostCSS 给每条规则加 `html.dark` 前缀；`:root,html.dark` 变量收敛为 `html.dark`；深色 245 条规则全部只在 `html.dark` 下生效；深色视觉与上一版一致）。修改深色请改源文件并运行 `node scripts/build-aitoolbox-dark.cjs`。
+- **浅色主题** `src/style/aitoolbox-light.scss`（`html:not(.dark)`）：
+  - 变量：AI + Element Plus 浅色（白底、`#dfe6ef` 边框、`#0f172a` 主文字、`#3B9EFF` 主色等）；
+  - 页面底：白 + 天蓝/薄荷/淡紫柔光 + 46px 浅网格；侧边栏白玻璃 + 蓝→紫渐变 active 胶囊（白字）+ 父级淡蓝、深色字（覆盖 `layout-theme-default` 的深色侧栏/深红子菜单）；navbar/tags 白玻璃；
+  - Element：白玻璃卡片、蓝渐变主按钮 + 白底描边次按钮 + 浅色 plain、白底输入/选择器/popper/日期面板、浅色表格（`#f8fafc` 表头、`#f3f9ff` hover）、分页 active 蓝渐变、浅色单选/标签/弹窗/消息框/描述列表/表单标签；
+  - 角色页：复用原有浅色 scoped 样式并补充白玻璃卡片/hover 淡蓝/已报名淡绿/入口卡等；`上课历史`、`时段班课` Hero 改为白 + 蓝/薄荷柔光玻璃、深色标题、蓝紫渐变统计、白玻璃 tabs/脚注；
+  - 登录/注册：Hero 深色标题 + 蓝紫渐变高亮、浅蓝徽章、白玻璃 chips、白玻璃面板（顶部渐变细线）、白底输入、蓝渐变按钮、mono 状态脚；`ai-auth.scss` 共用布局，浅色覆盖在 `aitoolbox-light.scss`。
+- **主题切换**：新增 `src/components/ThemeToggle/index.vue`（`useDataThemeChange` + `useDark`）；放在登录页顶部、注册页顶部、应用顶栏（通知铃铛与头像之间）。点击切换 `html.dark`、太阳/月亮图标与 title/aria-label；写入 `responsive-v3-layout`（`darkMode/overallStyle`），**刷新保持**；设置面板浅色/深色/系统仍可用。
+- **看板 ECharts 随主题**：`src/views/admin/dashboard/index.vue` 使用 `useDark()` + `computed chartTheme`：浅色=浅色坐标/分割线、白底 tooltip、蓝/青/紫渐变柱、深青折线（淡面积）；深色=上一版暗色画板；`watch(isDark)` 重绘四图并 resize。
+- **验证**：全新 profile 首屏 `layout-theme-light` + 白底；登录/注册/顶栏切换、深色刷新持久化、侧栏 active 渐变、浅/深看板、学生端深色回归、390 登录与角色页；`role-web-smoke` 33/33、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76（默认浅色）；ESLint/typecheck/build（3.69 MB）通过；截图 `review/ui-ai-light-2026-12-29/`（24 张）；说明 `review/ui-ai-light-2026-12-29.md`。
+- **不改**：路由/权限/API/store/业务/后端/数据。旧浅色截图目录与上一版全深色截图（`review/ui-ai-2026-12-29/`）保留对照；最新浅色/深色回归截图在 `review/ui-ai-light-2026-12-29/`。
 
 ## 5. 鉴权与会话
 

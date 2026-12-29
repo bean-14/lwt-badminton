@@ -20,16 +20,15 @@ import "./style/tailwind.css";
 import "element-plus/dist/index.css";
 // 移动端适配覆盖层：必须在 tailwind / element-plus 之后导入，避免被组件库默认样式覆盖
 import "./style/mobile.scss";
-// AI 平台深色主题（参考 token.aitoolbox.xin 的视觉语言）：最后引入，覆盖全站
-import "./style/aitoolbox.scss";
+// AI 平台主题（参考 token.aitoolbox.xin 的视觉语言）：深色规则只作用于 html.dark
+import "./style/aitoolbox-dark.scss";
 // 登录 / 注册页的 AI 平台风格布局
 import "./style/ai-auth.scss";
+// AI 平台浅色主题（默认）：html:not(.dark)，最后引入覆盖全站
+import "./style/aitoolbox-light.scss";
 // 导入字体图标
 import "./assets/iconfont/iconfont.js";
 import "./assets/iconfont/iconfont.css";
-
-// 全站强制暗色底（平台配置默认 dark；旧会话/切回浅色时仍保持 AI 深色主题变量）
-document.documentElement.classList.add("dark");
 
 const app = createApp(App);
 

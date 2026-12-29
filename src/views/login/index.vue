@@ -11,6 +11,7 @@ import { initRouter } from "@/router/utils";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { ref, reactive, onMounted, onBeforeUnmount } from "vue";
 import { ArrowRight } from "@element-plus/icons-vue";
+import ThemeToggle from "@/components/ThemeToggle/index.vue";
 import Lock from "@iconify-icons/ri/lock-fill";
 import User from "@iconify-icons/ri/user-3-fill";
 
@@ -100,10 +101,13 @@ onBeforeUnmount(() => {
         <span>数据看板</span>
         <span>上课历史</span>
       </nav>
-      <el-button class="ai-nav-btn" round @click="router.push('/register')">
-        注册账号
-        <el-icon class="ml-1"><ArrowRight /></el-icon>
-      </el-button>
+      <div class="ai-auth__nav-actions">
+        <ThemeToggle />
+        <el-button class="ai-nav-btn" round @click="router.push('/register')">
+          注册账号
+          <el-icon class="ml-1"><ArrowRight /></el-icon>
+        </el-button>
+      </div>
     </header>
 
     <main class="ai-auth__main">

@@ -7,8 +7,8 @@
   "KeepAlive": true,
   "Layout": "vertical",
   "Theme": "default",
-  "DarkMode": true,
-  "OverallStyle": "dark",
+  "DarkMode": false,
+  "OverallStyle": "light",
   "Grey": false,
   "Weak": false,
   "HideTabs": false,
@@ -21,6 +21,6 @@
   "MenuArrowIconNoTransition": false,
   "CachingAsyncRoutes": false,
   "TooltipEffect": "dark",
-  "ResponsiveStorageNameSpace": "responsive-v2-",
+  "ResponsiveStorageNameSpace": "responsive-v3-",
   "MenuSearchHistory": 6
 }

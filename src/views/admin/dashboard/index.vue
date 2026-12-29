@@ -361,7 +361,8 @@ import {
   computed,
   onMounted,
   onBeforeUnmount,
-  nextTick
+  nextTick,
+  watch
 } from "vue";
 import { ElMessage } from "element-plus";
 import { Download } from "@element-plus/icons-vue";
@@ -385,6 +386,7 @@ import type {
   TrendSummary
 } from "@/api/admin";
 import { ReNormalCountTo } from "@/components/ReCountTo";
+import { useDark } from "@pureadmin/utils";
 import { formatLocalDate } from "@/utils/date";
 import { hasPerms } from "@/utils/auth";
 
@@ -495,19 +497,57 @@ function percentOfTotal(count: number) {
   return Math.min(100, Math.round((Number(count) / total) * 100));
 }
 
-/** AI 平台深色主题下的 ECharts 统一色板（与全局暗色 UI 保持一致） */
-const CHART_TEXT = "#94a3b8";
-const CHART_TEXT_DIM = "#7f90a6";
-const CHART_LINE = "rgba(148,163,184,.16)";
-const CHART_SPLIT = "rgba(148,163,184,.08)";
-const chartTooltip = {
-  backgroundColor: "rgba(10,16,24,.95)",
-  borderColor: "rgba(148,163,184,.22)",
-  borderWidth: 1,
-  textStyle: { color: "#e6edf7", fontSize: 12 },
-  extraCssText:
-    "box-shadow:0 12px 32px rgba(0,0,0,.45);border-radius:10px;padding:10px 12px;"
-};
+/** ECharts 画板：随浅色（默认）/ 深色主题切换，保持与 AI 平台 UI 同一套蓝/青/紫色板 */
+const { isDark } = useDark();
+const chartTheme = computed(() =>
+  isDark.value
+    ? {
+        text: "#94a3b8",
+        dim: "#7f90a6",
+        line: "rgba(148,163,184,.16)",
+        split: "rgba(148,163,184,.08)",
+        legend: "#c6d2e1",
+        empty: "#7f90a6",
+        tooltipBg: "rgba(10,16,24,.95)",
+        tooltipBorder: "rgba(148,163,184,.22)",
+        tooltipColor: "#e6edf7",
+        tooltipShadow: "0 12px 32px rgba(0,0,0,.45)",
+        venue: ["#5bb6ff", "#2f7df6"],
+        coach: ["#5eead4", "#0d9488"],
+        student: ["#c4b5fd", "#7c5cf6"],
+        trendBar: ["#7cc4ff", "#3b6df6"],
+        trendLine: "#5eead4",
+        area: "rgba(94,234,212,.20)"
+      }
+    : {
+        text: "#64748b",
+        dim: "#94a3b8",
+        line: "#cbd5e1",
+        split: "#eef2f7",
+        legend: "#475569",
+        empty: "#94a3b8",
+        tooltipBg: "#ffffff",
+        tooltipBorder: "#e2e8f0",
+        tooltipColor: "#0f172a",
+        tooltipShadow: "0 12px 32px rgba(15,23,42,.14)",
+        venue: ["#60a5fa", "#2563eb"],
+        coach: ["#34d399", "#0d9488"],
+        student: ["#a78bfa", "#7c3aed"],
+        trendBar: ["#60a5fa", "#2563eb"],
+        trendLine: "#0d9488",
+        area: "rgba(13,148,136,.16)"
+      }
+);
+function chartTooltipStyle() {
+  const t = chartTheme.value;
+  return {
+    backgroundColor: t.tooltipBg,
+    borderColor: t.tooltipBorder,
+    borderWidth: 1,
+    textStyle: { color: t.tooltipColor, fontSize: 12 },
+    extraCssText: `box-shadow:${t.tooltipShadow};border-radius:10px;padding:10px 12px;`
+  };
+}
 function barGradient(from: string, to: string) {
   return new echarts.graphic.LinearGradient(0, 0, 0, 1, [
     { offset: 0, color: from },
@@ -515,23 +555,25 @@ function barGradient(from: string, to: string) {
   ]);
 }
 function chartXAxis(data: string[], extra: Record<string, any> = {}) {
+  const t = chartTheme.value;
   return {
     type: "category",
     data,
     axisTick: { show: false },
-    axisLine: { lineStyle: { color: CHART_LINE } },
-    axisLabel: { color: CHART_TEXT, fontSize: 12, ...extra }
+    axisLine: { lineStyle: { color: t.line } },
+    axisLabel: { color: t.text, fontSize: 12, ...extra }
   };
 }
 function chartYAxis(extra: Record<string, any> = {}) {
+  const t = chartTheme.value;
   return {
     type: "value",
     minInterval: 1,
     axisTick: { show: false },
     axisLine: { show: false },
-    axisLabel: { color: CHART_TEXT_DIM, fontSize: 11 },
-    splitLine: { lineStyle: { color: CHART_SPLIT } },
-    nameTextStyle: { color: CHART_TEXT_DIM, fontSize: 11 },
+    axisLabel: { color: t.dim, fontSize: 11 },
+    splitLine: { lineStyle: { color: t.split } },
+    nameTextStyle: { color: t.dim, fontSize: 11 },
     ...extra
   };
 }
@@ -544,7 +586,11 @@ function emptyGraphic(length: number) {
           type: "text",
           left: "center",
           top: "middle",
-          style: { text: "暂无已上课数据", fill: "#7f90a6", fontSize: 14 }
+          style: {
+            text: "暂无已上课数据",
+            fill: chartTheme.value.empty,
+            fontSize: 14
+          }
         }
       ];
 }
@@ -553,7 +599,7 @@ function renderVenueChart() {
   if (!venueChartRef.value) return;
   if (!venueChart) venueChart = echarts.init(venueChartRef.value);
   const option: any = {
-    tooltip: { ...chartTooltip, trigger: "axis" },
+    tooltip: { ...chartTooltipStyle(), trigger: "axis" },
     graphic: emptyGraphic(venueStats.value.length),
     grid: { left: "3%", right: "4%", bottom: "10%", containLabel: true },
     xAxis: chartXAxis(venueStats.value.map(v => v.venueName)),
@@ -564,7 +610,10 @@ function renderVenueChart() {
         data: venueStats.value.map(v => v.usageCount),
         itemStyle: {
           borderRadius: [6, 6, 0, 0],
-          color: barGradient("#5bb6ff", "#2f7df6")
+          color: barGradient(
+            chartTheme.value.venue[0],
+            chartTheme.value.venue[1]
+          )
         },
         barWidth: "46%"
       }
@@ -578,7 +627,7 @@ function renderCoachChart() {
   if (!coachChartRef.value) return;
   if (!coachChart) coachChart = echarts.init(coachChartRef.value);
   const option: any = {
-    tooltip: { ...chartTooltip, trigger: "axis" },
+    tooltip: { ...chartTooltipStyle(), trigger: "axis" },
     graphic: emptyGraphic(coachStats.value.length),
     grid: { left: "3%", right: "4%", bottom: "10%", containLabel: true },
     xAxis: chartXAxis(coachStats.value.map(v => v.coachName)),
@@ -589,7 +638,10 @@ function renderCoachChart() {
         data: coachStats.value.map(v => v.classCount),
         itemStyle: {
           borderRadius: [6, 6, 0, 0],
-          color: barGradient("#5eead4", "#0d9488")
+          color: barGradient(
+            chartTheme.value.coach[0],
+            chartTheme.value.coach[1]
+          )
         },
         barWidth: "46%"
       }
@@ -603,7 +655,7 @@ function renderStudentChart() {
   if (!studentChartRef.value) return;
   if (!studentChart) studentChart = echarts.init(studentChartRef.value);
   const option: any = {
-    tooltip: { ...chartTooltip, trigger: "axis" },
+    tooltip: { ...chartTooltipStyle(), trigger: "axis" },
     graphic: emptyGraphic(studentStats.value.length),
     grid: { left: "3%", right: "4%", bottom: "15%", containLabel: true },
     xAxis: chartXAxis(
@@ -620,7 +672,10 @@ function renderStudentChart() {
         data: studentStats.value.map(v => v.classCount),
         itemStyle: {
           borderRadius: [6, 6, 0, 0],
-          color: barGradient("#c4b5fd", "#7c5cf6")
+          color: barGradient(
+            chartTheme.value.student[0],
+            chartTheme.value.student[1]
+          )
         },
         barWidth: "38%"
       }
@@ -645,7 +700,7 @@ function renderTrendChart() {
   const labels = buckets.map(b => b.period);
   const option: any = {
     tooltip: {
-      ...chartTooltip,
+      ...chartTooltipStyle(),
       trigger: "axis",
       axisPointer: { type: "shadow" },
       formatter: (params: any) => {
@@ -665,7 +720,7 @@ function renderTrendChart() {
     legend: {
       top: 0,
       data: ["已上课次数", "上课学生数"],
-      textStyle: { color: "#c6d2e1" },
+      textStyle: { color: chartTheme.value.legend },
       icon: "roundRect",
       itemWidth: 12,
       itemHeight: 8
@@ -690,7 +745,10 @@ function renderTrendChart() {
         data: buckets.map(b => b.classCount),
         barMaxWidth: 34,
         itemStyle: {
-          color: barGradient("#7cc4ff", "#3b6df6"),
+          color: barGradient(
+            chartTheme.value.trendBar[0],
+            chartTheme.value.trendBar[1]
+          ),
           borderRadius: [6, 6, 0, 0]
         }
       },
@@ -700,12 +758,12 @@ function renderTrendChart() {
         smooth: true,
         symbolSize: 6,
         data: buckets.map(b => b.studentCount),
-        itemStyle: { color: "#5eead4" },
-        lineStyle: { width: 2.5, color: "#5eead4" },
+        itemStyle: { color: chartTheme.value.trendLine },
+        lineStyle: { width: 2.5, color: chartTheme.value.trendLine },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: "rgba(94,234,212,.20)" },
-            { offset: 1, color: "rgba(94,234,212,0)" }
+            { offset: 0, color: chartTheme.value.area },
+            { offset: 1, color: "rgba(255,255,255,0)" }
           ])
         }
       }
@@ -719,7 +777,7 @@ function renderTrendChart() {
             top: "middle",
             style: {
               text: "暂无已上课数据",
-              fill: "#7f90a6",
+              fill: chartTheme.value.empty,
               fontSize: 14
             }
           }
@@ -728,6 +786,16 @@ function renderTrendChart() {
   trendChart.setOption(option, true);
   trendChart.resize();
 }
+
+/** 切换浅色 / 深色时重绘画板（坐标、图例、tooltip、渐变柱同步换色） */
+watch(isDark, async () => {
+  await nextTick();
+  renderVenueChart();
+  renderCoachChart();
+  renderStudentChart();
+  renderTrendChart();
+  handleResize();
+});
 
 async function fetchTrend() {
   trendLoading.value = true;

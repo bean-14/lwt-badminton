@@ -126,6 +126,27 @@
   border-color: rgb(96 165 250 / 42%) !important;
 }
 
+.ai-auth__nav-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.ai-auth__nav-actions .ai-theme-toggle {
+  width: 36px;
+  height: 36px;
+  color: var(--ai-text-2);
+  background: var(--ai-surface);
+  border: 1px solid var(--ai-border-strong);
+  border-radius: 999px;
+}
+
+.ai-auth__nav-actions .ai-theme-toggle:hover {
+  color: var(--ai-blue-2);
+  background: rgb(59 158 255 / 10%);
+  border-color: rgb(59 158 255 / 40%);
+}
+
 /* 主区：Hero + 登录面板 */
 .ai-auth__main {
   position: relative;

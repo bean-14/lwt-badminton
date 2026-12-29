@@ -7,6 +7,7 @@ import { registerApi } from "@/api/user";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { useNav } from "@/layout/hooks/useNav";
 import { ArrowLeft } from "@element-plus/icons-vue";
+import ThemeToggle from "@/components/ThemeToggle/index.vue";
 import User from "@iconify-icons/ri/user-3-fill";
 import Lock from "@iconify-icons/ri/lock-fill";
 import Phone from "@iconify-icons/ri/phone-fill";
@@ -91,10 +92,13 @@ async function handleRegister() {
         <span>{{ title || "羽毛球课程预约" }}</span>
         <span class="ai-brand__sub">SMART COURT</span>
       </div>
-      <el-button class="ai-nav-btn" round @click="router.push('/login')">
-        <el-icon class="mr-1"><ArrowLeft /></el-icon>
-        返回登录
-      </el-button>
+      <div class="ai-auth__nav-actions">
+        <ThemeToggle />
+        <el-button class="ai-nav-btn" round @click="router.push('/login')">
+          <el-icon class="mr-1"><ArrowLeft /></el-icon>
+          返回登录
+        </el-button>
+      </div>
     </header>
 
     <main class="ai-auth__main">

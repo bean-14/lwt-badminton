@@ -1,0 +1,275 @@
+/**
+ * 教练端 / 学生端 Web 页面冒烟（仿小程序内容：卡片式预约、我的预约、时段班课、历史统计、我的菜单、教练排课/预约）。
+ * 依赖演示数据 `sql/seed-history-demo.sql` + `sql/seed-role-web-demo.sql`（student1 有 5 条预约/3 条历史/1 条时段班课报名；coach1 有 6 条预约）。
+ *
+ * 用法（先启动前端 8849 或 8848，并启动带远程调试端口的 Edge）：
+ *   msedge --headless=new --remote-debugging-port=9294 --remote-allow-origins=* --user-data-dir=<临时目录> about:blank
+ *   $env:LWT_UI_URL='http://127.0.0.1:8849'; $env:LWT_CDP_URL='http://127.0.0.1:9294'
+ *   node scripts/role-web-smoke.mjs
+ */
+const BASE = (process.env.LWT_UI_URL || "http://127.0.0.1:8848").replace(/\/+$/, "");
+const CDP = process.env.LWT_CDP_URL || "http://127.0.0.1:9294";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let pass = 0;
+let fail = 0;
+const failures = [];
+function check(name, ok, detail = "") {
+  if (ok) {
+    pass++;
+    console.log(`  PASS  ${name}${detail ? "  [" + detail + "]" : ""}`);
+  } else {
+    fail++;
+    failures.push(name);
+    console.log(`  FAIL  ${name}  [${detail}]`);
+  }
+}
+
+const list = await (await fetch(CDP + "/json")).json();
+const target = list.find((t) => t.type === "page");
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+let seq = 0;
+const pending = new Map();
+const errors = [];
+ws.onmessage = (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.method === "Runtime.exceptionThrown") {
+    errors.push("EX:" + (m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || "").slice(0, 160));
+  }
+  if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
+    errors.push("CE:" + m.params.args.map((a) => a.value || a.description || "").join(" ").slice(0, 160));
+  }
+  if (m.id && pending.has(m.id)) {
+    const p = pending.get(m.id);
+    pending.delete(m.id);
+    m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result);
+  }
+};
+const send = (method, params = {}) => new Promise((resolve, reject) => {
+  const id = ++seq;
+  pending.set(id, { resolve, reject });
+  ws.send(JSON.stringify({ id, method, params }));
+});
+async function evaluate(expression) {
+  const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+  return r.result?.value;
+}
+async function navigate(url, wait = 2800) {
+  await send("Page.navigate", { url });
+  await sleep(wait);
+}
+async function login(username, password) {
+  await evaluate(`(() => { try { localStorage.clear(); sessionStorage.clear(); document.cookie.split(';').forEach(c => { document.cookie = c.split('=')[0].trim() + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/'; }); } catch (e) {} return true; })()`);
+  await navigate(BASE + "/#/login", 2600);
+  await evaluate(`(() => {
+    const setVal = (el, v) => { const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; s.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('blur', { bubbles: true })); };
+    const ins = [...document.querySelectorAll('input')];
+    setVal(ins.find(i => i.placeholder === '账号') || ins[0], ${JSON.stringify(username)});
+    setVal(ins.find(i => i.placeholder === '密码') || ins[1], ${JSON.stringify(password)});
+    [...document.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '登录')?.click();
+    return true;
+  })()`);
+  await sleep(4200);
+}
+async function bodyText() {
+  return await evaluate(`(document.body.innerText || '').replace(/\\s+/g, ' ')`);
+}
+async function clickButtonByText(text, scope = "document") {
+  return await evaluate(`(() => {
+    const root = ${scope === "dialog" ? "document.querySelector('.el-dialog') || document" : scope === "messagebox" ? "document.querySelector('.el-message-box') || document" : "document"};
+    const b = [...root.querySelectorAll('button')].find(b => (b.innerText || '').replace(/\\s+/g, ' ').trim() === ${JSON.stringify(text)} || (b.innerText || '').replace(/\\s+/g, ' ').trim().includes(${JSON.stringify(text)}));
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+}
+
+await send("Page.enable");
+await send("Runtime.enable");
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1100, deviceScaleFactor: 1, mobile: false });
+
+console.log("=== 1. 学生端：可预约时段（教练胶囊 + 卡片 + 预约弹窗） ===");
+await login("student1", "student123");
+await navigate(BASE + "/#/student/schedules", 3200);
+const sched = await evaluate(`(() => {
+  const cards = [...document.querySelectorAll('.schedule-card')];
+  return {
+    hash: location.hash,
+    pills: [...document.querySelectorAll('.coach-pill')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()),
+    cards: cards.length,
+    cardTexts: cards.map(c => (c.innerText || '').replace(/\\s+/g, ' ').trim()),
+    buttons: cards.map(c => (c.querySelector(':scope > .el-button')?.innerText || '').trim()),
+    hasErr: /请求失败|获取.*失败|资源不存在/.test(document.body.innerText || '')
+  };
+})()`);
+check("学生登录后进入学生端；可预约时段无错误提示", sched.hash === "#/student/schedules" && !sched.hasErr, `cards=${sched.cards}`);
+check("可预约时段含“全部教练”+ 教练胶囊（含黄教练/林教练等）", sched.pills.length >= 4 && sched.pills[0] === "全部教练" && sched.pills.some(p => p.includes("黄教练")) && sched.pills.some(p => p.includes("林教练")), sched.pills.join(" | "));
+check("可预约时段以卡片展示（≥8 个近期时段）", sched.cards >= 8, `cards=${sched.cards}`);
+check("已预约时段显示状态按钮：待教练确认 / 已确认", sched.buttons.includes("待教练确认") && sched.buttons.includes("已确认"), sched.buttons.join(","));
+const bookable = sched.cardTexts.findIndex(t => t.includes("2026-12-30") && t.includes("林教练"));
+check("2026-12-30 14:00 林教练时段为可预约“预约”按钮", bookable >= 0 && sched.buttons[bookable] === "预约", `idx=${bookable} btn=${sched.buttons[bookable]}`);
+// 按教练筛选
+console.log("  click 黄教练教练胶囊:", await evaluate(`(() => { const b = [...document.querySelectorAll('.coach-pill')].find(b => (b.innerText || '').includes('黄教练')); if (!b) return false; b.click(); return true; })()`));
+await sleep(1600);
+const filtered = await evaluate(`(() => ({ cards: document.querySelectorAll('.schedule-card').length, active: document.querySelector('.coach-pill.is-active')?.innerText || '', all: [...document.querySelectorAll('.schedule-card')].every(c => (c.innerText || '').includes('黄教练')) }))()`);
+check("点击教练胶囊“黄教练”只显示该教练时段（3 个）", filtered.cards === 3 && filtered.active.includes("黄教练") && filtered.all, JSON.stringify(filtered));
+console.log("  click 全部教练:", await evaluate(`(() => { const b = [...document.querySelectorAll('.coach-pill')].find(b => (b.innerText || '').trim() === '全部教练'); if (!b) return false; b.click(); return true; })()`));
+await sleep(1500);
+// 打开预约确认弹窗（不提交）
+console.log("  open booking dialog:", await evaluate(`(() => { const c = [...document.querySelectorAll('.schedule-card')].find(c => (c.innerText || '').includes('2026-12-30') && (c.innerText || '').includes('林教练')); const b = c?.querySelector(':scope > .el-button'); if (!b) return false; b.click(); return true; })()`));
+await sleep(700);
+const dlg = await evaluate(`(() => { const d = document.querySelector('.el-dialog'); return d ? { text: (d.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 160), confirm: [...d.querySelectorAll('button')].some(b => (b.innerText || '').includes('确认预约')) } : null; })()`);
+check("点击“预约”弹出确认对话框（含教练/场地/时间/确认按钮）", !!dlg && /林教练/.test(dlg.text) && /练习场B/.test(dlg.text) && /2026-12-30/.test(dlg.text) && dlg.confirm, JSON.stringify(dlg));
+console.log("  close dialog:", await clickButtonByText("再想想", "dialog"));
+await sleep(900);
+const dialogStillVisible = await evaluate(`(() => { const d = document.querySelector('.el-dialog'); if (!d) return false; const r = d.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(d).display !== 'none'; })()`);
+check("关闭预约弹窗（不产生预约）", !dialogStillVisible);
+
+console.log("\n=== 2. 学生端：我的预约（入口 + 卡片 + 取消/请假操作） ===");
+await navigate(BASE + "/#/student/bookings", 2800);
+const bookings = await evaluate(`(() => {
+  const cards = [...document.querySelectorAll('.booking-card')];
+  return {
+    hash: location.hash,
+    entry: !!document.querySelector('.slot-entry'),
+    entryText: (document.querySelector('.slot-entry')?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    cards: cards.length,
+    statuses: cards.map(c => (c.querySelector('.el-tag')?.innerText || '').trim()),
+    actions: [...document.querySelectorAll('.booking-actions')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()),
+    allDatesActive: [...document.querySelectorAll('button')].some(b => (b.innerText || '').trim() === '全部日期' && b.classList.contains('el-button--primary'))
+  };
+})()`);
+check("我的预约：默认全部日期，显示“时段班课报名”入口", bookings.hash === "#/student/bookings" && bookings.allDatesActive && bookings.entry && bookings.entryText.includes("时段班课报名"), JSON.stringify({ entry: bookings.entry, allDates: bookings.allDatesActive }));
+check("我的预约：5 条预约卡片（待确认/已确认/已完成×3）", bookings.cards === 5 && bookings.statuses[0] === "待确认" && bookings.statuses[1] === "已确认" && bookings.statuses.filter(s => s === "已完成").length === 3, bookings.statuses.join(","));
+check("待确认卡片有“取消预约”、已确认卡片有“申请请假”", bookings.actions[0] === "取消预约" && bookings.actions[1] === "申请请假", bookings.actions.join(" | "));
+check("预约卡片含开始/结束时间块与教练头像", await evaluate(`(() => { const c = document.querySelector('.booking-card'); return !!c && c.querySelectorAll('.time-block').length === 2 && (c.innerText || '').includes('开始') && (c.innerText || '').includes('结束') && !!c.querySelector('.who-avatar'); })()`));
+// 入口跳转时段班课
+console.log("  click slot entry:", await evaluate(`(() => { const e = document.querySelector('.slot-entry'); if (!e) return false; e.click(); return true; })()`));
+await sleep(1800);
+const afterEntry = await evaluate(`(() => ({ hash: location.hash, hero: (document.querySelector('.slots-hero')?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 80) }))()`);
+check("点击“时段班课报名”入口进入 /student/slots", afterEntry.hash === "#/student/slots" && /时段班课/.test(afterEntry.hero), afterEntry.hash);
+
+console.log("\n=== 3. 学生端：时段班课（分组/可报名/我的报名/报名弹窗） ===");
+const slots = await evaluate(`(() => {
+  const cards = [...document.querySelectorAll('.slot-card')];
+  return {
+    hash: location.hash,
+    group: (document.querySelector('.slots-group-banner')?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    tabs: [...document.querySelectorAll('.slots-tab')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()),
+    activeTab: (document.querySelector('.slots-tab.is-active')?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    cards: cards.length,
+    titles: cards.map(c => (c.querySelector('.slot-card__title')?.innerText || '').trim()),
+    signed: cards.filter(c => c.classList.contains('is-signed')).length,
+    hasFoot: !!document.querySelector('.slots-footnote')
+  };
+})()`);
+check("时段班课页：显示分组（初级组）与“可报名时段 / 我的报名”两个页签", slots.hash === "#/student/slots" && slots.group.includes("初级组") && slots.tabs.some(t => t.includes("可报名时段")) && slots.tabs.some(t => t.includes("我的报名")), slots.group);
+check("可报名时段：3 个时段卡片，其中 1 个已报名（跨年进阶班）", slots.activeTab.includes("可报名时段") && slots.cards === 3 && slots.signed === 1 && slots.titles.includes("跨年进阶班") && slots.titles.includes("周末进阶班"), slots.titles.join(","));
+// 点“报名”打开确认弹窗，再取消（不实际报名）
+const signupClick = await evaluate(`(() => { const c = [...document.querySelectorAll('.slot-card')].find(c => (c.innerText || '').includes('周末进阶班')); const b = c ? [...c.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '报名') : null; if (!b) return false; b.click(); return true; })()`);
+await sleep(700);
+const slotDlg = await evaluate(`(() => { const m = document.querySelector('.el-message-box'); return m ? { title: (m.querySelector('.el-message-box__title')?.innerText || '').trim(), text: (m.innerText || '').replace(/\\s+/g, ' ').slice(0, 160) } : null; })()`);
+check("点击时段“报名”弹出确认说明（不扣课时/成班后才扣）", signupClick && !!slotDlg && slotDlg.title.includes("确认报名") && slotDlg.text.includes("不扣课时"), JSON.stringify(slotDlg));
+await clickButtonByText("再想想", "messagebox");
+await sleep(600);
+check("取消报名弹窗后仍为 3 个开放时段（不产生报名）", (await evaluate(`document.querySelectorAll('.slot-card').length`)) === 3);
+// 切到我的报名
+console.log("  click 我的报名:", await evaluate(`(() => { const b = [...document.querySelectorAll('.slots-tab')].find(b => (b.innerText || '').includes('我的报名')); if (!b) return false; b.click(); return true; })()`));
+await sleep(900);
+const mine = await evaluate(`(() => { const cards = [...document.querySelectorAll('.slot-card')]; return { cards: cards.length, text: cards.map(c => (c.innerText || '').replace(/\\s+/g, ' ').trim()), active: (document.querySelector('.slots-tab.is-active')?.innerText || '').replace(/\\s+/g, ' ').trim() }; })()`);
+check("我的报名：1 条记录（跨年进阶班 · 已报名，待结算），可取消报名", mine.active.includes("我的报名") && mine.cards === 1 && mine.text[0].includes("跨年进阶班") && mine.text[0].includes("已报名") && mine.text[0].includes("取消报名"), mine.text[0]?.slice(0, 120));
+
+console.log("\n=== 4. 学生端：上课历史统计 + 记录卡片 ===");
+await navigate(BASE + "/#/student/history", 3000);
+const hist = await evaluate(`(() => {
+  const cards = [...document.querySelectorAll('.record-card')];
+  return {
+    stats: [...document.querySelectorAll('.history-stat')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()),
+    cards: cards.length,
+    dates: cards.map(c => (c.innerText || '').match(/2026-\\d{2}-\\d{2}/)?.[0] || ''),
+    tags: [...document.querySelectorAll('.record-card .el-tag')].map(e => e.innerText.trim()),
+    badges: [...document.querySelectorAll('.date-badge')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim())
+  };
+})()`);
+check("上课历史：顶部 3 个统计（3 已上课时 / 3 教练数 / 3.5 总时长(时)）", JSON.stringify(hist.stats) === JSON.stringify(["3 已上课时", "3 教练数", "3.5 总时长(时)"]), hist.stats.join(" | "));
+check("上课历史：3 条记录卡片，按日期倒序（12-27、12-21、12-15），均已完成", hist.cards === 3 && JSON.stringify(hist.dates) === JSON.stringify(["2026-12-27", "2026-12-21", "2026-12-15"]) && hist.tags.every(t => t === "已完成"), hist.dates.join(","));
+check("上课记录含日期徽标（日/月）与教练/场地/时间", hist.badges.length === 3 && hist.badges[0].includes("27") && hist.badges[0].includes("12月"), hist.badges.join(" | "));
+
+console.log("\n=== 5. 学生端：我的（快捷入口 / 剩余课时 / 退出登录） ===");
+await navigate(BASE + "/#/student/info", 2800);
+const sinfo = await evaluate(`(() => ({
+  menus: [...document.querySelectorAll('.profile-menu__item')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()),
+  logout: [...document.querySelectorAll('button')].some(b => (b.innerText || '').includes('退出登录')),
+  hours: (document.body.innerText.match(/剩余课时\\s*(\\d+)/) || [])[1],
+  avatarBtn: /更换头像/.test(document.body.innerText || '')
+}))()`);
+check("我的：剩余课时 11、头像上传入口保留", sinfo.hours === "11" && sinfo.avatarBtn, `hours=${sinfo.hours} avatar=${sinfo.avatarBtn}`);
+check("我的：快捷入口 5 项（通知中心/我的预约/时段班课/上课历史/修改昵称）+ 退出登录", JSON.stringify(sinfo.menus) === JSON.stringify(["通知中心", "我的预约", "时段班课", "上课历史", "修改昵称"]) && sinfo.logout, sinfo.menus.join(" | "));
+
+console.log("\n=== 6. 教练端：排课管理（卡片 + 内联新增排课表单） ===");
+await login("coach1", "coach123");
+await navigate(BASE + "/#/coach/schedules", 3000);
+const csched = await evaluate(`(() => {
+  const cards = [...document.querySelectorAll('.coach-schedule-card')];
+  return {
+    hash: location.hash,
+    cards: cards.length,
+    texts: cards.map(c => (c.innerText || '').replace(/\\s+/g, ' ').trim()),
+    switches: document.querySelectorAll('.coach-schedule-card .el-switch').length,
+    addBtn: [...document.querySelectorAll('button')].some(b => (b.innerText || '').includes('新增排课')),
+    hasErr: /请求失败|获取.*失败|资源不存在/.test(document.body.innerText || '')
+  };
+})()`);
+check("教练登录进入教练端；排课管理无错误提示", csched.hash === "#/coach/schedules" && !csched.hasErr, `cards=${csched.cards}`);
+check("排课以卡片展示（3 个：10-18、12-26、01-04 启用），含启用开关与新增排课按钮", csched.cards === 3 && csched.switches === 3 && csched.addBtn, `cards=${csched.cards} switches=${csched.switches}`);
+check("排课卡片含时间/场地/已约人数/状态（01-04 已约 1 人、启用中）", csched.texts.some(t => t.includes("09:00") && t.includes("11:00") && t.includes("演示馆") && t.includes("已约 1 人") && t.includes("启用中")), csched.texts[2]?.slice(0, 140));
+console.log("  click 新增排课:", await clickButtonByText("新增排课"));
+await sleep(800);
+const addForm = await evaluate(`(() => { const f = document.querySelector('.add-form'); return f ? { labels: [...f.querySelectorAll('.el-form-item__label')].map(e => e.innerText.trim()), submit: [...f.querySelectorAll('button')].some(b => (b.innerText || '').includes('添加排课')) } : null; })()`);
+check("点击“新增排课”展开内联表单（日期/场地/开始时间/结束时间 + 添加排课）", !!addForm && JSON.stringify(addForm.labels) === JSON.stringify(["日期", "场地", "开始时间", "结束时间"]) && addForm.submit, JSON.stringify(addForm));
+console.log("  click 收起:", await clickButtonByText("收起"));
+await sleep(600);
+check("点击“收起”关闭新增排课表单", !(await evaluate(`!!document.querySelector('.add-form')`)));
+
+console.log("\n=== 7. 教练端：预约列表（学生预约卡片 + 待确认操作） ===");
+await navigate(BASE + "/#/coach/bookings", 2800);
+const cbook = await evaluate(`(() => {
+  const cards = [...document.querySelectorAll('.coach-booking-card')];
+  const pending = cards.find(c => c.classList.contains('status-pending'));
+  return {
+    cards: cards.length,
+    pending: cards.filter(c => c.classList.contains('status-pending')).length,
+    pendingText: pending ? (pending.innerText || '').replace(/\\s+/g, ' ').trim() : '',
+    pendingActions: pending ? [...pending.querySelectorAll('.cb-actions button')].map(b => (b.innerText || '').trim()) : [],
+    allDates: [...document.querySelectorAll('button')].some(b => (b.innerText || '').trim() === '重置'),
+    hasErr: /请求失败|获取.*失败|资源不存在/.test(document.body.innerText || '')
+  };
+})()`);
+check("预约列表：6 张学生预约卡片，无错误提示", cbook.cards === 6 && !cbook.hasErr, `cards=${cbook.cards}`);
+check("待确认预约（Student Chen）显示“拒绝 / 接收预约”操作", cbook.pending === 1 && cbook.pendingText.includes("Student Chen") && cbook.pendingText.includes("待确认") && JSON.stringify(cbook.pendingActions) === JSON.stringify(["拒绝", "接收预约"]), cbook.pendingActions.join(","));
+check("已完成预约卡片不显示操作按钮（仅显示已完成）", await evaluate(`(() => { const c = [...document.querySelectorAll('.coach-booking-card')].find(c => c.classList.contains('status-completed')); return !!c && c.querySelectorAll('.cb-actions button').length === 0 && (c.innerText || '').includes('已完成'); })()`));
+
+console.log("\n=== 8. 教练端：我的（通知中心 / 修改昵称 / 退出登录） ===");
+await navigate(BASE + "/#/coach/info", 2600);
+const cinfo = await evaluate(`(() => ({
+  menus: [...document.querySelectorAll('.profile-menu__item')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()),
+  logout: [...document.querySelectorAll('button')].some(b => (b.innerText || '').includes('退出登录')),
+  avatarBtn: /更换头像/.test(document.body.innerText || ''),
+  phone: (document.body.innerText.match(/手机号\\s*(\\d+)/) || [])[1] || null
+}))()`);
+check("教练“我的”：通知中心 / 修改昵称快捷入口 + 退出登录 + 头像入口保留", JSON.stringify(cinfo.menus) === JSON.stringify(["通知中心", "修改昵称"]) && cinfo.logout && cinfo.avatarBtn, JSON.stringify({ menus: cinfo.menus, logout: cinfo.logout, avatar: cinfo.avatarBtn }));
+
+console.log("\n=== 9. 控制台/网络异常 ===");
+check("角色页面流程无控制台异常", errors.length === 0, JSON.stringify(errors.slice(0, 4)));
+
+console.log("\n========================================================");
+console.log(`教练/学生端 Web 页面冒烟汇总：PASS=${pass}  FAIL=${fail}`);
+if (fail > 0) {
+  console.log("失败项：");
+  failures.forEach(f => console.log(" - " + f));
+  process.exit(1);
+}
+ws.close();
+process.exit(0);

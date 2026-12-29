@@ -250,3 +250,11 @@
 - [x] 验证：JUnit 24（新增 `ClassHistoryServiceTest` 7 项）；`scripts/history-smoke.mjs` 37/37（数据无关）；UI 冒烟 60/60（+6 项）；移动冒烟 73/73（+上课历史）；360 手工审计；截图 `review/class-history-2026-12-29/`；说明 `review/class-history-2026-12-29.md`
 - [x] 演示数据：`sql/seed-history-demo.sql` 已应用到当前库（+18 班课 / +52 completed / +18 排课；可重复执行）→ 59 条 completed / 21 个班课 / 11 学生 / 6 教练 / 3 场地 / 7559 分钟；明细与回退见 `review/test-data-2026-12-29.md`；冒烟脚本改为数据无关；截图重拍
 - [ ] 可选扩展：显示 `slot_class` 的时段班课模板名/学员分组；“只列命中学生”；搜索手机号；SQL 分组/班课分页（大数据量）；管理端全量预约流水页
+
+### 2026-12-29 晚追加：教练端 / 学生端 Web 页面（仿小程序内容）
+- [x] 学生端：`可预约时段`（全部日期/日期 + 教练头像胶囊 + 时段卡片 + 待确认/已确认/时段冲突状态 + 预约弹窗）、`我的预约`（日期/全部日期 + 时段班课入口 + 预约卡片/时间块 + 取消/请假）、`上课历史`（3 项统计 + 日期徽标卡片）、`个人信息`（5 项快捷入口 + 修改昵称 + 退出登录）
+- [x] **新增学生端“时段班课”页面/菜单** `/student/slots`（Hero 分组提示、可报名时段/我的报名页签、报名/取消确认、报名状态提示、查看我的预约、报名说明）；`src/api/studentSlot.ts`；复用已有 `/student/slotclass/profile`、`/student/time-slots`、`/student/signups`、`/student/time-slots/{id}/signup`、`/student/signups/{id}/cancel`；无后端 Java/接口/schema/权限变更
+- [x] 教练端：`排课管理`（排课卡片 + 内联新增排课表单 + 启用开关/已约人数/删除）、`预约列表`（学生预约卡片 + 待确认拒绝/接收、请假待审批拒绝/同意）、`个人信息`（通知中心/修改昵称/退出登录）
+- [x] 演示数据 `sql/seed-role-web-demo.sql`（已应用，幂等）：student1 历史 3 班/5 completed、8 未来排课、student1 pending+confirmed、Coach Wang 待确认 1、时段班课模板 1 + 开放时段 3 + student1 报名 1；当前库 64 completed / 24 班课 / 7889 分钟；另有 pending 2/confirmed 1
+- [x] 验证：新增 `scripts/role-web-smoke.mjs` 33/33；`ui-smoke` 62/62；`ui-mobile-smoke` 76/76；360 审计学生 5 页 + 教练 3 页 `docW=360`；JUnit 24、export 28/28、trend 45/45、history 37/37；截图 `review/role-web-2026-12-29/`；说明 `review/role-web-2026-12-29.md`
+- [ ] 可选：Web 注册页（小程序 register）；通知 tab 化；可预约/我的预约默认“今天”开关；时段班课演示截止日期延长

@@ -417,7 +417,7 @@ await sleep(4200);
 s = await snapshot();
 check('学生登录进入学生端', s.hash.includes('/student/'), `hash=${s.hash} text=${(s.text || '').slice(0, 100)}`);
 drainErrors('student-login');
-for (const [hash, name] of [['#/student/schedules', '可预约时段'], ['#/student/bookings', '我的预约'], ['#/student/history', '上课历史'], ['#/student/info', '个人信息']]) {
+for (const [hash, name] of [['#/student/schedules', '可预约时段'], ['#/student/bookings', '我的预约'], ['#/student/slots', '时段班课'], ['#/student/history', '上课历史'], ['#/student/info', '个人信息']]) {
   await navigate(BASE + '/' + hash, 2800);
   s = await snapshot();
   const ok = s.hash.includes(hash.replace('#', '')) && !/请求失败|获取.*失败|加载失败/.test(s.text || '');

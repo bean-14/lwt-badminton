@@ -217,7 +217,7 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **接口**：`GET /admin/report/export?type=detail|summary|all&startDate=&endDate=`（`type` 默认 `all`，返回 12-28 的完整 5-sheet 报表；页面已不显示旧按钮）；xlsx 附件（UTF-8 `Content-Disposition`、`Cache-Control: no-store`、`Content-Length`）。日期不合法/`type` 非法 → 业务码 400；学生/未登录 → 403/401（统一 JSON，前端按 Blob 类型解析为中文提示，不会把 JSON 当 xlsx 下载）。
 - **口径**：与看板一致，仅 `completed` 预约、按 `booking.schedule_date` 过滤；总上课时长按 `start_time~end_time` 计算；学生/教练/场地数为去重计数；场地/教练/学生总数为全量原始总数（教练/学生仅启用）；占比分母为筛选范围内已上课总次数。
 - **实现**：`AdminReportController`（type 分发）+ `ClassReportService`（补充明细 ID/用户/分组；`buildTrend`）+ `ClassTrendCalculator`（周/月/季/日聚合、补 0、累计、环比、峰值）+ `AdminTrendController`（`/admin/stats/trend`）+ `ClassReportExcelWriter`（`write` 完整报表 / `writeDetail` 单表 / `writeSummary` 趋势[周/月/季/日]；Apache POI 5.2.5）；前端 `getTrendSummaryApi` + 趋势卡片 + `exportClassReportApi(params, type)` + 两个导出按钮 + 文件名生成。详见 `API.md` §4.8/§4.9、`review/export-2026-12-29.md`、`review/trend-2026-12-29.md`。
-- **验证**（2026-12-29；最初验证时库内 7 条 completed：09-06×4、09-07×2、12-28×1；**随后追加演示数据至 59 条 / 21 个班课，见下文“测试数据”**）：`scripts/export-smoke.mjs` **28/28**；`scripts/trend-smoke.mjs` **45/45**（week/month/quarter 周期格式、自然起止、补 0、累计、环比、跨粒度一致性、默认/非法/权限）；无头 Edge 实际点击两个导出按钮下载 + Web 三个选项切换 + openpyxl 核对：明细 7 行；按月 4 个月（9 月 6、10 月 0、11 月 0、12 月 1；7 次/7 学生/3 教练/2 场地/2159 分钟）；按周 18 周（W36=4、W37=2、W53=1，有课 3 周）；按季 2 季（Q3=6、Q4=1，环比 -83.3%）；8–10 月周 14 / 月 3 / 季 2；样例与截图 `review/export-2026-12-29/`、`review/trend-2026-12-29/`（趋势截图已用追加后数据重拍；导出样例 xlsx 仍是 7 条快照）。
+- **验证**（2026-12-29；最初验证时库内 7 条 completed：09-06×4、09-07×2、12-28×1；**随后追加演示数据，最终 64 条 completed / 24 个班课，见下文“测试数据”与“教练端 / 学生端 Web 页面”**）：`scripts/export-smoke.mjs` **28/28**；`scripts/trend-smoke.mjs` **45/45**（week/month/quarter 周期格式、自然起止、补 0、累计、环比、跨粒度一致性、默认/非法/权限）；无头 Edge 实际点击两个导出按钮下载 + Web 三个选项切换 + openpyxl 核对（7 条快照时）：明细 7 行；按月 4 个月（9 月 6、10 月 0、11 月 0、12 月 1；7 次/7 学生/3 教练/2 场地/2159 分钟）；按周 18 周（W36=4、W37=2、W53=1，有课 3 周）；按季 2 季（Q3=6、Q4=1，环比 -83.3%）；8–10 月周 14 / 月 3 / 季 2；样例与截图 `review/export-2026-12-29/`、`review/trend-2026-12-29/`（趋势/历史截图已用最终数据重拍；导出样例 xlsx 仍是 7 条快照）。
 
 ### 2026-12-29 管理端“上课历史”（按班课 + 按学生/教练搜索）
 
@@ -226,18 +226,38 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **搜索**：关键词匹配学生或教练的昵称/用户名（包含、忽略大小写、trim）；范围 `全部（学生或教练）/ 仅学生 / 仅教练`（`searchType=all|student|coach`）；可选上课日期范围；查询/重置/回车/清空输入；点击学生/教练名字可直接按该人搜索。搜索命中时**保留整班名单**，命中学生/教练绿色高亮（“匹配教练”标签、当前搜索摘要与清除筛选）。
 - **接口**：`GET /admin/class-history?keyword=&searchType=&startDate=&endDate=&pageNum=&pageSize=`（复用 `admin:dashboard:view` 只读权限；仅 `completed`）；返回 `PageHelper<ClassHistoryVO>`。`keyword` 最长 50 字；`searchType` 非法/日期倒置/pageNum<1/pageSize>100 → 400；学生 403、未登录 401。详见 `API.md` §4.10。
 - **实现**：`AdminClassHistoryController` + `ClassHistoryService`（批量取用户/场地，按班课分组，班课级关键词过滤+分页）+ `ClassHistoryVO/ClassHistoryStudentVO`；前端 `src/views/admin/class-history/index.vue` + `getClassHistoryApi` + 管理端路由/菜单。
-- **验证**：JUnit **24 项**（新增 `ClassHistoryServiceTest` 7 项：班课分组/完整名单/搜索范围/命中标记/分页/日期/校验）；`scripts/history-smoke.mjs` **37/37**（数据无关；当前 21 个班课）；UI 冒烟 **60/60**（新增 6 项上课历史）；移动冒烟 **73/73**（`#/admin/class-history` 渲染/不溢出/卡片/筛选不超屏）；360 手工审计通过；截图 `review/class-history-2026-12-29/`（已用追加后数据重拍：21 个班课/搜索王小明 9 个/黄教练 7 个 + 390/360 手机）；说明 `review/class-history-2026-12-29.md`。
+- **验证**：JUnit **24 项**（新增 `ClassHistoryServiceTest` 7 项：班课分组/完整名单/搜索范围/命中标记/分页/日期/校验）；`scripts/history-smoke.mjs` **37/37**（数据无关；当前 **24 个班课**）；UI 冒烟 **62/62**（含上课历史 6 项 + 学生时段班课 2 项）；移动冒烟 **76/76**（含上课历史/学生时段班课）；角色页面冒烟 `scripts/role-web-smoke.mjs` **33/33**；360 手工审计通过；截图 `review/class-history-2026-12-29/`（已用最终数据重拍：24 个班课/搜索王小明 9 个/黄教练 8 个 + 390/360 手机）；说明 `review/class-history-2026-12-29.md`。
 - **取舍**：“班课”按预约自然合并（同一日期/时间/场地/教练），暂未显示 `slot_class` 的模板名称/学员分组；学生搜索显示整班名单而非仅命中学生；未搜索手机号；当前在内存分组/过滤/分页（数据量小；大数据可改 SQL 分组）。
 
 ### 测试数据（2026-12-29 追加）：`sql/seed-history-demo.sql`
 
 - 已向当前库应用：**+18 个班课 / +52 条 completed / +18 条排课**（原 7 条 / 3 个班课保留）→ 当前 **59 条 completed、21 个班课、21 个有课日、11 名学生、6 名教练、3 个场地、7559 分钟**（日期 2026-08-16 ~ 2026-12-29）。
+- **后续又追加 `sql/seed-role-web-demo.sql`**（角色页面演示：student1 历史 3 班/5 条、未来排课 8 个、student1 pending+confirmed、Coach Wang 待确认 1、时段班课模板 1 + 开放时段 3 + 1 条报名）→ **最终 64 条 completed / 24 个班课 / 24 个有课日 / 13 名学生 / 6 名教练 / 3 个场地 / 7889 分钟**，另有 pending 2、confirmed 1；月度 5/15/11/11/22，Q3 20 / Q4 44（+120.0%）。见下文“教练端 / 学生端 Web 页面”与 `review/test-data-2026-12-29.md` §6。
 - 当前月度趋势：8 月 5、9 月 15、10 月 11、11 月 11、12 月 17；按季 Q3 20 / Q4 39（+95.0%）；按周 21 个桶（有课 19、空档 2），峰值 W37 6 次；按日 136 天补 0、有课 21 天，峰值 09-06 4 次。看板/趋势/导出/上课历史都会自动反映新数据。
 - 幂等：连续执行两遍第二遍 0 新增；按 `学员+教练+场地+日期+起止时间+completed` 判重预约，按排课五元组判重 `coach_schedule`；不修改/不删除旧数据、不动 `remaining_hours`、不写 `slot_class/slot_signup`。
 - 备份：应用前 `mysqldump` 至 `%TEMP%\lwt-booking-before-seed-20261229.sql`（仅本机临时、未入库；含用户数据勿提交/外发）。回退优先恢复该备份。
 - 应用：`mysql -u root -p --default-character-set=utf8mb4 lwt_booking < sql/seed-history-demo.sql`；明细清单/数字/回退说明见 `review/test-data-2026-12-29.md`。
 - 冒烟兼容：`history-smoke`（37）、`trend-smoke`（45）、`ui-smoke`（60）、`ui-mobile-smoke`（73）已改为数据无关（追加前 7 条/3 班课与追加后 59 条/21 班课均通过）；`export-smoke`（28）不依赖条数；JUnit 24 不变。当前种子下全部通过（2026-12-29 18:00 左右复跑）。
 - 截图已用新数据重拍：`review/class-history-2026-12-29/`、`review/trend-2026-12-29/`；`review/export-2026-12-29/sample-*.xlsx` 仍是 7 条快照（要最新数据请重新导出）。
+
+### 2026-12-29 教练端 / 学生端 Web 页面（仿小程序内容）
+
+按小程序 `pages/index` / `pages/coach` / `pages/history` / `pages/slots` 的内容，把 Web 两端从基础表格升级为小程序同款卡片式工作台（路由、权限、后端接口不变）：
+
+- **学生端**：
+  - `可预约时段`（`/student/schedules`）：全部日期/日期筛选 + **全部教练/教练头像胶囊** + 时段卡片（开始—结束、教练、场地、日期/星期、已约人数、`待教练确认/已确认/请假待审批/时段冲突/预约` 按钮）+ 预约确认弹窗 + 分页；
+  - `我的预约`（`/student/bookings`）：日期 + 全部日期 + **“时段班课报名”入口卡** + 预约卡片（开始/结束时间块、状态、请假原因/时间、预约时间）+ 取消预约/申请请假 + 分页；
+  - **`时段班课`（`/student/slots`，新增菜单）**：Hero 分组提示（初级组/未分组警告）+ `可报名时段 / 我的报名` 页签 + 时段卡片（截止倒计时、已报名/本组/最低开班人数、报名确认）+ 我的报名（状态/未入班原因/取消报名/查看我的预约）+ 报名说明；
+  - `上课历史`（`/student/history`）：**已上课时 / 教练数 / 总时长(时) 三项统计** + 日期徽标记录卡片 + 分页；
+  - `个人信息`（`/student/info`，即“我的”）：头像/剩余课时/资料 + **快捷入口（通知中心/我的预约/时段班课/上课历史/修改昵称）** + 修改昵称（`/auth/profile`）+ 退出登录。
+- **教练端**：
+  - `排课管理`（`/coach/schedules`）：排课卡片（日期徽标、时间、场地、已约人数、启用状态、开关、删除）+ **卡片内联“新增排课”表单**（日期/场地/开始/结束）+ 日期筛选/分页；
+  - `预约列表`（`/coach/bookings`）：学生预约卡片（头像首字/学生/场地/日期/时间/状态/请假原因）+ 待确认 **拒绝/接收预约**、请假待审批 **拒绝请假/同意请假** + 分页；
+  - `个人信息`（`/coach/info`，即“我的”）：头像/资料 + **通知中心/修改昵称** 快捷入口 + 退出登录。
+- **新增前端代码**：`src/api/studentSlot.ts`、`src/views/student/slots/index.vue`；重写学生 `schedules/bookings/history`、教练 `schedules/bookings`；扩展两端 `info`；`src/router/modules/student.ts` 增加 `/student/slots`。**无后端 Java/接口/schema/权限变更**（时段班课复用已有 `/student/slotclass/profile`、`/student/time-slots`、`/student/signups`、`/student/time-slots/{id}/signup`、`/student/signups/{id}/cancel`）。
+- **演示数据**：`sql/seed-role-web-demo.sql`（已应用；idempotent）→ student1 历史 3 班 / 5 条 completed；8 个未来启用排课；student1 pending+confirmed 各 1、Coach Wang 待确认 1（student2）；时段班课模板 1 + 开放时段 3 + student1 已报名 1 条。**当前库：completed 64 / 班课 24 / 有课日 24 / 学生 13 / 教练 6 / 场地 3 / 7889 分钟；另有 pending 2、confirmed 1；月度 5/15/11/11/22，Q3 20 / Q4 44（+120.0%），W37 6 次，按日 136 天（有课 24）**。明细见 `review/role-web-2026-12-29.md`、`review/test-data-2026-12-29.md`。
+- **验证**：`scripts/role-web-smoke.mjs` **33/33**（学生 5 页 + 教练 3 页结构/交互/弹窗/筛选/表单/no-error）；`ui-smoke` **62/62**（+学生时段班课 2 项）；`ui-mobile-smoke` **76/76**（+时段班课路由 3 项）；360 审计：学生 5 页 + 教练 3 页均 `docW=360`、卡片不溢出；JUnit 24、export 28/28、trend 45/45、history 37/37 均通过；截图 `review/role-web-2026-12-29/`（学生 5 页 + 教练 3 页桌面/390，含教练筛选、新增排课表单、时段班课已报名/我的报名）。
+- **取舍**：Web 学生可预约/我的预约默认全部日期（小程序默认今天/全部日期按钮）；未做 Web 注册页；通知沿用全局通知中心；时段班课 Web 仅学生端；`role-web-smoke` 依赖两条演示种子（不含种子时部分演示数据断言不适用）；时段班课截止时间为固定日期（过期后开放列表自然为空）。
 
 ## 测试 / 验证
 
@@ -290,7 +310,16 @@ $env:LWT_API_URL = 'http://127.0.0.1:8080'
 node scripts/history-smoke.mjs     # 37 项（数据无关）：班课分组/完整名单/分页/学生与教练搜索/范围/日期/校验/权限
 ```
 
-最近一次运行结果：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟 **60/60 通过**（含 24h 令牌、WS、看板四图表、趋势按周/按月/按季切换、两个导出按钮、上课历史 6 项、用户管理/充值/通知/权限/头像等）；移动冒烟 **73/73 通过**（390×844，含趋势三选项、导出按钮、上课历史卡片/筛选不超屏）；360px 小屏审计通过。2026-12-29 两个导出表 + 趋势选项 + 上课历史（**追加演示数据后 59 条 completed / 21 班课**）：**导出冒烟 28/28**、**趋势接口冒烟 45/45**、**上课历史接口冒烟 37/37**、JUnit **24 项**（`ClassReportExcelWriterTest` 9 + `ClassHistoryServiceTest` 7 + 其余 8）；无头 Edge 实际下载两个导出 + Web 三粒度切换 + 上课历史搜索 + openpyxl 核对通过；详见 `review/export-2026-12-29.md`、`review/trend-2026-12-29.md`、`review/class-history-2026-12-29.md`、`review/test-data-2026-12-29.md`、`review/mobile-adaptation-2026-12-28.md`。
+教练/学生端 Web 页面冒烟（需演示种子 + 前端 8849/8848 + 开启远程调试的 Edge；脚本内置 `LWT_UI_URL`/`LWT_CDP_URL`）：
+
+```powershell
+# msedge --headless=new --remote-debugging-port=9294 --remote-allow-origins=* --user-data-dir=<临时目录> about:blank
+$env:LWT_UI_URL = 'http://127.0.0.1:8849'
+$env:LWT_CDP_URL = 'http://127.0.0.1:9294'
+node scripts/role-web-smoke.mjs    # 33 项：学生 5 页 + 教练 3 页（卡片/弹窗/筛选/新增表单/时段班课/统计）
+```
+
+最近一次运行结果（2026-12-29，最终演示数据 64 completed / 24 班课 + 角色演示数据）：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟 **62/62 通过**（含 24h 令牌、WS、看板四图表、趋势按周/按月/按季切换、两个导出按钮、上课历史 6 项、学生时段班课等、用户管理/充值/通知/权限/头像等）；移动冒烟 **76/76 通过**（390×844，含趋势三选项、导出按钮、上课历史、学生时段班课、教练/学生页面卡片）；角色页面冒烟 **33/33 通过**；360px 小屏审计：核心页面均 `docW=360`、卡片不溢出。**导出冒烟 28/28**、**趋势接口冒烟 45/45**、**上课历史接口冒烟 37/37**、JUnit **24 项**（`ClassReportExcelWriterTest` 9 + `ClassHistoryServiceTest` 7 + 其余 8）；无头 Edge 实际下载两个导出 + Web 三粒度切换 + 上课历史搜索 + 角色页面交互 + openpyxl 核对通过；详见 `review/export-2026-12-29.md`、`review/trend-2026-12-29.md`、`review/class-history-2026-12-29.md`、`review/test-data-2026-12-29.md`、`review/role-web-2026-12-29.md`、`review/mobile-adaptation-2026-12-28.md`。
 
 > 2026-12-28 补充：课时充值/欢迎页的全量数据改用 `fetchAllPages`（每页 100 循环），修复后端 pageSize 上限 100 后的 `pageSize 不能超过 100`；开发 checker 关闭 `vueTsc`（保留 `typescript`/eslint），避免 vue-tsc 2.0.29 watch 模式的 `[vue-tsc] __VLS_* 冲突` 误报，SFC 类型检查使用 `pnpm typecheck`。详见 `review/fix-vuetsc-pagesize-2026-12-28.md`。
 
@@ -309,6 +338,7 @@ node scripts/history-smoke.mjs     # 37 项（数据无关）：班课分组/完
 - 头像上 OSS 需要你提供并配置 `OSS_ENDPOINT/OSS_BUCKET/OSS_ACCESS_KEY_ID/OSS_ACCESS_KEY_SECRET`（`AVATAR_STORAGE=oss`）；未配置时自动本地 `uploads/` 兜底（仅本机验证用，生产不持久）。
 - Excel 导出与 Web 趋势当前仅覆盖**已上课（completed）明细 + 统计/趋势**（与看板口径一致）；未包含非 completed 预约流水、用户列表、充值记录。趋势按周/月/季/日补 0（周>104/月>120/季>40/日>366 时仅列有记录周期）；Web 选项仅 按周/按月/按季（`day` 接口保留供导出/调试）；Excel 趋势汇总固定包含周/月/季/日四表（不随 Web 选中项变化）；未在 Excel 内嵌原生图表（Web 已有柱线图）；如后续需要“全部预约明细/用户/充值”导出，可按 `ClassReportExcelWriter` 模式扩展；当前未做流式导出。
 - 管理端“上课历史”的“班课”是按 `schedule_date + start_time + end_time + venue_id + coach_id` 对 `completed` 预约自然合并的场次，未关联 `slot_class` 的模板/分组名称；搜索命中时展示整班名单（非只列命中学生），不搜索手机号；当前在内存中分组/过滤/分页，数据量大时可改为 SQL 分组与班课分页。仅显示 `completed`，不含其它状态预约流水。
+- 教练端/学生端 Web 页面：仿小程序卡片式；未做 Web 注册页（仍统一登录）；通知仍为全局“通知中心”；学生端“可预约时段/我的预约”默认全部日期（小程序默认今天/有全部日期按钮）；`role-web-smoke` 与 `review/role-web-2026-12-29/` 截图依赖 `seed-history-demo.sql` + `seed-role-web-demo.sql`；时段班课演示的报名截止时间为固定日期（2026-12-30 19:00 起逐个过期）；修改昵称/退出登录走既有 `/auth/profile`、`/auth/logout`。
 - **重要安全提醒**：git 历史初始提交（`5781da9`）曾误含真实 MySQL 口令（公开仓库可见），请尽快修改本机 MySQL 口令并更新 `application-local.yml`；`JWT_SECRET` 也建议轮换。gitleaks 默认规则未命中该短口令，但人工应处理。
 - 默认 `DB_PASSWORD` 已留空（不再内置 `123456`）；首次运行请按上文配置 `application-local.yml` 或 `DB_PASSWORD`。
 - 本次修复前的完整审查与逐条证据见 `review/summary.md` 及三份子报告。

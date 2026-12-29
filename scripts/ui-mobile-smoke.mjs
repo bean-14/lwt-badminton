@@ -197,6 +197,7 @@ const ROUTES = {
   student1: [
     ["#/student/schedules", "可预约时段"],
     ["#/student/bookings", "我的预约"],
+    ["#/student/slots", "时段班课"],
     ["#/student/history", "上课历史"],
     ["#/student/info", "个人信息"],
     ["#/notifications", "通知中心"],

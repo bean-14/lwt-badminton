@@ -5,10 +5,12 @@ import edu.scau.mis.lwt.common.annotation.RequirePermission;
 import edu.scau.mis.lwt.common.base.BaseController;
 import edu.scau.mis.lwt.common.result.Result;
 import edu.scau.mis.lwt.common.utils.PageHelper;
+import edu.scau.mis.lwt.pojo.dto.ScheduleBatchDTO;
 import edu.scau.mis.lwt.pojo.dto.ScheduleDTO;
 import edu.scau.mis.lwt.pojo.entity.Venue;
 import edu.scau.mis.lwt.pojo.vo.BookingVO;
 import edu.scau.mis.lwt.pojo.vo.CoachScheduleStudentsVO;
+import edu.scau.mis.lwt.pojo.vo.ScheduleBatchResultVO;
 import edu.scau.mis.lwt.pojo.vo.ScheduleVO;
 import edu.scau.mis.lwt.service.BookingService;
 import edu.scau.mis.lwt.service.CoachEnrollmentService;
@@ -73,6 +75,25 @@ public class CoachController extends BaseController {
         scheduleDTO.setCoachId(coachId);
         coachScheduleService.addSchedule(scheduleDTO);
         return Result.ok();
+    }
+
+    /**
+     * 重复添加时段（教练端排课管理“重复添加”）：
+     * 设定好“场地 + 开始/结束时间”模板后，从起始日期起一键连续添加：
+     * range=day（1 天）/ week（7 天）/ month（30 天）。
+     * 逐日按单条排课相同规则校验（不能过去、同教练/同场地时间冲突、场地启用）；
+     * 冲突/已过期日期跳过并在结果中返回原因，其余日期正常创建。
+     *
+     * @param coachId 教练ID（从JWT解析）
+     * @param dto     场地、模板起止时间、起始日期、range
+     * @return 新增/跳过明细
+     */
+    @PostMapping("/schedule/batch")
+    @RequirePermission("coach:schedule:manage")
+    public Result<ScheduleBatchResultVO> addSchedulesBatch(
+            @RequestAttribute("userId") Long coachId,
+            @Valid @RequestBody ScheduleBatchDTO dto) {
+        return Result.ok(coachScheduleService.addSchedulesBatch(dto, coachId));
     }
 
     /**

@@ -305,6 +305,22 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **备注**：新种子使既有快照变化：`role-web-smoke` 33→42、JUnit 24→29、coach1 预约 6→11、01-04 已约 1→6（上文旧章节为当时快照）；详情页为隐藏路由，侧边栏/面包屑不高亮（页内有“返回排课管理”）；详情只读、无导出/联系学生；仅教练本人可看。
 - **提交**：`develop`（组件/详情页/路由/样式/文档）与 `master`（接口/服务/VO/JUnit/种子/冒烟/截图/文档）。
 
+### 2026-12-30 教练端“重复添加时段”：模板 + 一键铺一天 / 一周 / 一个月
+
+按用户需求在教练端排课管理新增：
+
+- **入口**：排课管理工具栏 **“重复添加”**（`新增排课` 左侧）；打开弹窗（`BatchAddDialog`）。
+- **时段模板**：场地 + 开始/结束时间；默认 **20:00–22:00**（晚间训练），快捷模板可一键切换：晚间训练 20:00–22:00 / 上午训练 09:00–11:00 / 下午训练 14:00–16:00；起始日期默认明天（不可选过去）；**记住上次模板**（localStorage `lwt-coach-schedule-template-v1`，下次打开自动带出并提示）。
+- **重复范围**（三张可选卡片，实时显示日期区间与天数）：**一天**（1 天）、**一周**（连续 7 天）、**一个月**（连续 30 天）；起始日期起连续添加（含起始日）。预览显示：场地、时间、起止日期、共 N 个时段。
+- **一键添加**：按钮“一键添加 N 个时段”调用 `POST /coach/schedule/batch`；逐日按单条排课相同规则校验；**冲突 / 场地被占 / 已过期日期自动跳过并列出原因**，其余正常创建（部分成功）；结果面板显示 `已添加 X 个时段，跳过 Y 个`、新增日期 chips、跳过日期+原因；可“继续添加”（自动从结束日次日起）或“完成”（关闭，列表回第一页、清空日期筛选并刷新）。
+- **后端**：`POST /coach/schedule/batch`（`coach:schedule:manage`，仅教练本人）；`ScheduleBatchDTO {venueId,startDate,startTime,endTime,range}` → `ScheduleBatchResultVO {range,days,startDate,endDate,startTime,endTime,venueId,venueName,requested,created,skipped,createdDates[],skippedDetails[{date,reason}]}`；`CoachScheduleService#addSchedulesBatch` 循环复用 `addSchedule`（同一套校验/冲突/插入），捕获 `BusinessException` 记录跳过，方法 `@Transactional`；非法 range/过去起始日/时间倒置/无效场地/缺字段 400，未登录 401，学生/管理员 403。无新表/schema/权限码。`API.md` 新增 §3.1.1。
+- **前端**：新增 `src/views/coach/schedules/components/BatchAddDialog.vue`（单表单校验、快捷模板、范围卡、预览、结果面板、继续添加、模板记忆、浅/深主题 + 390 适配）；排课管理接入“重复添加”按钮 + `@success` 刷新；`src/api/coach.ts` `addSchedulesBatchApi` + 类型；`src/style/coach-enroll.scss` 增加 `.batch-dialog` 宽度/移动端滚动规则。
+- **演示日期续期**（因当前日期到 2026-12-30，旧 12-30 09:00 pending 已过期）：新增并应用 `sql/seed-role-web-refresh-2026-12-30.sql`（幂等；备份 `%TEMP%\lwt-booking-before-refresh-seed.sql`）→ 清理 student1 过期失效预约（1 条 no_confirm）；新增 **2027-01-05 09:00 演示馆 黄教练** 排课 + student1 pending；新增 **2027-01-06 14:00 练习场B 林教练** 排课。当前 student1 可预约 **9 个**（黄教练 3 个）、我的预约 **5 条**（pending 1 + confirmed 1 + completed 3）；completed 64 / 24 班课 / 7889 分钟不变；pending 7、confirmed 1；`coach_schedule` 128；coach1 预约仍 11 条。`role-web-smoke` 学生断言已做**日期无关化**（不再硬编码 2026-12-30 林教练、黄教练筛选数量改为范围断言）。
+- **验证**：JUnit **37 项**（+`CoachScheduleBatchServiceTest` 8：day/week/month、冲突部分跳过、参数校验）；新增 `scripts/coach-repeat-smoke.mjs` **26/26**（day/week/month、重复跳过、本人冲突 6/1、场地占用 6/1、400/401/403、清理校验；测试排课全部清理，coach1 仍 3 个）；`role-web-smoke` **48/48**（+6 项重复添加：默认模板/三范围/一键 7 个、一周/一月/一天预览、快捷模板、取消不落库）；`ui-smoke` **62/62**、`ui-mobile-smoke` **76/76**；手工提交实测：演示馆一周 → `已添加 6 个，跳过 1 个（2026-12-31 该场地在该时段已被占用）`、继续添加一周 → 7/0；深色/390/模板记忆/刷新列表通过；ESLint/typecheck/build（3.75 MB）通过。
+- **截图 / 说明**：`review/coach-repeat-2026-12-30/`（7 张：弹窗默认、月预览、部分成功 6/1、成功 7/0、深色弹窗、390 弹窗、添加后列表）；`review/coach-repeat-2026-12-30.md`；`API.md` §3.1.1。
+- **取舍**：范围是“起始日起连续 N 天”（1/7/30），不做“每周几/仅工作日/自然月”；默认场地为启用列表第一个（当前 Court 1），时间 20:00–22:00 可改并记忆；模板只存 localStorage；无批量撤销/批量删除（创建的是普通排课，可单独启停/删除）。
+- **提交**：`develop`（弹窗/接口/样式/文档）与 `master`（接口/服务/DTO/VO/JUnit/冒烟/日期续期/截图/文档）。
+
 ## 测试 / 验证
 
 仓库提供多种可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：
@@ -362,10 +378,11 @@ node scripts/history-smoke.mjs     # 37 项（数据无关）：班课分组/完
 # msedge --headless=new --remote-debugging-port=9294 --remote-allow-origins=* --user-data-dir=<临时目录> about:blank
 $env:LWT_UI_URL = 'http://127.0.0.1:8849'
 $env:LWT_CDP_URL = 'http://127.0.0.1:9294'
-node scripts/role-web-smoke.mjs    # 42 项：学生 5 页 + 教练 3 页（卡片/弹窗/筛选/新增表单/时段班课/统计 + 报名学生 hover/省略/详情）
+node scripts/role-web-smoke.mjs    # 48 项：学生 5 页 + 教练 3 页（卡片/弹窗/筛选/新增表单/时段班课/统计 + 报名学生 hover/省略/详情 + 重复添加弹窗 6 项）
+node scripts/coach-repeat-smoke.mjs # 26 项：重复添加 day/week/month、冲突跳过、参数校验、权限、清理（测试排课自动删除）
 ```
 
-最近一次运行结果（2026-12-29，最终演示数据 64 completed / 24 班课 + 角色演示数据）：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟 **62/62 通过**（含 24h 令牌、WS、看板四图表、趋势按周/按月/按季切换、两个导出按钮、上课历史 6 项、学生时段班课等、用户管理/充值/通知/权限/头像等）；移动冒烟 **76/76 通过**（390×844，含趋势三选项、导出按钮、上课历史、学生时段班课、教练/学生页面卡片）；角色页面冒烟 **33/33 通过**；360px 小屏审计：核心页面均 `docW=360`、卡片不溢出。**导出冒烟 28/28**、**趋势接口冒烟 45/45**、**上课历史接口冒烟 37/37**、JUnit **24 项**（`ClassReportExcelWriterTest` 9 + `ClassHistoryServiceTest` 7 + 其余 8）；无头 Edge 实际下载两个导出 + Web 三粒度切换 + 上课历史搜索 + 角色页面交互 + openpyxl 核对通过；详见 `review/export-2026-12-29.md`、`review/trend-2026-12-29.md`、`review/class-history-2026-12-29.md`、`review/test-data-2026-12-29.md`、`review/role-web-2026-12-29.md`、`review/mobile-adaptation-2026-12-28.md`。
+最近一次运行结果（2026-12-30，最终演示数据 64 completed / 24 班课 + 角色演示数据 + 日期续期）：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟 **62/62 通过**（含 24h 令牌、WS、看板四图表、趋势按周/按月/按季切换、两个导出按钮、上课历史 6 项、学生时段班课等、用户管理/充值/通知/权限/头像等）；移动冒烟 **76/76 通过**（390×844，含趋势三选项、导出按钮、上课历史、学生时段班课、教练/学生页面卡片）；角色页面冒烟 **48/48 通过**（含报名学生 9 项 + 重复添加 6 项）；新接口冒烟：**报名学生 24/24**、**重复添加时段 26/26**；360px 小屏审计：核心页面均 `docW=360`、卡片不溢出。**导出冒烟 28/28**、**趋势接口冒烟 45/45**、**上课历史接口冒烟 37/37**、JUnit **37 项**（ClassReportExcelWriter 9 + ClassHistory 7 + CoachEnrollment 5 + CoachScheduleBatch 8 + OssClientLoad 1 + PermissionCatalog 2 + JwtUtils 4 + PageHelperTest 1）；无头 Edge 实际下载两个导出 + Web 三粒度切换 + 上课历史搜索 + 角色页面交互（报名学生 hover/详情、重复添加弹窗）+ openpyxl 核对通过；详见 `review/export-2026-12-29.md`、`review/trend-2026-12-29.md`、`review/class-history-2026-12-29.md`、`review/test-data-2026-12-29.md`、`review/role-web-2026-12-29.md`、`review/coach-enroll-2026-12-29.md`、`review/coach-repeat-2026-12-30.md`、`review/mobile-adaptation-2026-12-28.md`。
 
 > 2026-12-28 补充：课时充值/欢迎页的全量数据改用 `fetchAllPages`（每页 100 循环），修复后端 pageSize 上限 100 后的 `pageSize 不能超过 100`；开发 checker 关闭 `vueTsc`（保留 `typescript`/eslint），避免 vue-tsc 2.0.29 watch 模式的 `[vue-tsc] __VLS_* 冲突` 误报，SFC 类型检查使用 `pnpm typecheck`。详见 `review/fix-vuetsc-pagesize-2026-12-28.md`。
 

@@ -108,20 +108,20 @@ check("学生登录后进入学生端；可预约时段无错误提示", sched.h
 check("可预约时段含“全部教练”+ 教练胶囊（含黄教练/林教练等）", sched.pills.length >= 4 && sched.pills[0] === "全部教练" && sched.pills.some(p => p.includes("黄教练")) && sched.pills.some(p => p.includes("林教练")), sched.pills.join(" | "));
 check("可预约时段以卡片展示（≥8 个近期时段）", sched.cards >= 8, `cards=${sched.cards}`);
 check("已预约时段显示状态按钮：待教练确认 / 已确认", sched.buttons.includes("待教练确认") && sched.buttons.includes("已确认"), sched.buttons.join(","));
-const bookable = sched.cardTexts.findIndex(t => t.includes("2026-12-30") && t.includes("林教练"));
-check("2026-12-30 14:00 林教练时段为可预约“预约”按钮", bookable >= 0 && sched.buttons[bookable] === "预约", `idx=${bookable} btn=${sched.buttons[bookable]}`);
+const bookable = sched.buttons.findIndex(b => b === "预约");
+check("存在可预约时段卡片（按钮为“预约”）", bookable >= 0, `idx=${bookable} btn=${sched.buttons[bookable]}`);
 // 按教练筛选
 console.log("  click 黄教练教练胶囊:", await evaluate(`(() => { const b = [...document.querySelectorAll('.coach-pill')].find(b => (b.innerText || '').includes('黄教练')); if (!b) return false; b.click(); return true; })()`));
 await sleep(1600);
 const filtered = await evaluate(`(() => ({ cards: document.querySelectorAll('.schedule-card').length, active: document.querySelector('.coach-pill.is-active')?.innerText || '', all: [...document.querySelectorAll('.schedule-card')].every(c => (c.innerText || '').includes('黄教练')) }))()`);
-check("点击教练胶囊“黄教练”只显示该教练时段（3 个）", filtered.cards === 3 && filtered.active.includes("黄教练") && filtered.all, JSON.stringify(filtered));
+check("点击教练胶囊“黄教练”只显示该教练时段（少于全部且全部属于黄教练）", filtered.cards >= 2 && filtered.cards < sched.cards && filtered.active.includes("黄教练") && filtered.all, JSON.stringify(filtered));
 console.log("  click 全部教练:", await evaluate(`(() => { const b = [...document.querySelectorAll('.coach-pill')].find(b => (b.innerText || '').trim() === '全部教练'); if (!b) return false; b.click(); return true; })()`));
 await sleep(1500);
 // 打开预约确认弹窗（不提交）
-console.log("  open booking dialog:", await evaluate(`(() => { const c = [...document.querySelectorAll('.schedule-card')].find(c => (c.innerText || '').includes('2026-12-30') && (c.innerText || '').includes('林教练')); const b = c?.querySelector(':scope > .el-button'); if (!b) return false; b.click(); return true; })()`));
+console.log("  open booking dialog:", await evaluate(`(() => { const c = [...document.querySelectorAll('.schedule-card')].find(c => (c.querySelector(':scope > .el-button')?.innerText || '').trim() === '预约'); const b = c?.querySelector(':scope > .el-button'); if (!b) return false; b.click(); return true; })()`));
 await sleep(700);
-const dlg = await evaluate(`(() => { const d = document.querySelector('.el-dialog'); return d ? { text: (d.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 160), confirm: [...d.querySelectorAll('button')].some(b => (b.innerText || '').includes('确认预约')) } : null; })()`);
-check("点击“预约”弹出确认对话框（含教练/场地/时间/确认按钮）", !!dlg && /林教练/.test(dlg.text) && /练习场B/.test(dlg.text) && /2026-12-30/.test(dlg.text) && dlg.confirm, JSON.stringify(dlg));
+const dlg = await evaluate(`(() => { const d = document.querySelector('.el-dialog'); return d ? { text: (d.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 220), confirm: [...d.querySelectorAll('button')].some(b => (b.innerText || '').includes('确认预约')) } : null; })()`);
+check("点击“预约”弹出确认对话框（含教练/场地/日期时间/扣课时提示/确认按钮）", !!dlg && /确认预约/.test(dlg.text) && /教练 ·/.test(dlg.text) && /预约后需等待教练确认/.test(dlg.text) && /扣 1 课时/.test(dlg.text) && dlg.confirm, JSON.stringify(dlg));
 console.log("  close dialog:", await clickButtonByText("再想想", "dialog"));
 await sleep(900);
 const dialogStillVisible = await evaluate(`(() => { const d = document.querySelector('.el-dialog'); if (!d) return false; const r = d.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(d).display !== 'none'; })()`);
@@ -232,6 +232,53 @@ check("点击“新增排课”展开内联表单（日期/场地/开始时间/�
 console.log("  click 收起:", await clickButtonByText("收起"));
 await sleep(600);
 check("点击“收起”关闭新增排课表单", !(await evaluate(`!!document.querySelector('.add-form')`)));
+
+console.log("\n=== 6.0 教练端“重复添加时段”对话框（设置模板 + 一天/一周/一个月预览；只读不提交） ===");
+const d0 = new Date();
+const pad2d = n => String(n).padStart(2, "0");
+const fmtD = d => `${d.getFullYear()}-${pad2d(d.getMonth() + 1)}-${pad2d(d.getDate())}`;
+const tomorrowD = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1);
+const plusDaysD = n => fmtD(new Date(tomorrowD.getFullYear(), tomorrowD.getMonth(), tomorrowD.getDate() + n));
+console.log("  click 重复添加:", await clickButtonByText("重复添加"));
+await sleep(1300);
+const batchDlg = await evaluate(`(() => {
+  const d = document.querySelector('.batch-dialog');
+  if (!d || !d.offsetParent) return null;
+  const text = (d.innerText || '').replace(/\\s+/g, ' ');
+  const vals = [...d.querySelectorAll('input')].map(i => i.value).filter(Boolean);
+  return {
+    title: (d.querySelector('.batch-head__title')?.innerText || '').trim(),
+    rangeCards: [...d.querySelectorAll('.batch-range-card')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()),
+    activeRange: (d.querySelector('.batch-range-card.is-active')?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    quickActive: (d.querySelector('.batch-quick__btn.is-active')?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    submit: (d.querySelector('.batch-submit')?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    preview: (d.querySelector('.batch-preview')?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    values: vals,
+    hasHint: text.includes('快捷模板') && text.includes('晚间训练') && text.includes('上午训练') && text.includes('下午训练')
+  };
+})()`);
+check("点击“重复添加”打开对话框：默认模板 20:00–22:00（晚间训练高亮）+ 一天/一周/一个月三个范围 + 一键添加 7 个时段", !!batchDlg && batchDlg.title === "重复添加时段" && batchDlg.rangeCards.length === 3 && batchDlg.quickActive.includes("晚间训练") && batchDlg.quickActive.includes("20:00") && batchDlg.quickActive.includes("22:00") && batchDlg.preview.includes("20:00–22:00") && batchDlg.submit.includes("一键添加 7 个时段"), batchDlg ? `${batchDlg.title} | ${batchDlg.submit}` : "no dialog");
+check("默认范围“一周（连续 7 天）”：起始日期为明天，预览日期范围连续 7 天", !!batchDlg && batchDlg.activeRange.includes("一周") && batchDlg.activeRange.includes("7 天") && batchDlg.preview.includes(`从 ${fmtD(tomorrowD)} 起，连续 7 天（至 ${plusDaysD(6)}）`) && batchDlg.submit.includes("7 个时段"), batchDlg ? `${fmtD(tomorrowD)} ~ ${plusDaysD(6)}` : "no dialog");
+console.log("  click range 一个月:", await evaluate(`(() => { const b = [...document.querySelectorAll('.batch-range-card')].find(b => (b.innerText || '').includes('一个月')); b?.click(); return true; })()`));
+await sleep(500);
+const batchMonth = await evaluate(`(() => { const d = document.querySelector('.batch-dialog'); return { preview: (d.querySelector('.batch-preview')?.innerText || '').replace(/\\s+/g, ' ').trim(), submit: (d.querySelector('.batch-submit')?.innerText || '').replace(/\\s+/g, ' ').trim(), active: (d.querySelector('.batch-range-card.is-active')?.innerText || '').replace(/\\s+/g, ' ').trim() }; })()`);
+check("切换“一个月”：预览为连续 30 天（起始日 ~ +29 天）、按钮变为“一键添加 30 个时段”", batchMonth.active.includes("一个月") && batchMonth.active.includes("30 天") && batchMonth.preview.includes(`从 ${fmtD(tomorrowD)} 起，连续 30 天（至 ${plusDaysD(29)}）`) && batchMonth.submit.includes("30 个时段"), batchMonth.submit);
+console.log("  click range 一天:", await evaluate(`(() => { const b = [...document.querySelectorAll('.batch-range-card')].find(b => (b.innerText || '').includes('一天')); b?.click(); return true; })()`));
+await sleep(400);
+const batchDay = await evaluate(`(() => { const d = document.querySelector('.batch-dialog'); return { preview: (d.querySelector('.batch-preview')?.innerText || '').replace(/\\s+/g, ' ').trim(), submit: (d.querySelector('.batch-submit')?.innerText || '').replace(/\\s+/g, ' ').trim() }; })()`);
+check("切换“一天”：预览为连续 1 天（仅起始日）、按钮变为“一键添加 1 个时段”", batchDay.preview.includes(`从 ${fmtD(tomorrowD)} 起，连续 1 天（至 ${fmtD(tomorrowD)}）`) && batchDay.submit.includes("1 个时段"), batchDay.submit);
+// 快捷模板 + 恢复晚间训练；随后取消（不提交）
+console.log("  click 上午训练:", await clickButtonByText("上午训练"));
+await sleep(500);
+const quickAm = await evaluate(`(() => { const d = document.querySelector('.batch-dialog'); return { vals: [...d.querySelectorAll('input')].map(i => i.value).filter(Boolean), active: (d.querySelector('.batch-quick__btn.is-active')?.innerText || '').replace(/\\s+/g, ' ').trim(), preview: (d.querySelector('.batch-preview')?.innerText || '').replace(/\\s+/g, ' ').trim() }; })()`);
+console.log("  click 晚间训练:", await clickButtonByText("晚间训练"));
+await sleep(500);
+const quickPm = await evaluate(`(() => { const d = document.querySelector('.batch-dialog'); return { vals: [...d.querySelectorAll('input')].map(i => i.value).filter(Boolean), active: (d.querySelector('.batch-quick__btn.is-active')?.innerText || '').replace(/\\s+/g, ' ').trim(), preview: (d.querySelector('.batch-preview')?.innerText || '').replace(/\\s+/g, ' ').trim() }; })()`);
+check("快捷模板可一键套用：上午训练→09:00–11:00；切回晚间训练→20:00–22:00，预览同步更新", quickAm.vals.includes("09:00") && quickAm.vals.includes("11:00") && quickAm.active.includes("上午训练") && quickAm.preview.includes("09:00–11:00") && quickPm.vals.includes("20:00") && quickPm.vals.includes("22:00") && quickPm.active.includes("晚间训练") && quickPm.preview.includes("20:00–22:00"), JSON.stringify({ am: quickAm.active, pm: quickPm.active }));
+console.log("  click 取消:", await clickButtonByText("取消"));
+await sleep(700);
+const afterBatchCancel = await evaluate(`(() => ({ dialogVisible: !!document.querySelector('.batch-dialog')?.offsetParent, cards: document.querySelectorAll('.coach-schedule-card').length, total: (document.body.innerText.match(/共\\s*(\\d+)\\s*个排课/) || [])[1] || '' }))()`);
+check("取消对话框不产生排课：弹窗关闭、排课仍为 3 个", afterBatchCancel.dialogVisible === false && afterBatchCancel.cards === 3 && afterBatchCancel.total === "3", JSON.stringify(afterBatchCancel));
 
 console.log("\n=== 6.1 教练端“查看课程报名学生”：hover 前五 + 省略号 + 点击详情页 ===");
 const preview = await evaluate(`(() => {

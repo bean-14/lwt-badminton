@@ -105,6 +105,7 @@ Authorization: Bearer <token>
 |------|------|------|
 | GET | `/coach/venues` | 教练可读场地列表（仅启用、不分页；用于排课下拉） |
 | POST | `/coach/schedule` | 设置可预约时段 |
+| POST | `/coach/schedule/batch` | 重复添加时段（模板 + 一天 / 一周 / 一个月，逐日校验、冲突跳过） |
 | GET | `/coach/schedules` | 查看我的排课 |
 | GET | `/coach/schedules/{scheduleId}/students` | 查看某节排课的报名学生（完整名单，教练端“查看课程”组件/详情页） |
 | PUT | `/coach/schedule/{scheduleId}/toggle?enable=true\|false` | 启用/禁用排课 |
@@ -362,6 +363,48 @@ Authorization: Bearer <token>
   "endTime": "10:00"
 }
 ```
+
+---
+
+### 3.1.1 重复添加时段（一天 / 一周 / 一个月）
+**POST** `/coach/schedule/batch`（`coach:schedule:manage`，`coachId` 取自 JWT）
+
+> **说明**：教练端排课管理“重复添加”弹窗使用。设定“场地 + 开始/结束时间”模板后，从 `startDate` 起按本地日历日连续添加：
+> - `range = day`：1 天（仅起始日）；
+> - `range = week`：7 天（起始日 ~ 起始日+6，含起始日）；
+> - `range = month`：30 天（起始日 ~ 起始日+29，含起始日）。
+>
+> **逐日校验**（与 `POST /coach/schedule` 完全一致）：不能添加已过去的时间；同一教练任意场地时间重叠冲突；同一场地任意教练时间重叠冲突；教练/场地启用；`startTime < endTime`。
+> 业务校验不通过的日期**跳过**并记录原因（`skippedDetails`），其余日期正常创建（部分成功）；方法带事务，非业务异常（如数据库错误）整体回滚。
+> 起始日期早于今天 → 400；今天但该时段已过 → 仅跳过今天；一次最多 30 天。
+
+**请求体（`ScheduleBatchDTO`）**：
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| venueId | Long | 是 | 模板场地（需存在且启用） |
+| startDate | String（YYYY-MM-DD） | 是 | 起始日期（≥今天） |
+| startTime | String（HH:mm） | 是 | 模板开始时间 |
+| endTime | String（HH:mm） | 是 | 模板结束时间（必须晚于开始时间） |
+| range | String | 是 | `day` / `week` / `month` |
+
+**返回 `data`（`ScheduleBatchResultVO`）**：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| range / days | String / Integer | 范围与计划天数（1 / 7 / 30） |
+| startDate / endDate | String | 起始日 / 结束日（含） |
+| startTime / endTime | String | 模板起止时间 |
+| venueId / venueName | Long / String | 模板场地 |
+| requested / created / skipped | Integer | 计划数 / 实际新增数 / 跳过数 |
+| createdDates | String[] | 新增成功日期（升序） |
+| skippedDetails | `{date, reason}[]` | 跳过日期与原因（如“该时段与您已有的排课冲突”“该场地在该时段已被占用”“不能设置已过去的排课时间”） |
+
+**错误**：非法 range / 起始日期早于今天 / 时间倒置 / 场地不存在或禁用 / 缺字段 → `400`；未登录 `401`；学生、管理员 → `403`（仅教练）。
+
+**示例**（演示库：2026-12-31 起一周、20:00–22:00、演示馆）：7 天中 12-31 已被测试教练占用 → `created=6, skipped=1, skippedDetails=[{date:"2026-12-31", reason:"该场地在该时段已被占用"}]`，其余 01-01 ~ 01-06 创建成功。
+
+**注意**：重复添加创建的排课即普通排课（启用、可被学生预约、可启停/删除/查看报名学生）；模板记忆只在前端 localStorage（`lwt-coach-schedule-template-v1`），不落库。
 
 ---
 

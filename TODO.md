@@ -284,3 +284,10 @@
 - [x] 演示数据 `sql/seed-coach-enroll-demo.sql`（已应用，幂等）：coach1 01-04 排课新增 5 位 pending → 共 6 位（前五王小明/李小红/张小强/刘小芳/赵大宝，第 6 Student Chen）；历史 12-26 3 位 completed；pending 总数 7；coach1 预约 11 条
 - [x] 测试：JUnit +5 → **29**；新增 `scripts/coach-enroll-smoke.mjs` **24/24**；`role-web-smoke` **42/42**（+9）；`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；错误态/历史/深浅色/390 实测；截图 `review/coach-enroll-2026-12-29/`（10 张）；说明 `review/coach-enroll-2026-12-29.md`；`API.md` §3.2.1
 - [ ] 可选：详情页侧边栏/面包屑高亮（隐藏路由）；导出名单/批量联系学生；管理员查看任意课程名单
+
+### 2026-12-30：教练端排课“重复添加时段”（模板 + 一键一天/一周/一个月）
+- [x] 后端：`POST /coach/schedule/batch`（`coach:schedule:manage`，仅教练本人）；`ScheduleBatchDTO` → `ScheduleBatchResultVO`（range/days/startDate/endDate/created/skipped/createdDates/skippedDetails）；`CoachScheduleService#addSchedulesBatch` 循环复用 `addSchedule` 逐日校验（同日重排/教练冲突/场地占用/过期跳过），`@Transactional`；`CoachScheduleBatchServiceTest` 8 项 → JUnit **37**
+- [x] 前端：`BatchAddDialog.vue`（模板场地+起止时间默认 20:00–22:00；快捷模板晚间/上午/下午；起始日期默认明天不可选过去；范围卡一天 1 天/一周 7 天/一个月 30 天 + 日期区间 + 预览；一键添加 N 个时段；结果面板新增/跳过明细；继续添加/完成；localStorage 模板记忆；浅/深色 + 390）；排课管理工具栏“重复添加”按钮 + 成功后清筛选回第一页刷新；`addSchedulesBatchApi` + 类型
+- [x] 冒烟：新增 `scripts/coach-repeat-smoke.mjs` **26/26**（day/week/month、同天重复跳过、本人冲突 6/1、场地占用 6/1、400/401/403、清理校验）；`role-web-smoke` **48/48**（+6 重复添加弹窗只读项）；`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；手工提交演示馆一周 6/1、继续一周 7/0、深色/390/模板记忆通过；截图 `review/coach-repeat-2026-12-30/`（7 张）；说明 `review/coach-repeat-2026-12-30.md`；`API.md` §3.1.1
+- [x] 演示日期续期 `sql/seed-role-web-refresh-2026-12-30.sql`（清过期 no_confirm；+2027-01-05 黄教练/student1 pending；+2027-01-06 林教练；student1 可预约 9、黄教练 3；schedules 128；备份 `%TEMP%\lwt-booking-before-refresh-seed.sql`）
+- [ ] 可选：按周几/仅工作日/自然月重复；多模板管理（当前仅记住上次模板）；批量撤销/删除；公共节假日跳过

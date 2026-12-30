@@ -9,21 +9,27 @@ import edu.scau.mis.lwt.mapper.BookingMapper;
 import edu.scau.mis.lwt.mapper.CoachScheduleMapper;
 import edu.scau.mis.lwt.mapper.SysUserMapper;
 import edu.scau.mis.lwt.mapper.VenueMapper;
+import edu.scau.mis.lwt.pojo.dto.ScheduleBatchDTO;
 import edu.scau.mis.lwt.pojo.dto.ScheduleDTO;
 import edu.scau.mis.lwt.pojo.entity.Booking;
 import edu.scau.mis.lwt.pojo.entity.CoachSchedule;
 import edu.scau.mis.lwt.pojo.entity.SysUser;
 import edu.scau.mis.lwt.pojo.entity.Venue;
+import edu.scau.mis.lwt.pojo.vo.ScheduleBatchResultVO;
+import edu.scau.mis.lwt.pojo.vo.ScheduleBatchSkippedVO;
 import edu.scau.mis.lwt.pojo.vo.ScheduleVO;
 import edu.scau.mis.lwt.service.CoachScheduleService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -86,6 +92,95 @@ public class CoachScheduleServiceImpl extends ServiceImpl<CoachScheduleMapper, C
                 || (dto.getScheduleDate().equals(today) && !dto.getEndTime().isAfter(LocalTime.now()))) {
             throw new BusinessException(400, "不能设置已过去的排课时间");
         }
+    }
+
+    /** 重复范围 → 连续天数 */
+    private static final Map<String, Integer> BATCH_RANGE_DAYS = Map.of(
+            "day", 1,
+            "week", 7,
+            "month", 30
+    );
+
+    /**
+     * 重复添加时段：模板 = 场地 + 开始/结束时间；从 startDate 起连续 days 天（1 / 7 / 30）。
+     * <p>
+     * 每一天都走与单条新增相同的校验（不能是过去时间、同教练/同场地时间冲突、场地启用等）；
+     * 校验不通过的日期跳过并记录原因，其余日期正常创建（部分成功），返回新增/跳过明细。
+     * 使用事务：若中途发生非业务异常（如数据库错误）则整体回滚；业务校验失败仅跳过该天。
+     * </p>
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ScheduleBatchResultVO addSchedulesBatch(ScheduleBatchDTO dto, Long coachId) {
+        if (dto == null) {
+            throw new BusinessException(400, "重复添加参数不能为空");
+        }
+        String range = dto.getRange() == null ? "" : dto.getRange().trim().toLowerCase(Locale.ROOT);
+        Integer days = BATCH_RANGE_DAYS.get(range);
+        if (days == null) {
+            throw new BusinessException(400, "重复范围仅支持 day / week / month");
+        }
+        if (dto.getVenueId() == null) {
+            throw new BusinessException(400, "场地不能为空");
+        }
+        if (dto.getStartDate() == null) {
+            throw new BusinessException(400, "起始日期不能为空");
+        }
+        if (dto.getStartTime() == null || dto.getEndTime() == null) {
+            throw new BusinessException(400, "开始/结束时间不能为空");
+        }
+        if (!dto.getStartTime().isBefore(dto.getEndTime())) {
+            throw new BusinessException(400, "结束时间必须晚于开始时间");
+        }
+        LocalDate today = LocalDate.now();
+        if (dto.getStartDate().isBefore(today)) {
+            throw new BusinessException(400, "起始日期不能早于今天");
+        }
+        // 模板场地先统一校验一次（避免 30 天都因场地无效逐条报错）
+        Venue venue = venueMapper.selectById(dto.getVenueId());
+        if (venue == null || venue.getStatus() == null || venue.getStatus() != 1) {
+            throw new BusinessException(400, "场地不存在或已被禁用");
+        }
+
+        LocalDate endDate = dto.getStartDate().plusDays(days - 1L);
+        List<LocalDate> createdDates = new ArrayList<>();
+        List<ScheduleBatchSkippedVO> skippedDetails = new ArrayList<>();
+
+        for (int i = 0; i < days; i++) {
+            LocalDate date = dto.getStartDate().plusDays(i);
+            ScheduleDTO one = new ScheduleDTO();
+            one.setCoachId(coachId);
+            one.setVenueId(dto.getVenueId());
+            one.setScheduleDate(date);
+            one.setStartTime(dto.getStartTime());
+            one.setEndTime(dto.getEndTime());
+            try {
+                addSchedule(one);
+                createdDates.add(date);
+            } catch (BusinessException e) {
+                // 该天冲突/已过期/教练或场地不可用：跳过，记录原因；其余日期继续
+                ScheduleBatchSkippedVO skipped = new ScheduleBatchSkippedVO();
+                skipped.setDate(date);
+                skipped.setReason(e.getMessage());
+                skippedDetails.add(skipped);
+            }
+        }
+
+        ScheduleBatchResultVO result = new ScheduleBatchResultVO();
+        result.setRange(range);
+        result.setDays(days);
+        result.setStartDate(dto.getStartDate());
+        result.setEndDate(endDate);
+        result.setStartTime(dto.getStartTime());
+        result.setEndTime(dto.getEndTime());
+        result.setVenueId(dto.getVenueId());
+        result.setVenueName(venue.getName());
+        result.setRequested(days);
+        result.setCreated(createdDates.size());
+        result.setSkipped(skippedDetails.size());
+        result.setCreatedDates(createdDates);
+        result.setSkippedDetails(skippedDetails);
+        return result;
     }
 
     /**

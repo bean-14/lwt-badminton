@@ -28,6 +28,8 @@ import "./style/ai-auth.scss";
 import "./style/aitoolbox-light.scss";
 // 教练端“查看课程报名学生”组件与浮层（浅/深双主题，使用 --ai-* 变量）
 import "./style/coach-enroll.scss";
+// 大屏自适应：宽屏下限制工作台内容最大宽度并居中
+import "./style/adaptive.scss";
 // 导入字体图标
 import "./assets/iconfont/iconfont.js";
 import "./assets/iconfont/iconfont.css";

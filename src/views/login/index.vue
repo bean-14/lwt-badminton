@@ -202,10 +202,6 @@ onBeforeUnmount(() => {
             登录
           </el-button>
 
-          <div class="ai-demo-hint">
-            演示账号：<code>admin / admin123</code>
-          </div>
-
           <div class="ai-switch">
             还没有账号？
             <el-button text type="primary" @click="router.push('/register')">

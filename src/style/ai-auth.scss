@@ -6,6 +6,7 @@
   flex-direction: column;
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow: hidden;
   color: #e6edf7;
   background: #070b10;
@@ -55,8 +56,8 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  max-width: 1220px;
-  padding: 24px 36px;
+  max-width: 1360px;
+  padding: 22px clamp(24px, 4vw, 56px) 10px;
   margin: 0 auto;
 }
 
@@ -152,12 +153,13 @@
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(360px, 0.88fr);
-  gap: 56px;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.05fr) minmax(400px, 470px);
+  gap: clamp(36px, 5vw, 84px);
   align-items: center;
   width: 100%;
-  max-width: 1220px;
-  padding: 20px 36px 40px;
+  max-width: 1360px;
+  padding: 14px clamp(24px, 4vw, 56px) 28px;
   margin: 0 auto;
 }
 
@@ -188,10 +190,10 @@
 }
 
 .ai-hero h1 {
-  margin: 22px 0 18px;
-  font-size: clamp(34px, 4.1vw, 54px);
+  margin: clamp(18px, 2.4vh, 28px) 0 18px;
+  font-size: clamp(36px, 3.55vw, 68px);
   font-weight: 800;
-  line-height: 1.16;
+  line-height: 1.12;
   color: #f5f9ff;
   letter-spacing: -0.5px;
 }
@@ -210,9 +212,9 @@
 }
 
 .ai-hero p {
-  max-width: 540px;
+  max-width: 600px;
   margin: 0;
-  font-size: 15px;
+  font-size: clamp(14px, 1.05vw, 17px);
   line-height: 1.9;
   color: #94a3b8;
 }
@@ -221,15 +223,15 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 24px;
+  margin-top: clamp(18px, 2.6vh, 28px);
 }
 
 .ai-chip {
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  padding: 5px 11px;
-  font-size: 12px;
+  padding: 5px 12px;
+  font-size: clamp(11px, 0.78vw, 13px);
   color: #b9c6d8;
   background: rgb(148 163 184 / 6%);
   border: 1px solid rgb(148 163 184 / 14%);
@@ -257,14 +259,14 @@
 
 .ai-hero__stats {
   display: flex;
-  gap: 36px;
-  padding-top: 22px;
-  margin-top: 34px;
+  gap: clamp(24px, 3vw, 52px);
+  padding-top: clamp(16px, 2.2vh, 24px);
+  margin-top: clamp(24px, 4vh, 44px);
   border-top: 1px solid rgb(148 163 184 / 10%);
 }
 
 .ai-stat__num {
-  font-size: 25px;
+  font-size: clamp(26px, 1.8vw, 34px);
   font-weight: 800;
   line-height: 1.2;
   color: #f4f9ff;
@@ -280,7 +282,7 @@
 
 .ai-stat__label {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: clamp(11px, 0.75vw, 12.5px);
   color: #7f90a6;
 }
 
@@ -288,9 +290,9 @@
 .ai-auth__panel {
   position: relative;
   width: 100%;
-  max-width: 430px;
+  max-width: 470px;
   justify-self: end;
-  padding: 24px 26px 16px;
+  padding: clamp(22px, 2.4vw, 32px) clamp(22px, 2.2vw, 30px) 16px;
   background: linear-gradient(180deg, rgb(18 29 42 / 92%), rgb(10 16 25 / 95%));
   border: 1px solid rgb(148 163 184 / 16%);
   border-radius: 20px;
@@ -359,31 +361,31 @@
 
 .ai-auth__panel h2 {
   margin: 0;
-  font-size: 23px;
+  font-size: clamp(23px, 1.6vw, 28px);
   font-weight: 800;
   color: #f4f9ff;
   letter-spacing: 0.2px;
 }
 
 .ai-panel__hint {
-  margin: 6px 0 18px;
-  font-size: 12px;
+  margin: 7px 0 clamp(16px, 2vh, 22px);
+  font-size: clamp(12px, 0.82vw, 13.5px);
   line-height: 1.6;
   color: #7f90a6;
 }
 
 .ai-auth__panel .el-form-item {
-  margin-bottom: 16px;
+  margin-bottom: clamp(14px, 1.8vh, 18px);
 }
 
 .ai-auth__panel .el-input__wrapper {
-  min-height: 42px;
+  min-height: 44px;
   background-color: rgb(148 163 184 / 7%) !important;
   border-radius: 11px !important;
 }
 
 .ai-auth__panel .el-input__inner {
-  height: 40px;
+  height: 42px;
   font-size: 14px;
 }
 
@@ -394,9 +396,9 @@
 
 .ai-login-btn {
   width: 100%;
-  height: 44px;
+  height: 46px;
   margin-top: 6px;
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 600;
   letter-spacing: 0.5px;
   border-radius: 11px !important;
@@ -437,7 +439,7 @@
 }
 
 .ai-auth__panel .ai-switch {
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 13px;
   color: #94a3b8;
   text-align: center;
@@ -445,22 +447,6 @@
 
 .ai-auth__panel .ai-switch .el-button {
   font-size: 13px;
-}
-
-.ai-demo-hint {
-  margin-top: 10px;
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: 11px;
-  color: #64748b;
-  text-align: center;
-}
-
-.ai-demo-hint code {
-  padding: 1px 6px;
-  color: #9fd8ff;
-  background: rgb(59 158 255 / 10%);
-  border: 1px solid rgb(59 158 255 / 16%);
-  border-radius: 4px;
 }
 
 .ai-auth__foot {
@@ -471,7 +457,7 @@
   gap: 6px;
   align-items: center;
   justify-content: center;
-  padding: 0 20px 22px;
+  padding: 10px 20px 20px;
   font-size: 11px;
   color: #5f7086;
 }
@@ -486,8 +472,8 @@
 
 /* 注册页：同款壳 + 更宽面板 */
 .ai-auth__panel--register {
-  max-width: 470px;
-  padding-top: 22px;
+  max-width: 500px;
+  padding-top: 24px;
 }
 
 .ai-auth__panel--register .ai-form-grid {
@@ -519,32 +505,51 @@
 }
 
 /* 响应式 */
-@media (max-width: 1020px) {
+/* 超大屏：加宽内容与字号，避免内容缩在中间显得空 */
+@media (min-width: 1700px) {
+  .ai-auth__nav,
+  .ai-auth__main {
+    max-width: 1520px;
+  }
+
+  .ai-hero p {
+    max-width: 640px;
+  }
+}
+
+/* 平板竖屏 / 小屏笔记本：单列，Hero 在上、登录面板居中 */
+@media (max-width: 1000px) {
   .ai-auth__nav {
-    padding: 20px 24px;
+    padding: 18px 24px 8px;
   }
 
   .ai-auth__main {
     grid-template-columns: 1fr;
-    gap: 26px;
-    padding: 8px 24px 32px;
+    gap: 22px;
+    padding: 6px 24px 24px;
   }
 
   .ai-navlinks {
     display: none;
   }
 
+  .ai-hero {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
   .ai-hero h1 {
-    margin-top: 18px;
-    font-size: clamp(30px, 6vw, 42px);
+    margin-top: 16px;
+    font-size: clamp(32px, 5.2vw, 44px);
   }
 
   .ai-hero__stats {
-    margin-top: 24px;
+    margin-top: 22px;
   }
 
   .ai-auth__panel {
-    max-width: 460px;
+    max-width: 480px;
     margin: 0 auto;
     justify-self: center;
   }
@@ -571,7 +576,7 @@
 
   .ai-auth__main {
     gap: 18px;
-    padding: 6px 14px 24px;
+    padding: 6px 14px 20px;
   }
 
   .ai-hero__badge {
@@ -611,7 +616,52 @@
   }
 
   .ai-auth__foot {
-    padding-bottom: 14px;
+    padding: 8px 16px 14px;
     font-size: 10px;
+  }
+}
+
+/* 常见 720p / 768p 笔记本（高度较矮）：压缩上下留白与字号，保证整屏放得下、且垂直居中 */
+@media (min-width: 1001px) and (max-height: 790px) {
+  .ai-auth__nav {
+    padding-top: 13px;
+    padding-bottom: 4px;
+  }
+
+  .ai-auth__main {
+    padding-top: 4px;
+    padding-bottom: 8px;
+  }
+
+  .ai-hero h1 {
+    margin: 14px 0 10px;
+    font-size: clamp(32px, 3vw, 48px);
+  }
+
+  .ai-hero p {
+    font-size: 14px;
+    line-height: 1.72;
+  }
+
+  .ai-hero__chips {
+    margin-top: 14px;
+  }
+
+  .ai-hero__stats {
+    padding-top: 14px;
+    margin-top: 18px;
+  }
+
+  .ai-auth__panel {
+    padding-top: 20px;
+  }
+
+  .ai-auth__panel .el-form-item {
+    margin-bottom: 13px;
+  }
+
+  .ai-auth__foot {
+    padding-top: 4px;
+    padding-bottom: 10px;
   }
 }

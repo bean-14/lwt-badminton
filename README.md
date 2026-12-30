@@ -268,6 +268,22 @@ node scripts/ui-mobile-smoke.mjs
 - **验证**：JUnit 37（新增 `CoachScheduleBatchServiceTest` 8）；`scripts/coach-repeat-smoke.mjs` **26/26**；`role-web-smoke` **48/48**（+6 弹窗只读检查）；`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；手测（演示馆一周 → 6 成功/1 跳过“场地已被占用”；继续添加一周 → 7/0；深色/390/模板记忆/列表刷新）；截图 `review/coach-repeat-2026-12-30/`；说明 `review/coach-repeat-2026-12-30.md`。
 - **已知小项**：范围不含“每周几/仅工作日/自然月”；默认场地为启用列表第一个（当前 Court 1），模板仅本地保存；无批量撤销/删除。演示日期续期见 `sql/seed-role-web-refresh-2026-12-30.sql`（固定日期种子跨天会陈旧）。
 
+### 4.10 登录页 / 工作台宽屏自适应 + 删除登录页“演示账号”栏（2026-12-30）
+
+- **删除演示账号栏**：`src/views/login/index.vue` 移除 `.ai-demo-hint`（“演示账号：admin / admin123”）；`src/style/ai-auth.scss` 与 `src/style/aitoolbox-light.scss` 删除相关规则。演示账号仍记录在文档中，登录页不再显示。
+- **登录/注册页**（`src/style/ai-auth.scss`）：
+  - 结构：`.ai-auth` 纵向 flex（`min-height:100dvh`）→ `.ai-auth__nav` → `.ai-auth__main { flex: 1 }` → 页脚贴底；主区内容在导航与页脚间**垂直居中**（改前贴顶、1920×1080 底部空 457px）；
+  - 流式容器：`max-width:1360px`（≥1700 → 1520px），内边距 `clamp(24px,4vw,56px)`；网格 `minmax(0,1.05fr) minmax(400px,470px)`、`gap:clamp(36px,5vw,84px)`；
+  - 流式字号：Hero 标题 `clamp(36px,3.55vw,68px)`（1920=68 / 1440=51 / 1366=41 / 1024=32）；正文 `clamp(14px,1.05vw,17px)`、max 600；面板 max **470**、padding `clamp(22px,2.4vw,32px)`、输入 44 / 登录按钮 46、标题 `clamp(23px,1.6vw,28px)`；chips/stats 间距与字号随视口放大；
+  - 矮屏 `@media (min-width:1001px) and (max-height:790px)`：收紧留白、标题 `clamp(32px,3vw,48px)`、正文 14、表单项间距 13，1366×768 / 1280×720 / 1024×768 整屏无滚动并居中；
+  - 平板 ≤1000：单列；Hero 720 居中、面板 480 居中、隐藏主导航链接；手机 ≤600：保持紧凑（28px 标题、隐藏 chips/stats、面板全宽）；注册页同壳（面板 max 500）。
+- **角色工作台宽屏**（新增 `src/style/adaptive.scss`，`src/main.ts` 引入）：
+  - `.app-main .main-content.<class>`（及 `app-main-nofixed-header`）为 `coach-schedules / coach-bookings / student-bookings / student-history / student-schedules / slots-page` 设 `margin-left/right:auto`，解决固定 1100–1200px 页面在大屏贴左、右侧大片空白（教练排课 1920：改前 x=234/w=1150、右空 536 → 改后 x=405/w=1320 居中、左右各 195）；
+  - `@media (min-width:1600px)`：`coach-schedules`/`student-schedules` → 1320；`coach-bookings`/`student-bookings`/`student-history`/`slots-page` → 1240；≤1440 仅居中不改宽度；管理端数据看板/列表保持全宽（1920 内容 1662、图表正常）。
+- **实测**：1920×1080 登录面板中心 544≈屏中心 540、内容 1520；1440 面板中心 453.5、内容 1360；1366 面板中心 393.5、无滚动；768 单列面板 x=144/w=480；390×844 `docW=390` 无滚动；390×667 仅纵向滚动；学生“我的预约”1920 宽 1240 居中。
+- **验证**：`scripts/ui-adaptive-smoke.mjs` **20/20**；`role-web-smoke` 48/48、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；ESLint 0 warning、typecheck、build（3.75 MB）通过；无后端/数据改动。截图 `review/ui-adaptive-2026-12-30/`（20 张）；说明 `review/ui-adaptive-2026-12-30.md`。
+- **取舍**：登录页为“整屏居中 + 放大”，未增添营销模块；数据密集管理端保持全宽；>1920 登录封顶 1520、角色页封顶 1320/1240。
+
 ## 5. 鉴权与会话
 
 - 登录有效期 **24 小时**（与后端 JWT / Redis 会话一致）。登录响应返回 `{ token, userId, userType, permissions }`；token 保存在 `authorized-token` Cookie（JS 可读），`user-info` localStorage 只存 `userId/userType/nickname/roles/permissions/avatarUrl/expires`。

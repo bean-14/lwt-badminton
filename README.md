@@ -321,6 +321,18 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **取舍**：范围是“起始日起连续 N 天”（1/7/30），不做“每周几/仅工作日/自然月”；默认场地为启用列表第一个（当前 Court 1），时间 20:00–22:00 可改并记忆；模板只存 localStorage；无批量撤销/批量删除（创建的是普通排课，可单独启停/删除）。
 - **提交**：`develop`（弹窗/接口/样式/文档）与 `master`（接口/服务/DTO/VO/JUnit/冒烟/日期续期/截图/文档）。
 
+### 2026-12-30 登录页 / 工作台宽屏自适应 + 删除登录页“演示账号”栏
+
+- **删除**：登录页不再显示“演示账号：admin / admin123”那一栏（login 模板 + `ai-auth.scss` + 浅色主题 `aitoolbox-light.scss` 的 `.ai-demo-hint` 规则全部移除；账号仍见 README/验收文档）。
+- **登录/注册页自适应**（`ai-auth.scss`）：整屏纵向 flex（导航 → `main: flex:1` → 页脚贴底），内容在导航与页脚间**垂直居中**；容器最大宽 1360（≥1700 时 1520），Hero 标题 `clamp(36px, 3.55vw, 68px)`、正文 `clamp(14px, 1.05vw, 17px)`、面板最大 470、输入框 44/按钮 46、内边距流式；≥1001 且高 ≤790 的矮屏自动压缩标题/留白，≤1000 单列（Hero 720 居中 + 面板 480 居中），≤600 保持手机紧凑布局；注册页同壳（面板 500）。
+  - 实测：1920×1080 改前内容贴顶、底部空 457px、标题 54/面板 430 → 改后内容垂直居中（面板中心 544≈屏中心 540）、标题 **68px**、面板 **470px**、内容 **1520px**；1440×900 标题 51/内容 1360；1366×768 标题 41 整屏无滚动；1280×720、1024×768、768×1024 均整屏放得下且居中；390×844 无溢出、无纵向滚动；390×667 允许纵向滚动无横向溢出。
+- **角色工作台宽屏居中/加宽**（新增 `src/style/adaptive.scss`，`main.ts` 引入）：`coach-schedules / coach-bookings / student-bookings / student-history / student-schedules / slots-page` 加 `margin-left/right:auto`；≥1600 时排课页 1320、其余 1240（1440 仍 1150/1100/1200，仅居中；≤768 页面自身规则不变）。**管理端数据看板等保持全宽**（图表/表格不误收窄）。
+  - 实测：教练排课 1920 改前 `x=234, w=1150`、右侧空 536px → 改后 `x=405, w=1320` 居中（左右留白各 195）、卡片 1234；学生我的预约 1920 宽 1240 居中；数据看板 1920 保持全宽 1662、4 图表正常；1600/1440/1366 排课页均居中无溢出。
+- **新增验证** `scripts/ui-adaptive-smoke.mjs` **20/20**（8 个登录尺寸、1920/1440/1366/768 关键值、注册 3 尺寸、教练排课/学生预约/管理看板 1920、390 回归、控制台 0 报错）；回归：`role-web-smoke` **48/48**、`ui-smoke` **62/62**、`ui-mobile-smoke` **76/76**；ESLint/typecheck/build（3.75 MB）通过；无后端/数据库改动（JUnit 仍 37，演示数据不变）。
+- **截图 / 说明**：`review/ui-adaptive-2026-12-30/`（20 张：登录 9 尺寸、注册 3 尺寸、教练排课 4 宽、学生 3 页、管理看板）；`review/ui-adaptive-2026-12-30.md`。
+- **取舍**：登录页走“整屏居中 + 流式放大”，未额外堆营销模块；数据密集的管理端保持全宽；>1920 的登录封顶 1520、角色页封顶 1320/1240 并居中。
+- **提交**：`develop`（登录/注册自适应、删除演示账号栏、`adaptive.scss`、README）与 `master`（自适应冒烟、截图、文档、TODO）。
+
 ## 测试 / 验证
 
 仓库提供多种可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：
@@ -380,9 +392,10 @@ $env:LWT_UI_URL = 'http://127.0.0.1:8849'
 $env:LWT_CDP_URL = 'http://127.0.0.1:9294'
 node scripts/role-web-smoke.mjs    # 48 项：学生 5 页 + 教练 3 页（卡片/弹窗/筛选/新增表单/时段班课/统计 + 报名学生 hover/省略/详情 + 重复添加弹窗 6 项）
 node scripts/coach-repeat-smoke.mjs # 26 项：重复添加 day/week/month、冲突跳过、参数校验、权限、清理（测试排课自动删除）
+node scripts/ui-adaptive-smoke.mjs  # 20 项：登录/注册 8 尺寸自适应、1920 标题/面板/内容宽、角色页居中、管理看板全宽、390 回归
 ```
 
-最近一次运行结果（2026-12-30，最终演示数据 64 completed / 24 班课 + 角色演示数据 + 日期续期）：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟 **62/62 通过**（含 24h 令牌、WS、看板四图表、趋势按周/按月/按季切换、两个导出按钮、上课历史 6 项、学生时段班课等、用户管理/充值/通知/权限/头像等）；移动冒烟 **76/76 通过**（390×844，含趋势三选项、导出按钮、上课历史、学生时段班课、教练/学生页面卡片）；角色页面冒烟 **48/48 通过**（含报名学生 9 项 + 重复添加 6 项）；新接口冒烟：**报名学生 24/24**、**重复添加时段 26/26**；360px 小屏审计：核心页面均 `docW=360`、卡片不溢出。**导出冒烟 28/28**、**趋势接口冒烟 45/45**、**上课历史接口冒烟 37/37**、JUnit **37 项**（ClassReportExcelWriter 9 + ClassHistory 7 + CoachEnrollment 5 + CoachScheduleBatch 8 + OssClientLoad 1 + PermissionCatalog 2 + JwtUtils 4 + PageHelperTest 1）；无头 Edge 实际下载两个导出 + Web 三粒度切换 + 上课历史搜索 + 角色页面交互（报名学生 hover/详情、重复添加弹窗）+ openpyxl 核对通过；详见 `review/export-2026-12-29.md`、`review/trend-2026-12-29.md`、`review/class-history-2026-12-29.md`、`review/test-data-2026-12-29.md`、`review/role-web-2026-12-29.md`、`review/coach-enroll-2026-12-29.md`、`review/coach-repeat-2026-12-30.md`、`review/mobile-adaptation-2026-12-28.md`。
+最近一次运行结果（2026-12-30，最终演示数据 64 completed / 24 班课 + 角色演示数据 + 日期续期）：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟 **62/62 通过**（含 24h 令牌、WS、看板四图表、趋势按周/按月/按季切换、两个导出按钮、上课历史 6 项、学生时段班课等、用户管理/充值/通知/权限/头像等）；移动冒烟 **76/76 通过**（390×844，含趋势三选项、导出按钮、上课历史、学生时段班课、教练/学生页面卡片）；角色页面冒烟 **48/48 通过**（含报名学生 9 项 + 重复添加 6 项）；**宽屏自适应冒烟 20/20**（登录/注册 8 尺寸、1920 标题 68/面板 470/内容 1520、教练排课 1920 居中 1320、学生预约 1240 居中、管理看板全宽、390 回归）；新接口冒烟：**报名学生 24/24**、**重复添加时段 26/26**；360px 小屏审计：核心页面均 `docW=360`、卡片不溢出。**导出冒烟 28/28**、**趋势接口冒烟 45/45**、**上课历史接口冒烟 37/37**、JUnit **37 项**（ClassReportExcelWriter 9 + ClassHistory 7 + CoachEnrollment 5 + CoachScheduleBatch 8 + OssClientLoad 1 + PermissionCatalog 2 + JwtUtils 4 + PageHelperTest 1）；无头 Edge 实际下载两个导出 + Web 三粒度切换 + 上课历史搜索 + 角色页面交互（报名学生 hover/详情、重复添加弹窗）+ openpyxl 核对通过；详见 `review/export-2026-12-29.md`、`review/trend-2026-12-29.md`、`review/class-history-2026-12-29.md`、`review/test-data-2026-12-29.md`、`review/role-web-2026-12-29.md`、`review/coach-enroll-2026-12-29.md`、`review/coach-repeat-2026-12-30.md`、`review/ui-adaptive-2026-12-30.md`、`review/mobile-adaptation-2026-12-28.md`。
 
 > 2026-12-28 补充：课时充值/欢迎页的全量数据改用 `fetchAllPages`（每页 100 循环），修复后端 pageSize 上限 100 后的 `pageSize 不能超过 100`；开发 checker 关闭 `vueTsc`（保留 `typescript`/eslint），避免 vue-tsc 2.0.29 watch 模式的 `[vue-tsc] __VLS_* 冲突` 误报，SFC 类型检查使用 `pnpm typecheck`。详见 `review/fix-vuetsc-pagesize-2026-12-28.md`。
 

@@ -291,3 +291,9 @@
 - [x] 冒烟：新增 `scripts/coach-repeat-smoke.mjs` **26/26**（day/week/month、同天重复跳过、本人冲突 6/1、场地占用 6/1、400/401/403、清理校验）；`role-web-smoke` **48/48**（+6 重复添加弹窗只读项）；`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；手工提交演示馆一周 6/1、继续一周 7/0、深色/390/模板记忆通过；截图 `review/coach-repeat-2026-12-30/`（7 张）；说明 `review/coach-repeat-2026-12-30.md`；`API.md` §3.1.1
 - [x] 演示日期续期 `sql/seed-role-web-refresh-2026-12-30.sql`（清过期 no_confirm；+2027-01-05 黄教练/student1 pending；+2027-01-06 林教练；student1 可预约 9、黄教练 3；schedules 128；备份 `%TEMP%\lwt-booking-before-refresh-seed.sql`）
 - [ ] 可选：按周几/仅工作日/自然月重复；多模板管理（当前仅记住上次模板）；批量撤销/删除；公共节假日跳过
+
+### 2026-12-30：登录页 / 工作台宽屏自适应 + 删除“演示账号”栏
+- [x] 登录页删除“演示账号：admin / admin123”栏（模板 + `ai-auth.scss` + 浅色 `.ai-demo-hint` 规则）；登录/注册页改整屏纵向居中（导航→main flex:1→页脚贴底）、容器 1360/≥1700 1520、标题 `clamp(36px,3.55vw,68px)`、面板 470、流式间距；矮屏（高≤790）压缩，≤1000 单列，≤600 手机紧凑布局
+- [x] 角色工作台宽屏：新增 `src/style/adaptive.scss`，`coach-schedules`/`coach-bookings`/`student-bookings`/`student-history`/`student-schedules`/`slots-page` 水平居中；≥1600 排课页 1320、其余 1240；管理端数据看板保持全宽
+- [x] 验证：新增 `scripts/ui-adaptive-smoke.mjs` **20/20**；`role-web-smoke` 48/48、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；ESLint/typecheck/build 通过；无后端/数据改动（JUnit 37 不变）；截图 20 张 `review/ui-adaptive-2026-12-30/`；说明 `review/ui-adaptive-2026-12-30.md`
+- [ ] 可选：登录页底部加特性条/预览卡让 1920 更“满”；管理端非数据页（表单类）如也需限宽可追加；超宽 4K 的更多档位微调

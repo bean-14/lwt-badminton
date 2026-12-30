@@ -4,6 +4,8 @@ import type {
   CoachScheduleStudents,
   PageQuery,
   PageResult,
+  ScheduleBatchRange,
+  ScheduleBatchResult,
   ScheduleVO,
   Venue
 } from "./types";
@@ -12,6 +14,9 @@ export type {
   BookingVO,
   CoachEnrollmentStudent,
   CoachScheduleStudents,
+  ScheduleBatchRange,
+  ScheduleBatchResult,
+  ScheduleBatchSkipped,
   ScheduleVO,
   Venue
 } from "./types";
@@ -31,6 +36,23 @@ export const addScheduleApi = (data: {
   endTime: string;
 }) => {
   return http.request<null>("post", "/coach/schedule", { data });
+};
+
+/**
+ * 重复添加时段（教练端排课管理“重复添加”）：
+ * 模板 = 场地 + 开始/结束时间；从 startDate 起连续添加 range=day(1 天)/week(7 天)/month(30 天)。
+ * 逐日按单条排课规则校验；冲突/已过期日期跳过并返回原因（部分成功）。
+ */
+export const addSchedulesBatchApi = (data: {
+  venueId: number;
+  startDate: string;
+  startTime: string;
+  endTime: string;
+  range: ScheduleBatchRange;
+}) => {
+  return http.request<ScheduleBatchResult>("post", "/coach/schedule/batch", {
+    data
+  });
 };
 
 /** 查看我的排课（分页，PageHelper） */

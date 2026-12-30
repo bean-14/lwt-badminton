@@ -252,6 +252,22 @@ node scripts/ui-mobile-smoke.mjs
 - **验证**：`role-web-smoke` **42/42**（+9 项报名学生：真实鼠标 hover 前五、省略行、点击详情、6 位完整名单、字段、筛选、搜索；预约列表 10 张/共 11 条/待确认 6）；新增 `scripts/coach-enroll-smoke.mjs` **24/24**（接口/排序/字段/去重/历史/403/404/401）；`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；JUnit 29；390 排课/详情 `docW=390`；浅/深色与错误态实测。截图 `review/coach-enroll-2026-12-29/`；说明 `review/coach-enroll-2026-12-29.md`。
 - **已知小项**：隐藏详情路由下侧边栏“排课管理”/面包屑不高亮（页内返回按钮可用）；详情页只读，无导出/联系学生；仅教练本人可看。
 
+### 4.9 教练端“重复添加时段”（模板 + 一键一天 / 一周 / 一个月，2026-12-30）
+
+- **入口**：排课管理工具栏“重复添加”（`Calendar` 图标，位于“新增排课”左侧）；打开时收起内联新增表单。
+- **组件** `src/views/coach/schedules/components/BatchAddDialog.vue`：
+  - 时段模板：场地 + 开始/结束时间；默认 **20:00–22:00**；快捷模板：晚间训练 20:00–22:00 / 上午训练 09:00–11:00 / 下午训练 14:00–16:00；单个 `el-form` 校验（场地、时间必填，结束>开始，起始日期≥今天）；
+  - 起始日期默认明天（`disabled-date` 禁用过去）；三张范围卡：**一天（1 天）/ 一周（7 天）/ 一个月（30 天）**，实时显示日期区间；
+  - 添加预览：`从 X 起，连续 N 天（至 Y），每天在「场地」添加 HH:mm–HH:mm，共 N 个时段` + 冲突跳过说明；
+  - 提交“一键添加 N 个时段” → `addSchedulesBatchApi`（`POST /coach/schedule/batch`）；结果面板：`已添加 X 个时段，跳过 Y 个`、新增日期 chips、跳过日期+原因、created=0 提示；**继续添加**（起始日自动变为上段结束日+1）/ **完成**；
+  - **模板记忆**：成功提交后写入 localStorage（`lwt-coach-schedule-template-v1`，字段 venueId/startTime/endTime/range），下次打开自动带出并校验场地；提示“已载入上次模板，修改后会自动记住”；
+  - 浅/深主题（`--ai-*` 变量）；≤720px 单列、弹窗宽度自适应、内容可滚动（`.batch-dialog` 规则在 `src/style/coach-enroll.scss`）。
+- **排课管理接入** `src/views/coach/schedules/index.vue`：`showBatchDialog`；`@success="handleBatchSuccess"` → 清空 `queryDate`、`pageNum=1`、重查列表；表头说明更新。
+- **API/类型** `src/api/coach.ts`：`addSchedulesBatchApi({venueId,startDate,startTime,endTime,range})` → `ScheduleBatchResult`；`src/api/types.ts`：`ScheduleBatchRange = "day" | "week" | "month"`、`ScheduleBatchResult`、`ScheduleBatchSkipped`。后端见仓库根 `API.md` §3.1.1。
+- **口径**：范围 = 起始日起连续 N 个日历日（含起始日）；逐日按单条排课同一套规则校验（过去/同教练冲突/场地占用/启用状态）；业务校验失败日期跳过并列出原因，其余创建成功（部分成功；事务仅对非业务异常整体回滚）；一次最多 30 天；同日同模板重复添加会因“已有排课冲突”跳过；创建的是普通排课（可启停/删除/查看报名学生/被预约）。
+- **验证**：JUnit 37（新增 `CoachScheduleBatchServiceTest` 8）；`scripts/coach-repeat-smoke.mjs` **26/26**；`role-web-smoke` **48/48**（+6 弹窗只读检查）；`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；手测（演示馆一周 → 6 成功/1 跳过“场地已被占用”；继续添加一周 → 7/0；深色/390/模板记忆/列表刷新）；截图 `review/coach-repeat-2026-12-30/`；说明 `review/coach-repeat-2026-12-30.md`。
+- **已知小项**：范围不含“每周几/仅工作日/自然月”；默认场地为启用列表第一个（当前 Court 1），模板仅本地保存；无批量撤销/删除。演示日期续期见 `sql/seed-role-web-refresh-2026-12-30.sql`（固定日期种子跨天会陈旧）。
+
 ## 5. 鉴权与会话
 
 - 登录有效期 **24 小时**（与后端 JWT / Redis 会话一致）。登录响应返回 `{ token, userId, userType, permissions }`；token 保存在 `authorized-token` Cookie（JS 可读），`user-info` localStorage 只存 `userId/userType/nickname/roles/permissions/avatarUrl/expires`。

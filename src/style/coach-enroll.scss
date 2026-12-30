@@ -440,3 +440,45 @@ html:not(.dark) .enroll-pop__state--error {
     display: none;
   }
 }
+
+/* 重复添加时段对话框（全局宽度 / 移动端适配；内容样式在组件 scoped 中） */
+.el-dialog.batch-dialog {
+  max-width: calc(100vw - 16px);
+  border-radius: 18px;
+}
+
+.el-dialog.batch-dialog .el-dialog__header {
+  padding: 18px 22px 12px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--ai-border);
+}
+
+.el-dialog.batch-dialog .el-dialog__body {
+  padding: 16px 22px 8px;
+}
+
+.el-dialog.batch-dialog .el-dialog__footer {
+  padding: 10px 22px 16px;
+}
+
+@media (max-width: 720px) {
+  .el-dialog.batch-dialog {
+    width: calc(100vw - 16px) !important;
+    margin-top: 4vh !important;
+    margin-bottom: 4vh !important;
+  }
+
+  .el-dialog.batch-dialog .el-dialog__header {
+    padding: 14px 14px 10px;
+  }
+
+  .el-dialog.batch-dialog .el-dialog__body {
+    max-height: 68vh;
+    padding: 12px 14px 6px;
+    overflow-y: auto;
+  }
+
+  .el-dialog.batch-dialog .el-dialog__footer {
+    padding: 8px 14px 12px;
+  }
+}

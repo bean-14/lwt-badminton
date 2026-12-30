@@ -22,15 +22,20 @@
             >重置</el-button
           >
         </div>
-        <el-button
-          v-if="canManageSchedule"
-          :type="showAddForm ? 'info' : 'primary'"
-          round
-          @click="toggleAddForm"
-        >
-          <template #icon><Plus /></template>
-          {{ showAddForm ? "收起" : "新增排课" }}
-        </el-button>
+        <div v-if="canManageSchedule" class="flex flex-wrap items-center gap-2">
+          <el-button round @click="openBatchDialog">
+            <template #icon><Calendar /></template>
+            重复添加
+          </el-button>
+          <el-button
+            :type="showAddForm ? 'info' : 'primary'"
+            round
+            @click="toggleAddForm"
+          >
+            <template #icon><Plus /></template>
+            {{ showAddForm ? "收起" : "新增排课" }}
+          </el-button>
+        </div>
       </div>
 
       <!-- 新增排课表单（卡片内联，仿小程序） -->
@@ -116,7 +121,8 @@
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-semibold">我的排课</span>
             <span class="text-xs text-gray-400">
-              启用开关控制学生是否可预约 · 已约人数随预约变化
+              启用开关控制学生是否可预约 · 已约人数随预约变化 ·
+              支持一键重复添加一天 / 一周 / 一个月
             </span>
           </div>
           <span class="text-sm text-gray-500">
@@ -220,13 +226,27 @@
         />
       </div>
     </el-card>
+
+    <!-- 重复添加时段：设定 20:00–22:00 等模板，一键铺到一天 / 一周 / 一个月 -->
+    <BatchAddDialog
+      v-model="showBatchDialog"
+      :venues="venueList"
+      @success="handleBatchSuccess"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Delete, Location, Plus, Refresh, User } from "@element-plus/icons-vue";
+import {
+  Calendar,
+  Delete,
+  Location,
+  Plus,
+  Refresh,
+  User
+} from "@element-plus/icons-vue";
 import {
   addScheduleApi,
   getMySchedulesApi,
@@ -241,6 +261,7 @@ import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
 import { emitter } from "@/utils/mitt";
 import { hasPerms } from "@/utils/auth";
 import ScheduleEnrollPreview from "@/components/ScheduleEnrollPreview/index.vue";
+import BatchAddDialog from "./components/BatchAddDialog.vue";
 
 defineOptions({ name: "CoachSchedules" });
 
@@ -256,6 +277,7 @@ const pageNum = ref(1);
 const pageSize = ref(10);
 const queryDate = ref("");
 const showAddForm = ref(false);
+const showBatchDialog = ref(false);
 const submitLoading = ref(false);
 const togglingId = ref<number | null>(null);
 const deletingId = ref<number | null>(null);
@@ -294,6 +316,18 @@ function weekdayOf(date?: string | null) {
 
 function disabledDate(time: Date) {
   return time < new Date(new Date().toDateString());
+}
+
+function openBatchDialog() {
+  showAddForm.value = false;
+  showBatchDialog.value = true;
+}
+
+/** 重复添加成功（弹窗内展示结果）：回到第一页、清空日期筛选并刷新排课列表 */
+async function handleBatchSuccess() {
+  queryDate.value = "";
+  pageNum.value = 1;
+  await fetchSchedules();
 }
 
 async function fetchSchedules() {

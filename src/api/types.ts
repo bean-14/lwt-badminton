@@ -88,6 +88,32 @@ export type CoachScheduleStudents = {
   students: CoachEnrollmentStudent[];
 };
 
+/** 教练端“重复添加时段”范围：一天 / 一周（连续 7 天）/ 一个月（连续 30 天） */
+export type ScheduleBatchRange = "day" | "week" | "month";
+
+/** 重复添加中被跳过的日期及原因（已有排课冲突 / 场地被占用 / 时段已过等） */
+export type ScheduleBatchSkipped = {
+  date: string;
+  reason: string;
+};
+
+/** 教练端“重复添加时段”结果（逐日校验，可部分成功） */
+export type ScheduleBatchResult = {
+  range: ScheduleBatchRange;
+  days: number;
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  venueId: number;
+  venueName?: string | null;
+  requested: number;
+  created: number;
+  skipped: number;
+  createdDates: string[];
+  skippedDetails: ScheduleBatchSkipped[];
+};
+
 /** 预约记录 VO（学生端/教练端共用） */
 export type BookingVO = {
   id: number;

@@ -30,6 +30,8 @@ import "./style/aitoolbox-light.scss";
 import "./style/coach-enroll.scss";
 // 大屏自适应：宽屏下限制工作台内容最大宽度并居中
 import "./style/adaptive.scss";
+// 教练课后评语：评语编辑对话框全局宽度 / 移动端规则
+import "./style/coach-comment.scss";
 // 导入字体图标
 import "./assets/iconfont/iconfont.js";
 import "./assets/iconfont/iconfont.css";

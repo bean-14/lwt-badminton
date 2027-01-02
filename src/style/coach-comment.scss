@@ -1,0 +1,45 @@
+/**
+ * 教练课后评语（2027-01-02）：评语编辑对话框全局宽度 / 移动端规则。
+ * 对话框 teleported 到 body，因此外层 .el-dialog.comment-dialog 放全局；
+ * 内容样式在 CommentEditorDialog.vue scoped 中；页面样式在各页面 scoped 中。
+ */
+.el-dialog.comment-dialog {
+  max-width: calc(100vw - 16px);
+  border-radius: 18px;
+}
+
+.el-dialog.comment-dialog .el-dialog__header {
+  padding: 18px 22px 12px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--ai-border);
+}
+
+.el-dialog.comment-dialog .el-dialog__body {
+  padding: 14px 22px 6px;
+}
+
+.el-dialog.comment-dialog .el-dialog__footer {
+  padding: 10px 22px 16px;
+}
+
+@media (max-width: 720px) {
+  .el-dialog.comment-dialog {
+    width: calc(100vw - 16px) !important;
+    margin-top: 4vh !important;
+    margin-bottom: 4vh !important;
+  }
+
+  .el-dialog.comment-dialog .el-dialog__header {
+    padding: 14px 14px 10px;
+  }
+
+  .el-dialog.comment-dialog .el-dialog__body {
+    max-height: 68vh;
+    padding: 12px 14px 6px;
+    overflow-y: auto;
+  }
+
+  .el-dialog.comment-dialog .el-dialog__footer {
+    padding: 8px 14px 12px;
+  }
+}

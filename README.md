@@ -284,6 +284,19 @@ node scripts/ui-mobile-smoke.mjs
 - **验证**：`scripts/ui-adaptive-smoke.mjs` **20/20**；`role-web-smoke` 48/48、`ui-smoke` 62/62、`ui-mobile-smoke` 76/76；ESLint 0 warning、typecheck、build（3.75 MB）通过；无后端/数据改动。截图 `review/ui-adaptive-2026-12-30/`（20 张）；说明 `review/ui-adaptive-2026-12-30.md`。
 - **取舍**：登录页为“整屏居中 + 放大”，未增添营销模块；数据密集管理端保持全宽；>1920 登录封顶 1520、角色页封顶 1320/1240。
 
+### 4.11 教练课后评语：教练撰写 / 学生查看（2027-01-02）
+
+- **路由/菜单**：教练端 `/coach/comments`「课堂评语」（`CoachComments`）、学生端 `/student/comments`「课堂评语」（`StudentComments`）；`src/router/modules/coach.ts` / `student.ts`。
+- **类型 / API**：`src/api/types.ts`：`BookingVO` 增加只读评语字段（`commentId/commentRating/commentContent/commentTags/commentTime`）、`CourseComment`、`CoachCommentTask`、`CoachCommentSummary`；`coach.ts`：`getCommentTasksApi`（status=all/pending/done、keyword、分页）、`getCommentSummaryApi`、`saveCourseCommentApi`（PUT `/coach/comments` upsert）、`deleteCourseCommentApi`；`student.ts`：`getStudentCommentsApi`。
+- **教练端课堂评语页** `src/views/coach/comments/index.vue`：hero 统计（已完成课次 / 已写评语 / 待写评语 / 平均评分）；标签页（全部/待写/已写，带计数）+ 搜索学生昵称/用户名 + 刷新；任务卡（待写优先；已写展示星级/标签/正文/更新时间；`写评语` / `修改评语` / `撤回`）；分页；撤回前 `ElMessageBox` 确认（含“再想想”）；空状态区分全部/待写/已写/搜索；`getFallbackPageNum(current, len, total, size)` 回退。
+- **编辑器** `src/views/coach/comments/components/CommentEditorDialog.vue`：1~5 星（默认 5 星；`不评分` → null）、6 个固定标签多选（最多 5）、正文必填 1~500 字（`show-word-limit`；空内容显示 `.comment-error` 不关闭）、3 个快捷句（鼓励进步/技术要点/课后建议；追加可编辑、重复提示、超 500 拦截）；`保存评语`/`保存修改`；保存成功 `saved` + 关闭，父级刷新；`data-testid` 用类 `.comment-dialog/.comment-save/.comment-tag/.comment-star` 等。
+- **预约列表接入** `src/views/coach/bookings/index.vue`：已完成卡片 `.cb-comment` 内嵌评语块（已写：星级/标签/正文/评语时间；待写：提示）；`.cb-actions` 对 completed 显示“写评语/修改评语”（`hasPerms("coach:comment:manage")`）；打开共用 `CommentEditorDialog`，保存后刷新列表；原有待确认/请假操作不变。
+- **学生端课堂评语页** `src/views/student/comments/index.vue`：hero 统计（收到评语 / 平均评分 / 评语教练 / 最近评语日期）、按教练胶囊筛选（全部教练 + 各教练计数）、评语卡（教练头像/姓名、日期/时间/场地、5 星刻度、标签、引用正文、评语时间、已完成课程）；用 `fetchAllPages(getStudentCommentsApi)` 拉全后本地统计/筛选/分页；空状态“去上课历史”。
+- **学生其他页面**：`student/history/index.vue` 每条已完成记录内嵌 `.record-comment`（星级/标签/正文/教练+时间 + “查看全部课堂评语”链接；未写提示）；`student/bookings/index.vue` 已完成且 `commentId` 的卡片显示“查看评语”→ `/student/comments`。
+- **样式/主题**：新页面使用 `--ai-*` token 双主题；`src/style/coach-comment.scss` 处理 `.el-dialog.comment-dialog` 宽度/移动端滚动；`adaptive.scss` 纳入 `coach-comments`（≥1600→1320）与 `student-comments`（1240）居中；修复深色主题下 `.is-on/.is-active` 星级被 `html.dark` 覆盖成灰色（5 处显式金色规则）；`main.ts` 引入 `coach-comment.scss`。
+- **验证**：JUnit 51；`course-comment-smoke` 46/46；`coach-comment-ui-smoke` 37/37（含 coach4 搜索 Student Zhang → booking 75 写评语保留；student1 3 条/4.7/教练筛选/深色/历史/我的预约/390）；`role-web-smoke` 53/53；`ui-adaptive-smoke` 22/22；`ui-smoke` 62/62；`ui-mobile-smoke` 82/82；ESLint/typecheck/build（3.81 MB）；截图 `review/coach-comment-2027-01-02/`（15 张）；说明 `review/coach-comment-2027-01-02.md`；接口 `API.md` §2.9/§3.8/§6。
+- **取舍**：仅 completed + 本人预约可写；一约一条（可改/撤回）；不设草稿、学生回复、管理员审核、评语通知；评分可选、标签前端固定 6 个；列表内存筛选分页。
+
 ## 5. 鉴权与会话
 
 - 登录有效期 **24 小时**（与后端 JWT / Redis 会话一致）。登录响应返回 `{ token, userId, userType, permissions }`；token 保存在 `authorized-token` Cookie（JS 可读），`user-info` localStorage 只存 `userId/userType/nickname/roles/permissions/avatarUrl/expires`。

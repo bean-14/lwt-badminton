@@ -158,6 +158,17 @@
               >
                 申请请假
               </el-button>
+              <el-button
+                v-else-if="row.status === 'completed' && row.commentId"
+                type="primary"
+                plain
+                round
+                size="small"
+                :icon="ChatDotRound"
+                @click="goComments"
+              >
+                查看评语
+              </el-button>
               <span v-else class="no-action">
                 {{ noActionText(row) }}
               </span>
@@ -211,6 +222,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import {
   ArrowRight,
   Calendar,
+  ChatDotRound,
   Delete,
   Refresh,
   WarningFilled
@@ -274,6 +286,11 @@ function noActionText(row: BookingVO): string {
   if (row.status === "no_confirm") return "教练未确认";
   if (row.status === "leave") return "已请假";
   return "--";
+}
+
+/** 查看教练评语（学生端“课堂评语”页） */
+function goComments() {
+  router.push("/student/comments");
 }
 
 async function fetchBookings() {

@@ -45,6 +45,15 @@ export default {
       }
     },
     {
+      path: "/student/comments",
+      name: "StudentComments",
+      component: () => import("@/views/student/comments/index.vue"),
+      meta: {
+        title: "课堂评语",
+        roles: ["student"]
+      }
+    },
+    {
       path: "/student/info",
       name: "StudentInfo",
       component: () => import("@/views/student/info/index.vue"),

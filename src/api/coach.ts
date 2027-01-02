@@ -1,7 +1,10 @@
 import { http } from "@/utils/http";
 import type {
   BookingVO,
+  CoachCommentSummary,
+  CoachCommentTask,
   CoachScheduleStudents,
+  CourseComment,
   PageQuery,
   PageResult,
   ScheduleBatchRange,
@@ -12,8 +15,11 @@ import type {
 
 export type {
   BookingVO,
+  CoachCommentSummary,
+  CoachCommentTask,
   CoachEnrollmentStudent,
   CoachScheduleStudents,
+  CourseComment,
   ScheduleBatchRange,
   ScheduleBatchResult,
   ScheduleBatchSkipped,
@@ -110,4 +116,42 @@ export const handleLeaveApi = (
   return http.request<null>("post", `/coach/handle-leave/${bookingId}`, {
     params: { action }
   });
+};
+
+// ==================== 课后评语（2027-01-02） ====================
+
+/** 教练端“课堂评语”任务列表：status=all/pending/done；keyword 匹配学生昵称/用户名；待写优先、按课程倒序 */
+export const getCommentTasksApi = (
+  params?: {
+    status?: "all" | "pending" | "done";
+    keyword?: string;
+  } & PageQuery
+) => {
+  return http.request<PageResult<CoachCommentTask>>(
+    "get",
+    "/coach/comments/tasks",
+    {
+      params
+    }
+  );
+};
+
+/** 教练端“课堂评语”统计：已完成课次 / 已写 / 待写 / 评分数 / 平均分 */
+export const getCommentSummaryApi = () => {
+  return http.request<CoachCommentSummary>("get", "/coach/comments/summary");
+};
+
+/** 撰写 / 修改评语（按 bookingId upsert；仅已完成课程可写；rating 可空、tags 最多 5 个） */
+export const saveCourseCommentApi = (data: {
+  bookingId: number;
+  content: string;
+  rating?: number | null;
+  tags?: string[];
+}) => {
+  return http.request<CourseComment>("put", "/coach/comments", { data });
+};
+
+/** 撤回评语（幂等；仅本人名下预约） */
+export const deleteCourseCommentApi = (bookingId: number) => {
+  return http.request<null>("delete", `/coach/comments/${bookingId}`);
 };

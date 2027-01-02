@@ -1,6 +1,6 @@
 /**
  * 宽屏自适应（角色工作台）：
- * 教练/学生端部分页面原本用固定 max-width（1100–1200px）且默认靠左，
+ * 教练/学生端部分页面原本用固定 max-width（1100–1240px）且默认靠左，
  * 在 2K/超宽屏上内容缩在左侧、右侧大片留白，比例失衡显得“空”。
  * 这里统一让这些页面在大屏下水平居中，并在 ≥1600px 时适当加宽内容。
  * 选择器带 .app-main / .app-main-nofixed-header 前缀，优先级高于页面 scoped 的
@@ -8,16 +8,20 @@
  * 移动端（≤768px）宽度仍由各页面自身媒体查询决定，不受影响。
  */
 .app-main .main-content.coach-schedules,
+.app-main .main-content.coach-comments,
 .app-main .main-content.coach-bookings,
 .app-main .main-content.student-bookings,
 .app-main .main-content.student-history,
 .app-main .main-content.student-schedules,
+.app-main .main-content.student-comments,
 .app-main .main-content.slots-page,
 .app-main-nofixed-header .main-content.coach-schedules,
+.app-main-nofixed-header .main-content.coach-comments,
 .app-main-nofixed-header .main-content.coach-bookings,
 .app-main-nofixed-header .main-content.student-bookings,
 .app-main-nofixed-header .main-content.student-history,
 .app-main-nofixed-header .main-content.student-schedules,
+.app-main-nofixed-header .main-content.student-comments,
 .app-main-nofixed-header .main-content.slots-page {
   margin-right: auto;
   margin-left: auto;
@@ -25,8 +29,10 @@
 
 @media (min-width: 1600px) {
   .app-main .main-content.coach-schedules,
+  .app-main .main-content.coach-comments,
   .app-main .main-content.student-schedules,
   .app-main-nofixed-header .main-content.coach-schedules,
+  .app-main-nofixed-header .main-content.coach-comments,
   .app-main-nofixed-header .main-content.student-schedules {
     max-width: 1320px;
   }
@@ -34,10 +40,12 @@
   .app-main .main-content.coach-bookings,
   .app-main .main-content.student-bookings,
   .app-main .main-content.student-history,
+  .app-main .main-content.student-comments,
   .app-main .main-content.slots-page,
   .app-main-nofixed-header .main-content.coach-bookings,
   .app-main-nofixed-header .main-content.student-bookings,
   .app-main-nofixed-header .main-content.student-history,
+  .app-main-nofixed-header .main-content.student-comments,
   .app-main-nofixed-header .main-content.slots-page {
     max-width: 1240px;
   }

@@ -97,6 +97,50 @@
             </span>
           </div>
 
+          <!-- 已完成课程：课后评语（已写显示内容，待写提示撰写；具体写入走弹窗） -->
+          <div
+            v-if="row.status === 'completed'"
+            class="cb-comment"
+            :class="row.commentId ? 'is-done' : 'is-pending'"
+          >
+            <template v-if="row.commentId">
+              <div class="cb-comment__top">
+                <span class="cb-comment__label">
+                  <el-icon><ChatDotRound /></el-icon>
+                  教练评语
+                </span>
+                <span v-if="row.commentRating" class="cb-comment__rating">
+                  <el-icon
+                    v-for="n in 5"
+                    :key="n"
+                    class="cb-comment__star"
+                    :class="{ 'is-on': n <= row.commentRating }"
+                  >
+                    <StarFilled v-if="n <= row.commentRating" />
+                    <Star v-else />
+                  </el-icon>
+                  {{ row.commentRating }}.0
+                </span>
+                <span v-else class="cb-comment__none">未评分</span>
+                <span
+                  v-for="tag in row.commentTags || []"
+                  :key="tag"
+                  class="cb-comment__tag"
+                >
+                  {{ tag }}
+                </span>
+              </div>
+              <div class="cb-comment__content">{{ row.commentContent }}</div>
+              <div v-if="row.commentTime" class="cb-comment__time">
+                评语时间：{{ formatDateTime(row.commentTime) }}
+              </div>
+            </template>
+            <div v-else class="cb-comment__empty">
+              <el-icon><EditPen /></el-icon>
+              <span>还没有写评语，课后为学生记录一句鼓励与建议吧</span>
+            </div>
+          </div>
+
           <div class="cb-foot">
             <span class="cb-created">
               预约时间：{{ formatDateTime(row.createTime) }}
@@ -145,6 +189,20 @@
                 </template>
                 <span v-else class="no-action">等待处理</span>
               </template>
+              <template v-else-if="row.status === 'completed'">
+                <el-button
+                  v-if="canWriteComment"
+                  :type="row.commentId ? 'default' : 'primary'"
+                  round
+                  size="small"
+                  :icon="EditPen"
+                  class="cb-comment-btn"
+                  @click="openComment(row)"
+                >
+                  {{ row.commentId ? "修改评语" : "写评语" }}
+                </el-button>
+                <span v-else class="no-action">已完成</span>
+              </template>
               <span v-else class="no-action">{{ noActionText(row) }}</span>
             </div>
           </div>
@@ -164,13 +222,28 @@
         />
       </div>
     </el-card>
+
+    <!-- 撰写 / 修改课后评语（与“课堂评语”页共用同一个编辑器） -->
+    <CommentEditorDialog
+      v-model="commentDialogVisible"
+      :target="commentTarget"
+      @saved="handleCommentSaved"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Clock, Location, Refresh } from "@element-plus/icons-vue";
+import {
+  ChatDotRound,
+  Clock,
+  EditPen,
+  Location,
+  Refresh,
+  Star,
+  StarFilled
+} from "@element-plus/icons-vue";
 import {
   getCoachBookingsApi,
   confirmBookingApi,
@@ -183,6 +256,8 @@ import { formatDateTime } from "@/utils/date";
 import { getFallbackPageNum, normalizePageResult } from "@/utils/pagination";
 import { emitter } from "@/utils/mitt";
 import { hasPerms } from "@/utils/auth";
+import CommentEditorDialog from "@/views/coach/comments/components/CommentEditorDialog.vue";
+import type { CommentEditorTarget } from "@/views/coach/comments/components/CommentEditorDialog.vue";
 
 defineOptions({ name: "CoachBookings" });
 
@@ -190,6 +265,7 @@ defineOptions({ name: "CoachBookings" });
 const canConfirmBooking = hasPerms("coach:booking:confirm");
 const canRejectBooking = hasPerms("coach:booking:reject");
 const canHandleLeave = hasPerms("coach:leave:handle");
+const canWriteComment = hasPerms("coach:comment:manage");
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
 const loading = ref(false);
@@ -198,6 +274,8 @@ const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(10);
 const queryDate = ref("");
+const commentDialogVisible = ref(false);
+const commentTarget = ref<CommentEditorTarget | null>(null);
 
 function shortTime(v?: string | null) {
   return v ? String(v).slice(0, 5) : "--:--";
@@ -358,6 +436,41 @@ function handleNotification() {
   void fetchBookings();
 }
 
+/** 打开评语编辑器：把预约行 + 已附带的评语字段转成编辑器 target */
+function openComment(row: BookingVO) {
+  commentTarget.value = {
+    bookingId: row.id,
+    studentName: row.studentName,
+    scheduleDate: row.scheduleDate,
+    startTime: row.startTime,
+    endTime: row.endTime,
+    venueName: row.venueName,
+    comment: row.commentId
+      ? {
+          id: row.commentId,
+          bookingId: row.id,
+          coachId: row.coachId,
+          coachName: row.coachName,
+          studentId: row.studentId,
+          studentName: row.studentName,
+          venueName: row.venueName,
+          scheduleDate: row.scheduleDate,
+          startTime: row.startTime,
+          endTime: row.endTime,
+          rating: row.commentRating ?? null,
+          content: row.commentContent || "",
+          tags: row.commentTags || [],
+          updateTime: row.commentTime ?? null
+        }
+      : null
+  };
+  commentDialogVisible.value = true;
+}
+
+async function handleCommentSaved() {
+  await fetchBookings();
+}
+
 onMounted(() => {
   void fetchBookings();
   emitter.on("notification", handleNotification);
@@ -504,6 +617,114 @@ onBeforeUnmount(() => {
   margin-top: 2px;
   font-size: 11px;
   color: #a8abb2;
+}
+
+/* 课后评语块（已完成卡片内；浅/深主题用 --ai-* 变量） */
+.cb-comment {
+  padding: 8px 10px;
+  margin-top: 9px;
+  border: 1px solid var(--ai-border, rgb(15 23 42 / 9%));
+  border-radius: 9px;
+}
+
+.cb-comment.is-done {
+  background: rgb(16 185 129 / 6%);
+  border-color: rgb(16 185 129 / 20%);
+}
+
+.cb-comment.is-pending {
+  background: rgb(245 158 11 / 5%);
+  border-color: rgb(245 158 11 / 24%);
+  border-style: dashed;
+}
+
+.cb-comment__top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin-bottom: 3px;
+}
+
+.cb-comment__label {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ai-text-2, #475569);
+}
+
+.cb-comment__label .el-icon {
+  color: var(--ai-blue, #3b9eff);
+}
+
+.cb-comment__rating {
+  display: inline-flex;
+  gap: 1px;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #d97706;
+  font-variant-numeric: tabular-nums;
+}
+
+.cb-comment__star {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+html.dark .cb-comment__star {
+  color: #475569;
+}
+
+.cb-comment__star.is-on {
+  color: #f59e0b;
+}
+
+html.dark .cb-comment__star.is-on {
+  color: #f59e0b;
+}
+
+.cb-comment__none {
+  font-size: 10.5px;
+  color: var(--ai-text-4, #94a3b8);
+}
+
+.cb-comment__tag {
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 17px;
+  color: var(--ai-blue, #3b9eff);
+  background: rgb(59 158 255 / 9%);
+  border: 1px solid rgb(59 158 255 / 18%);
+  border-radius: 999px;
+}
+
+.cb-comment__content {
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--ai-text-2, #475569);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cb-comment__time {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--ai-text-4, #94a3b8);
+}
+
+.cb-comment__empty {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--ai-text-3, #64748b);
+}
+
+.cb-comment__empty .el-icon {
+  color: #d97706;
 }
 
 .cb-foot {

@@ -131,6 +131,54 @@ export type BookingVO = {
   confirmTime?: string;
   leaveReason?: string;
   leaveTime?: string;
+  /** 课后评语（仅已完成且已有评语时非空；列表 VO 附带，2027-01-02） */
+  commentId?: number | null;
+  commentRating?: number | null;
+  commentContent?: string | null;
+  commentTags?: string[] | null;
+  commentTime?: string | null;
+};
+
+/** 教练课后评语（一条已完成预约 · 一位学生 · 一条评语） */
+export type CourseComment = {
+  id: number;
+  bookingId: number;
+  coachId: number;
+  coachName?: string | null;
+  studentId: number;
+  studentName?: string | null;
+  venueName?: string | null;
+  scheduleDate?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  rating?: number | null;
+  content: string;
+  tags: string[];
+  createTime?: string | null;
+  updateTime?: string | null;
+};
+
+/** 教练端“课堂评语”任务行：一条已完成预约 + 已有评语（待写为 null） */
+export type CoachCommentTask = {
+  bookingId: number;
+  studentId: number;
+  studentName: string;
+  studentUsername?: string | null;
+  scheduleDate: string;
+  startTime?: string | null;
+  endTime?: string | null;
+  venueId?: number | null;
+  venueName?: string | null;
+  comment: CourseComment | null;
+};
+
+/** 教练端“课堂评语”统计 */
+export type CoachCommentSummary = {
+  total: number;
+  commented: number;
+  pending: number;
+  ratedCount: number;
+  averageRating: number | null;
 };
 
 /** 教练信息（/student/coaches 不分页） */

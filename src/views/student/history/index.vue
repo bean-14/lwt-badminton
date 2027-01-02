@@ -71,6 +71,55 @@
                 {{ formatTimeRange(item.startTime, item.endTime) }}
               </span>
             </div>
+            <!-- 课后评语（已写显示内容；未写显示待撰写提示） -->
+            <div v-if="item.commentId" class="record-comment">
+              <div class="record-comment__top">
+                <span class="record-comment__label">
+                  <el-icon><ChatDotRound /></el-icon>
+                  教练评语
+                </span>
+                <span v-if="item.commentRating" class="record-comment__rating">
+                  <el-icon
+                    v-for="n in 5"
+                    :key="n"
+                    class="record-comment__star"
+                    :class="{ 'is-on': n <= item.commentRating }"
+                  >
+                    <StarFilled v-if="n <= item.commentRating" />
+                    <Star v-else />
+                  </el-icon>
+                  {{ item.commentRating }}.0
+                </span>
+                <span v-else class="record-comment__none">未评分</span>
+                <span
+                  v-for="tag in item.commentTags || []"
+                  :key="tag"
+                  class="record-comment__tag"
+                >
+                  # {{ tag }}
+                </span>
+              </div>
+              <div class="record-comment__content">
+                {{ item.commentContent }}
+              </div>
+              <div class="record-comment__foot">
+                <span
+                  >{{ item.coachName || "教练" }} 写于
+                  {{ formatDateTime(item.commentTime) }}</span
+                >
+                <router-link
+                  to="/student/comments"
+                  class="record-comment__more"
+                >
+                  查看全部课堂评语
+                  <el-icon><ArrowRight /></el-icon>
+                </router-link>
+              </div>
+            </div>
+            <div v-else class="record-comment is-pending">
+              <el-icon><ChatDotRound /></el-icon>
+              <span>教练评语：暂未收到，教练写好后会显示在这里</span>
+            </div>
           </div>
           <el-tag
             :type="getBookingStatus(item.status || 'completed').type"
@@ -102,11 +151,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
-import { Calendar, Clock, Refresh } from "@element-plus/icons-vue";
+import {
+  ArrowRight,
+  Calendar,
+  ChatDotRound,
+  Clock,
+  Refresh,
+  Star,
+  StarFilled
+} from "@element-plus/icons-vue";
 import { getHistoryApi } from "@/api/student";
 import type { BookingVO } from "@/api/student";
 import { getBookingStatus } from "@/utils/bookingStatus";
-import { formatTimeRange } from "@/utils/date";
+import { formatDateTime, formatTimeRange } from "@/utils/date";
 import { fetchAllPages } from "@/utils/pagination";
 import { emitter } from "@/utils/mitt";
 
@@ -354,6 +411,126 @@ onBeforeUnmount(() => {
   display: inline-flex;
   gap: 4px;
   align-items: center;
+}
+
+/* 上课记录内嵌教练评语 */
+.record-comment {
+  padding: 8px 10px;
+  margin-top: 8px;
+  background: rgb(59 158 255 / 5%);
+  border: 1px solid rgb(59 158 255 / 16%);
+  border-radius: 9px;
+}
+
+.record-comment.is-pending {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--ai-text-4, #94a3b8);
+  background: rgb(148 163 184 / 6%);
+  border-style: dashed;
+  border-color: var(--ai-border, rgb(15 23 42 / 9%));
+}
+
+.record-comment.is-pending .el-icon {
+  color: var(--ai-blue, #3b9eff);
+}
+
+.record-comment__top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin-bottom: 3px;
+}
+
+.record-comment__label {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ai-text, #0f172a);
+}
+
+.record-comment__label .el-icon {
+  color: var(--ai-blue, #3b9eff);
+}
+
+.record-comment__rating {
+  display: inline-flex;
+  gap: 1px;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #d97706;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-comment__star {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+html.dark .record-comment__star {
+  color: #475569;
+}
+
+.record-comment__star.is-on {
+  color: #f59e0b;
+}
+
+html.dark .record-comment__star.is-on {
+  color: #f59e0b;
+}
+
+.record-comment__none {
+  font-size: 10.5px;
+  color: var(--ai-text-4, #94a3b8);
+}
+
+.record-comment__tag {
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 17px;
+  color: var(--ai-blue, #3b9eff);
+  background: rgb(59 158 255 / 9%);
+  border: 1px solid rgb(59 158 255 / 18%);
+  border-radius: 999px;
+}
+
+.record-comment__content {
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--ai-text-2, #475569);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.record-comment__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--ai-text-4, #94a3b8);
+}
+
+.record-comment__more {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ai-blue, #3b9eff);
+  text-decoration: none;
+}
+
+.record-comment__more:hover {
+  text-decoration: underline;
 }
 
 @media (max-width: 768px) {

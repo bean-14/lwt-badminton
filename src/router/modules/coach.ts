@@ -38,6 +38,15 @@ export default {
       }
     },
     {
+      path: "/coach/comments",
+      name: "CoachComments",
+      component: () => import("@/views/coach/comments/index.vue"),
+      meta: {
+        title: "课堂评语",
+        roles: ["coach"]
+      }
+    },
+    {
       path: "/coach/info",
       name: "CoachInfo",
       component: () => import("@/views/coach/info/index.vue"),

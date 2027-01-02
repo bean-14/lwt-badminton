@@ -2,13 +2,20 @@ import { http } from "@/utils/http";
 import type {
   BookingVO,
   CoachInfo,
+  CourseComment,
   PageQuery,
   PageResult,
   ScheduleVO,
   StudentInfo
 } from "./types";
 
-export type { BookingVO, CoachInfo, ScheduleVO, StudentInfo } from "./types";
+export type {
+  BookingVO,
+  CoachInfo,
+  CourseComment,
+  ScheduleVO,
+  StudentInfo
+} from "./types";
 export type { PageQuery, PageResult } from "./types";
 
 /** 查看可预约时段（分页，PageHelper；status 表示排课启停，不再有“已满”语义） */
@@ -35,6 +42,13 @@ export const getMyBookingsApi = (params?: { date?: string } & PageQuery) => {
 /** 查看上课历史（分页，PageHelper） */
 export const getHistoryApi = (params?: PageQuery) => {
   return http.request<PageResult<BookingVO>>("get", "/student/history", {
+    params
+  });
+};
+
+/** 我的课堂评语（只返回自己的评语；按上课日期倒序） */
+export const getStudentCommentsApi = (params?: PageQuery) => {
+  return http.request<PageResult<CourseComment>>("get", "/student/comments", {
     params
   });
 };

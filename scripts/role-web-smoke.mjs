@@ -197,6 +197,29 @@ check("上课历史：顶部 3 个统计（3 已上课时 / 3 教练数 / 3.5 �
 check("上课历史：3 条记录卡片，按日期倒序（12-27、12-21、12-15），均已完成", hist.cards === 3 && JSON.stringify(hist.dates) === JSON.stringify(["2026-12-27", "2026-12-21", "2026-12-15"]) && hist.tags.every(t => t === "已完成"), hist.dates.join(","));
 check("上课记录含日期徽标（日/月）与教练/场地/时间", hist.badges.length === 3 && hist.badges[0].includes("27") && hist.badges[0].includes("12月"), hist.badges.join(" | "));
 
+console.log("\n=== 4.1 学生端：课堂评语页（只读；2~3 条，取决于黄教练是否已写） ===");
+await navigate(BASE + "/#/student/comments", 3200);
+const scomments = await evaluate(`(() => {
+  const cards = [...document.querySelectorAll('.stu-comment-card')];
+  return {
+    hash: location.hash,
+    title: (document.querySelector('.stu-comments-hero__title')?.innerText || '').trim(),
+    stats: [...document.querySelectorAll('.stu-stat__num')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim().replace(/\\s*\\/5$/, '')),
+    pills: [...document.querySelectorAll('.stu-coach-pill')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()),
+    cards: cards.length,
+    names: cards.map(c => (c.querySelector('.sc-name')?.innerText || '').replace(/\\s+/g, ' ').trim()),
+    hasRating: cards.every(c => c.querySelectorAll('.sc-star').length === 5 && (c.querySelector('.sc-score__value') || c.querySelector('.sc-score__none'))),
+    hasContent: cards.every(c => (c.querySelector('.sc-content')?.innerText || '').trim().length >= 10 && c.querySelectorAll('.sc-tag').length >= 1 && c.querySelector('.sc-meta')?.innerText),
+    err: /获取课堂评语失败|请求失败|资源不存在/.test(document.body.innerText || '')
+  };
+})()`);
+check("学生端“课堂评语”：2~3 条（含林教练/测试教练；黄教练已写时含黄教练）、统计随数据一致、教练胶囊含“全部教练”",
+  scomments.hash === "#/student/comments" && scomments.title === "课堂评语" && scomments.cards >= 2 && scomments.cards <= 3 &&
+    scomments.stats[0] === String(scomments.cards) && scomments.names.some(n => n.includes("林教练")) && scomments.names.some(n => n.includes("测试教练")) &&
+    (scomments.cards < 3 || scomments.names.some(n => n.includes("黄教练"))) && scomments.pills[0] === `全部教练 ${scomments.cards}` && !scomments.err,
+  `cards=${scomments.cards} pills=${scomments.pills.join(" | ")}`);
+check("学生端课堂评语卡含 5 星刻度/评分、标签、正文、教练/日期/场地信息", scomments.hasRating && scomments.hasContent, `cards=${scomments.cards}`);
+
 console.log("\n=== 5. 学生端：我的（快捷入口 / 剩余课时 / 退出登录） ===");
 await navigate(BASE + "/#/student/info", 2800);
 const sinfo = await evaluate(`(() => ({
@@ -370,7 +393,48 @@ const cbook = await evaluate(`(() => {
 })()`);
 check("预约列表：第一页 10 张学生预约卡片（共 11 条），无错误提示", cbook.cards === 10 && cbook.totalText === "11" && !cbook.hasErr, `cards=${cbook.cards} total=${cbook.totalText}`);
 check("待确认预约 6 位（含 Student Chen）显示“拒绝 / 接收预约”操作", cbook.pending === 6 && cbook.pendingText.includes("Student Chen") && cbook.pendingText.includes("待确认") && JSON.stringify(cbook.pendingActions) === JSON.stringify(["拒绝", "接收预约"]), `pending=${cbook.pending} ${cbook.pendingActions.join(",")}`);
-check("已完成预约卡片不显示操作按钮（仅显示已完成）", await evaluate(`(() => { const c = [...document.querySelectorAll('.coach-booking-card')].find(c => c.classList.contains('status-completed')); return !!c && c.querySelectorAll('.cb-actions button').length === 0 && (c.innerText || '').includes('已完成'); })()`));
+check("已完成预约卡片展示教练评语块与“写评语/修改评语”按钮（不再是无操作；拒绝/接收按钮仅待确认卡片有）", await evaluate(`(() => { const c = [...document.querySelectorAll('.coach-booking-card')].find(c => c.classList.contains('status-completed')); if (!c) return false; const btns = [...c.querySelectorAll('.cb-actions button')].map(b => (b.innerText || '').trim()); return btns.length === 1 && ['写评语', '修改评语'].includes(btns[0]) && !!c.querySelector('.cb-comment') && (c.innerText || '').includes('已完成'); })()`));
+
+console.log("\n=== 7.1 教练端：课堂评语页（只读；统计 / 待写优先 / 评语编辑器） ===");
+await navigate(BASE + "/#/coach/comments", 3200);
+const ccomments = await evaluate(`(() => {
+  const cards = [...document.querySelectorAll('.comment-card')];
+  return {
+    hash: location.hash,
+    stats: [...document.querySelectorAll('.comments-stat__num')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim().replace(/\\s*\\/5$/, '')),
+    tabs: [...document.querySelectorAll('.comments-tab')].map(t => (t.innerText || '').replace(/\\s+/g, ' ').trim()),
+    cards: cards.length,
+    pending: cards.filter(c => c.classList.contains('is-pending')).length,
+    done: cards.filter(c => c.classList.contains('is-done')).length,
+    order: cards.map(c => ({ pending: c.classList.contains('is-pending'), name: (c.querySelector('.cc-name')?.innerText || '').replace(/\\s+/g, ' ').trim() })),
+    hasErr: /请求失败|获取.*失败|资源不存在/.test(document.body.innerText || '')
+  };
+})()`);
+check("教练端“课堂评语”：统计 5/3/2/4.3、标签页 全部5·待写2·已写3、5 张任务卡（待写优先：郑小天）",
+  ccomments.hash === "#/coach/comments" && ccomments.stats.join("|") === "5|3|2|4.3" && ccomments.tabs.join("|") === "全部 5|待写评语 2|已写评语 3" &&
+    ccomments.cards === 5 && ccomments.pending === 2 && ccomments.done === 3 && ccomments.order[0].pending && ccomments.order[0].name.includes("郑小天") && !ccomments.hasErr,
+  `stats=${ccomments.stats.join("/")} tabs=${ccomments.tabs.join("|")}`);
+await evaluate(`document.querySelector('.comment-card.is-pending .cc-write')?.click()`);
+await sleep(1200);
+const cdlg = await evaluate(`(() => {
+  const d = document.querySelector('.comment-dialog');
+  if (!d || !d.offsetParent) return null;
+  return {
+    title: (d.querySelector('.comment-head__title')?.innerText || '').trim(),
+    text: (d.innerText || '').replace(/\\s+/g, ' '),
+    stars: d.querySelectorAll('.comment-star').length,
+    tags: d.querySelectorAll('.comment-tag').length,
+    phrases: d.querySelectorAll('.comment-phrase').length,
+    save: (d.querySelector('.comment-save')?.innerText || '').replace(/\\s+/g, ' ').trim()
+  };
+})()`);
+check("教练端课堂评语：待写卡片可打开“撰写课堂评语”弹窗（5 星 / 6 标签 / 3 快捷句 / 1~500 字 / 保存评语）",
+  !!cdlg && cdlg.title === "撰写课堂评语" && cdlg.text.includes("郑小天") && cdlg.text.includes("待写评语") && cdlg.stars === 5 && cdlg.tags === 6 && cdlg.phrases === 3 && cdlg.save === "保存评语",
+  cdlg ? `${cdlg.title} stars=${cdlg.stars} tags=${cdlg.tags} phrases=${cdlg.phrases}` : "no dialog");
+console.log("  click 取消:", await clickButtonByText("取消", "dialog"));
+await sleep(800);
+const cAfterDlg = await evaluate(`(() => ({ dialogVisible: !!document.querySelector('.comment-dialog')?.offsetParent, cards: document.querySelectorAll('.comment-card').length, pending: document.querySelectorAll('.comment-card.is-pending').length, done: document.querySelectorAll('.comment-card.is-done').length }))()`);
+check("取消评语弹窗不写库：弹窗关闭，任务仍为 5 张（待写 2 / 已写 3）", cAfterDlg.dialogVisible === false && cAfterDlg.cards === 5 && cAfterDlg.pending === 2 && cAfterDlg.done === 3, JSON.stringify(cAfterDlg));
 
 console.log("\n=== 8. 教练端：我的（通知中心 / 修改昵称 / 退出登录） ===");
 await navigate(BASE + "/#/coach/info", 2600);

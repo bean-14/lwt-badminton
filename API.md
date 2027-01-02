@@ -93,6 +93,7 @@ Authorization: Bearer <token>
 | POST | `/student/book/{scheduleId}` | 预约课程 |
 | GET | `/student/bookings` | 查看我的预约 |
 | GET | `/student/history` | 查看上课历史 |
+| GET | `/student/comments` | 查看我的课堂评语（教练课后评语，只读） |
 | POST | `/student/cancel/{bookingId}` | 取消预约 |
 | POST | `/student/leave/{bookingId}?reason=xxx` | 申请请假 |
 | GET | `/student/coaches` | 查看所有教练 |
@@ -114,6 +115,10 @@ Authorization: Bearer <token>
 | POST | `/coach/confirm/{bookingId}` | 接收预约（扣课时） |
 | POST | `/coach/reject/{bookingId}` | 拒绝预约 |
 | POST | `/coach/handle-leave/{bookingId}?action=approve\|reject` | 处理请假申请 |
+| GET | `/coach/comments/tasks` | 教练端课堂评语任务（已完成预约；待写/已写/搜索/分页） |
+| GET | `/coach/comments/summary` | 教练端课堂评语统计（已完成/已写/待写/评分人数/平均分） |
+| PUT | `/coach/comments` | 撰写/修改评语（按 bookingId upsert；仅已完成且本人预约） |
+| DELETE | `/coach/comments/{bookingId}` | 撤回评语（幂等） |
 
 > 说明：`/coach/schedules`、`/coach/bookings` 返回 `PageHelper` 分页结构；`DELETE /coach/schedule/{id}` 仅允许删除自己的排课，且该时段存在 `pending/confirmed/leave_pending` 预约时返回 400；排课冲突校验见顶部第 6 条。
 
@@ -334,6 +339,22 @@ Authorization: Bearer <token>
 
 ---
 
+### 2.9 我的课堂评语（2027-01-02）
+**GET** `/student/comments`（`student:comment:view`，学生只能看到自己的）
+
+> **说明**：返回当前学生收到的教练课后评语（仅对应预约仍为 `completed` 且属于当前学生的评论）；按上课日期倒序、开始时间倒序。无评语返回空分页。
+> 每条含教练/场地/课程日期时间/评分/标签/正文/首次撰写与最近更新时间；`CoachComment` 的写入仅教练可用。
+
+**查询参数**：`pageNum`（默认 1）、`pageSize`（默认 10，最大 100）。
+
+**返回 `data`**：`PageHelper<CourseCommentVO>`（`total/list`）：
+`{id, bookingId, coachId, coachName, studentId, studentName, venueName, scheduleDate, startTime, endTime, rating, content, tags[], createTime, updateTime}`。
+`rating` 可为 `null`（教练未评分）；`tags` 为数组（最多 5 个）。
+
+**错误**：未登录 401；教练/管理员 403（学生专属）。
+
+---
+
 ## 3. Coach 教练模块
 
 ### 3.1 设置可预约时段
@@ -514,6 +535,54 @@ Authorization: Bearer <token>
 |------|------|------|
 | bookingId | Long (路径参数) | 预约记录ID |
 | action | String (查询参数) | approve 或 reject |
+
+---
+
+### 3.8 课堂评语（课后评语撰写，2027-01-02）
+
+> **说明**：教练在每节课后为学生写评语（“已完成课程 · 每位学生”= 一条 `booking.status=completed` 的预约）。一条已完成预约最多一条评语，可反复修改或撤回；**仅本人名下且状态为 `completed` 的预约可写**。评语会展示在学生端「课堂评语」与「上课历史」；保存/撤回不发通知、不改课时/预约/统计。
+> 权限：均需 `coach:comment:manage`（教练角色）；管理员/学生/未登录不可访问。
+
+#### 3.8.1 评语任务列表
+**GET** `/coach/comments/tasks`
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| status | String | `all`（默认）/ `pending`（待写，comment=null）/ `done`（已写）；其他值 400 |
+| keyword | String | 可选，匹配学生昵称或用户名（不区分大小写；≤50 字） |
+| pageNum / pageSize | Integer | 默认 1 / 10；pageSize ≤100 |
+
+**返回 `data`**：`PageHelper<CoachCommentTaskVO>`：`{bookingId, studentId, studentName, studentUsername, scheduleDate, startTime, endTime, venueId, venueName, comment: CourseCommentVO|null}`。
+排序：**待写优先**，同组按上课日期/开始时间倒序、bookingId 升序；`total` 为筛选后的任务数（用于标签页计数请用 summary）。
+
+#### 3.8.2 评语统计
+**GET** `/coach/comments/summary`
+
+**返回 `data`**：`{total, commented, pending, ratedCount, averageRating}`：
+- `total`：已完成课次数（可写任务总数）；`commented`：已写评语数；`pending = total - commented`；
+- `ratedCount`：有评分的评语数；`averageRating`：评分平均（保留 1 位小数；无评分时 `null`）。
+
+#### 3.8.3 撰写 / 修改评语
+**PUT** `/coach/comments`（按 `bookingId` upsert：已有评语→修改；否则新建）
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| bookingId | Long | 是 | 预约ID（仅本人名下且 `completed` 的预约） |
+| content | String | 是 | 评语正文：去首尾空白后 1~500 字 |
+| rating | Integer | 否 | 课堂表现评分 1~5；不传/null 表示不评分 |
+| tags | String[] | 否 | 评语标签，最多 5 个、每个 ≤12 字、去重保序（前端固定提供 6 个选项：技术动作/课堂态度/课堂专注/体能耐力/进步明显/需加强） |
+
+**返回 `data`**：`CourseCommentVO`（`id, bookingId, coachId, coachName, studentId, studentName, venueName, scheduleDate, startTime, endTime, rating, content, tags[], createTime, updateTime`）。
+- 修改：`id` 不变、`createTime` 保留、`updateTime` 更新、不新增重复行；传 `rating=null`、`tags=[]` 会清空对应字段。
+- 错误：内容空白/超 500、rating 越界、标签超限、缺 bookingId → 400；预约不存在 → 404；非本人名下 → 403 `无权评价该课程`；预约非 completed → 400 `仅已完成课程可撰写评语`。
+
+#### 3.8.4 撤回评语
+**DELETE** `/coach/comments/{bookingId}`（`coach:comment:manage`）
+
+> 删除当前教练名下该预约的评语（幂等：评语不存在也返回 200）；学生端不再显示，可重新撰写。预约不存在 404；非本人名下 403 `无权撤回该评语`。
+
+#### 3.8.5 预约列表的评语字段
+`GET /coach/bookings`、`GET /student/bookings`、`GET /student/history` 的 `BookingVO` 新增只读字段（见 §6）：`commentId, commentRating, commentContent, commentTags[], commentTime`。仅当预约已完成且已有评语时非空；未写评语时为 `null`。
 
 ---
 
@@ -973,6 +1042,11 @@ confirmed → 当天请假（日期 == 今天） → leave_pending
 | confirmTime | String | 确认时间 |
 | leaveReason | String | 请假原因（提前请假/当天请假均有值；`cancelled` 也可能带值） |
 | leaveTime | String | 请假时间 |
+| commentId | Long | 评语ID（仅已完成且已写评语时非空） |
+| commentRating | Integer | 课堂表现评分 1~5（可空） |
+| commentContent | String | 教练评语正文 |
+| commentTags | String[] | 评语标签列表（如 `["技术动作","进步明显"]`） |
+| commentTime | String | 评语最近更新时间（`updateTime`；无评语为 null） |
 
 ## 7. 冲突检测逻辑
 

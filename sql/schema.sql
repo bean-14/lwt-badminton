@@ -218,6 +218,25 @@ CREATE TABLE slot_signup (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Student intent signups for time-slot instances';
 
 -- ============================================================
+-- 教练课后评语（2027-01-02）：每节已完成课程 · 每位学生一条；见 migration_course_comment.sql
+-- ============================================================
+CREATE TABLE IF NOT EXISTS course_comment (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '评语ID',
+    booking_id BIGINT NOT NULL COMMENT '预约ID（booking.id；一课一人一条）',
+    coach_id BIGINT NOT NULL COMMENT '教练ID（冗余快照）',
+    student_id BIGINT NOT NULL COMMENT '学生ID（冗余快照）',
+    rating TINYINT NULL COMMENT '课堂表现评分 1~5，可空',
+    content VARCHAR(500) NOT NULL COMMENT '评语正文（1~500字）',
+    tags VARCHAR(255) NULL COMMENT '评语标签，英文逗号分隔',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '首次撰写时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最近修改时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_course_comment_booking (booking_id),
+    KEY idx_course_comment_student (student_id, update_time),
+    KEY idx_course_comment_coach (coach_id, update_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='教练课后评语（每节已完成课程·每位学生一条）';
+
+-- ============================================================
 -- 默认数据
 -- 默认账号（口令为公开的初始化口令，演示环境使用；正式部署请立即修改）：
 --   admin / admin123        管理员

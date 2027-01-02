@@ -333,6 +333,20 @@ java -jar .\lwt-server\target\lwt-server-0.0.1-SNAPSHOT.jar
 - **取舍**：登录页走“整屏居中 + 流式放大”，未额外堆营销模块；数据密集的管理端保持全宽；>1920 的登录封顶 1520、角色页封顶 1320/1240 并居中。
 - **提交**：`develop`（登录/注册自适应、删除演示账号栏、`adaptive.scss`、README）与 `master`（自适应冒烟、截图、文档、TODO）。
 
+### 2027-01-02 教练课后评语：每节课后给学生写评语（教练撰写 / 学生查看）
+
+- **教练端**：侧边栏新增 **「课堂评语」**（`/coach/comments`）——以“已完成课程 · 每位学生”（`booking.status=completed` 的一条预约）为评语任务；头部统计（已完成课次 / 已写评语 / 待写评语 / 平均评分）、标签页（全部 / 待写评语 / 已写评语，带计数）、按学生昵称/用户名搜索、待写优先排序、分页；卡片展示学生/课程日期·时间·场地、已写评语（星级/标签/正文/最近更新时间）或待写提示，操作 **写评语 / 修改评语 / 撤回**。
+- **评语编辑器**（`CommentEditorDialog.vue`，教练端“课堂评语”页与“预约列表”共用）：课堂表现 1~5 星（可“不评分”）、6 个固定标签多选（技术动作/课堂态度/课堂专注/体能耐力/进步明显/需加强，最多 5 个）、评语正文必填 1~500 字（实时字数、空内容行内校验）、3 个快捷句（鼓励进步/技术要点/课后建议，点击追加可编辑）；保存 → 新建/修改（按 bookingId upsert）；撤回带确认框（可“再想想”）。
+- **教练端“预约列表”**：已完成卡片内嵌“教练评语”块（星级/标签/正文/评语时间；未写为提示）+ “写评语/修改评语”按钮，复用同一编辑器；保存后刷新列表；待确认/请假等原有操作不变。
+- **学生端**：侧边栏新增 **「课堂评语」**（`/student/comments`）——只显示自己的评语；头部统计（收到评语 / 平均评分 / 评语教练 / 最近评语日期）、按教练筛选胶囊、评语卡（教练、日期/时间/场地、星级、标签、引用正文、评语时间）；“上课历史”每条已完成记录内嵌教练评语块 + “查看全部课堂评语”链接（未写显示提示）；“我的预约”已完成且已写评语的卡片增加“查看评语”按钮跳转。
+- **规则/接口**：新表 `course_comment`（`booking_id` 唯一；一条已完成预约一位学生一条评语；`rating` 1~5 可空、`content` 1~500、`tags` 逗号分隔；新 `sql/migration_course_comment.sql`，`schema.sql` 同步）；`GET /coach/comments/tasks`（status=all/pending/done、keyword、分页，待写优先）、`GET /coach/comments/summary`、`PUT /coach/comments`（upsert）、`DELETE /coach/comments/{bookingId}`（幂等）、`GET /student/comments`（只读自己）；`BookingVO` 增加只读评语字段（`commentId/commentRating/commentContent/commentTags/commentTime`）供预约/历史列表展示。仅**已完成且本人名下**预约可写（未完成 400、非本人 403、不存在 404、内容/评分/标签校验 400）；学生仅能看到自己的、对应预约仍 completed 的评语；新权限码 `coach:comment:manage` / `student:comment:view`；保存/撤回不改预约/课时/统计、不发通知。`API.md` 新增 §2.9、§3.8、§6 字段。
+- **演示日期续期**（`sql/seed-role-web-refresh-2027-01-02.sql`，幂等；备份 `%TEMP%\lwt-booking-before-comment-seed.sql`、`%TEMP%\lwt-booking-before-slot-refresh.sql`）：① student1 已确认预约 booking 81 改期 2026-12-31→**2027-01-07**（保持 confirmed，completed 仍 64、student1 仍 5 条预约）；② 新增 2027-01-07~01-10 09:00–11:00 演示馆·黄教练 4 个启用排课 → 学生可预约 **9 个**（黄教练 **5 个**；16:00 后 8 个仍 ≥8）、`coach_schedule` 132；③ 时段班课 3 个时段在 14:00 后均结算/作废 → 移到未来同星期几（跨年进阶班 01-07、周末进阶班 01-09、周日体验班 01-10）重置 OPEN 并顺延截止，student1 报名恢复 REGISTERED（待结算）。
+- **评语演示数据**（`sql/seed-course-comment-demo.sql`，初始 5 条，幂等）：coach1 已完成 5 个课次，已写 3（王小明 5★、刘小芳 4★、孙三宝 4★）、待写 2（郑小天 12-26、10-18）；student1 已写 2（林教练 12-27 5★、测试教练 12-15 4★），黄教练 12-21 初始待写。UI E2E 由 **黄教练（coach4）** 搜索 Student Zhang 后为 booking 75 写评语并保留 → 最终 **student1 3 条评语**（4.7 分/3 教练/最近 12-27）、coach4 28 个已完成/已写 1/待写 27、共 **6 条评语**；coach1 5/3/2；student1 我的预约 5（3 条 completed 均有“查看评语”）；上课历史 3 条全部内嵌评语。
+- **验证**：JUnit **51**（+`CourseCommentServiceTest` 14；PermissionCatalog 加评语权限断言）；新增 `scripts/course-comment-smoke.mjs` **46/46**（列表/统计/新建/修改/仅文字清空评分/校验/权限/撤回/预约列表字段/学生隔离/最终数据，测试评语自清理）；新增 `scripts/coach-comment-ui-smoke.mjs` **37/37**（coach1 统计·标签页·搜索·390 页面与弹窗·空校验·快捷句·4★+标签保存·修改回填·撤回确认·预约列表共用编辑器；coach4 搜索 booking 75 写评语；student1 3 条评语/4.7/教练筛选/深色/上课历史内嵌/我的预约查看评语/390；控制台 0 报错；最终 API 核对）；`role-web-smoke` **53/53**（+学生课堂评语 2、教练课堂评语 3；更新已完成预约卡片断言）；`ui-adaptive-smoke` **22/22**（+两页 1920 居中）；`ui-smoke` **62/62**；`ui-mobile-smoke` **82/82**（+两页 390 各 3 项）；ESLint 0 warning、typecheck、build（3.81 MB）通过。
+- **截图 / 说明**：`review/coach-comment-2027-01-02/` **15 张**（浅/深、弹窗默认/填写/390、coach4 写入后、学生评语/教练筛选/深色/390、上课历史内嵌、预约列表评语块）；`review/coach-comment-2027-01-02.md`。
+- **取舍**：仅 completed 可写、一预约一评语（可改可撤回）；不设草稿/多条回复/学生回复/管理员审核；保存/撤回不发通知、不改课时统计；评分可选；标签前端固定 6 个；任务列表/学生评语为内存筛选分页（当前规模足够）。
+- **提交**：`develop`（评语页/编辑器/预约列表/历史/我的预约 + 路由/API/样式/文档）与 `master`（评语表/实体/DTO/VO/Service/Controller/权限/BookingVO 字段/JUnit/冒烟/UI E2E/截图/2027-01-02 续期）。
+
 ## 测试 / 验证
 
 仓库提供多种可重复执行的冒烟脚本（需要后端已启动、数据库为干净初始化状态）：
@@ -390,12 +404,14 @@ node scripts/history-smoke.mjs     # 37 项（数据无关）：班课分组/完
 # msedge --headless=new --remote-debugging-port=9294 --remote-allow-origins=* --user-data-dir=<临时目录> about:blank
 $env:LWT_UI_URL = 'http://127.0.0.1:8849'
 $env:LWT_CDP_URL = 'http://127.0.0.1:9294'
-node scripts/role-web-smoke.mjs    # 48 项：学生 5 页 + 教练 3 页（卡片/弹窗/筛选/新增表单/时段班课/统计 + 报名学生 hover/省略/详情 + 重复添加弹窗 6 项）
+node scripts/role-web-smoke.mjs    # 53 项：学生 5 页 + 教练 3 页（卡片/弹窗/筛选/新增表单/时段班课/统计 + 报名学生 hover/省略/详情 + 重复添加弹窗 6 项 + 学生课堂评语 2 + 教练课堂评语/弹窗 3）
 node scripts/coach-repeat-smoke.mjs # 26 项：重复添加 day/week/month、冲突跳过、参数校验、权限、清理（测试排课自动删除）
-node scripts/ui-adaptive-smoke.mjs  # 20 项：登录/注册 8 尺寸自适应、1920 标题/面板/内容宽、角色页居中、管理看板全宽、390 回归
+node scripts/ui-adaptive-smoke.mjs  # 22 项：登录/注册 8 尺寸自适应、1920 标题/面板/内容宽、角色页/课堂评语页居中、管理看板全宽、390 回归
+node scripts/course-comment-smoke.mjs # 46 项：课后评语任务/统计/新建/修改/清空评分/校验/权限/撤回/预约列表评语字段/学生隔离（API）
+node scripts/coach-comment-ui-smoke.mjs # 37 项：课堂评语页/编辑器/快捷句/星级标签/修改/撤回/预约列表接入 + 黄教练写评语 + 学生端 3 条/4.7/筛选/深色/历史/我的预约/390
 ```
 
-最近一次运行结果（2026-12-30，最终演示数据 64 completed / 24 班课 + 角色演示数据 + 日期续期）：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟 **62/62 通过**（含 24h 令牌、WS、看板四图表、趋势按周/按月/按季切换、两个导出按钮、上课历史 6 项、学生时段班课等、用户管理/充值/通知/权限/头像等）；移动冒烟 **76/76 通过**（390×844，含趋势三选项、导出按钮、上课历史、学生时段班课、教练/学生页面卡片）；角色页面冒烟 **48/48 通过**（含报名学生 9 项 + 重复添加 6 项）；**宽屏自适应冒烟 20/20**（登录/注册 8 尺寸、1920 标题 68/面板 470/内容 1520、教练排课 1920 居中 1320、学生预约 1240 居中、管理看板全宽、390 回归）；新接口冒烟：**报名学生 24/24**、**重复添加时段 26/26**；360px 小屏审计：核心页面均 `docW=360`、卡片不溢出。**导出冒烟 28/28**、**趋势接口冒烟 45/45**、**上课历史接口冒烟 37/37**、JUnit **37 项**（ClassReportExcelWriter 9 + ClassHistory 7 + CoachEnrollment 5 + CoachScheduleBatch 8 + OssClientLoad 1 + PermissionCatalog 2 + JwtUtils 4 + PageHelperTest 1）；无头 Edge 实际下载两个导出 + Web 三粒度切换 + 上课历史搜索 + 角色页面交互（报名学生 hover/详情、重复添加弹窗）+ openpyxl 核对通过；详见 `review/export-2026-12-29.md`、`review/trend-2026-12-29.md`、`review/class-history-2026-12-29.md`、`review/test-data-2026-12-29.md`、`review/role-web-2026-12-29.md`、`review/coach-enroll-2026-12-29.md`、`review/coach-repeat-2026-12-30.md`、`review/ui-adaptive-2026-12-30.md`、`review/mobile-adaptation-2026-12-28.md`。
+最近一次运行结果（2027-01-02，最终演示数据 64 completed / 24 班课 + 角色演示数据 + 2027-01-02 续期 + 6 条课后评语）：API 冒烟 **86/86 通过**，WebSocket 冒烟 **15/15 通过**（2026-12-25，MySQL 8.0.36 / Redis 5.0.14 / RabbitMQ 4.2.5 / Java 22）；Web UI 冒烟 **62/62 通过**（含 24h 令牌、WS、看板四图表、趋势按周/按月/按季切换、两个导出按钮、上课历史 6 项、学生时段班课等、用户管理/充值/通知/权限/头像等）；移动冒烟 **82/82 通过**（390×844，含趋势三选项、导出按钮、上课历史、学生时段班课、教练/学生页面卡片 + coach1/student1 课堂评语页各 3 项）；角色页面冒烟 **53/53 通过**（含报名学生 9 项 + 重复添加 6 项 + 学生课堂评语 2 项 + 教练课堂评语/弹窗/取消 3 项）；**宽屏自适应冒烟 22/22**（登录/注册 8 尺寸、1920 标题 68/面板 470/内容 1520、教练排课 1920 居中 1320、学生预约 1240 居中、管理看板全宽、390 回归 + 课堂评语页 1920 居中 2 项）；课后评语：**API 冒烟 46/46**、**UI 端到端 37/37**（coach1 写/改/撤回、coach4 为 student1 写评语、student1 3 条 4.7、深色、历史内嵌、我的预约查看评语、390）；新接口冒烟：**报名学生 24/24**、**重复添加时段 26/26**；360px 小屏审计：核心页面均 `docW=360`、卡片不溢出。**导出冒烟 28/28**、**趋势接口冒烟 45/45**、**上课历史接口冒烟 37/37**、JUnit **51 项**（ClassReportExcelWriter 9 + ClassHistory 7 + CoachEnrollment 5 + CoachScheduleBatch 8 + CourseComment 14 + OssClientLoad 1 + PermissionCatalog 2 + JwtUtils 4 + PageHelperTest 1）；无头 Edge 实际下载两个导出 + Web 三粒度切换 + 上课历史搜索 + 角色页面交互（报名学生 hover/详情、重复添加弹窗、课堂评语写/改/撤回）+ openpyxl 核对通过；详见 `review/coach-comment-2027-01-02.md`、`review/export-2026-12-29.md`、`review/trend-2026-12-29.md`、`review/class-history-2026-12-29.md`、`review/test-data-2026-12-29.md`、`review/role-web-2026-12-29.md`、`review/coach-enroll-2026-12-29.md`、`review/coach-repeat-2026-12-30.md`、`review/ui-adaptive-2026-12-30.md`、`review/mobile-adaptation-2026-12-28.md`。
 
 > 2026-12-28 补充：课时充值/欢迎页的全量数据改用 `fetchAllPages`（每页 100 循环），修复后端 pageSize 上限 100 后的 `pageSize 不能超过 100`；开发 checker 关闭 `vueTsc`（保留 `typescript`/eslint），避免 vue-tsc 2.0.29 watch 模式的 `[vue-tsc] __VLS_* 冲突` 误报，SFC 类型检查使用 `pnpm typecheck`。详见 `review/fix-vuetsc-pagesize-2026-12-28.md`。
 

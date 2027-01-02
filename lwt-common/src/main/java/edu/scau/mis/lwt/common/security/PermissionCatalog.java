@@ -18,6 +18,10 @@ public final class PermissionCatalog {
     public static final String AVATAR_UPLOAD = "avatar:upload";
     /** 管理员导出上课统计 Excel 报表 */
     public static final String ADMIN_REPORT_EXPORT = "admin:report:export";
+    /** 教练课后评语（查看待写/已写列表、撰写/修改/撤回） */
+    public static final String COACH_COMMENT_MANAGE = "coach:comment:manage";
+    /** 学生查看自己的课堂评语 */
+    public static final String STUDENT_COMMENT_VIEW = "student:comment:view";
 
     private static final List<String> COMMON = List.of(
             NOTIFICATION_VIEW, PROFILE_VIEW, PROFILE_EDIT, AVATAR_UPLOAD);
@@ -30,7 +34,8 @@ public final class PermissionCatalog {
                     "student:booking:view",
                     "student:booking:create",
                     "student:booking:cancel",
-                    "student:booking:leave"
+                    "student:booking:leave",
+                    STUDENT_COMMENT_VIEW
             ),
             "coach", List.of(
                     NOTIFICATION_VIEW, PROFILE_VIEW, PROFILE_EDIT, AVATAR_UPLOAD,
@@ -40,7 +45,8 @@ public final class PermissionCatalog {
                     "coach:booking:view",
                     "coach:booking:confirm",
                     "coach:booking:reject",
-                    "coach:leave:handle"
+                    "coach:leave:handle",
+                    COACH_COMMENT_MANAGE
             ),
             "admin", List.of(
                     NOTIFICATION_VIEW, PROFILE_VIEW, PROFILE_EDIT, AVATAR_UPLOAD,

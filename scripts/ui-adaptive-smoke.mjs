@@ -184,6 +184,13 @@ check("教练排课 1920：内容宽 1320px（原 1150 左偏→居中加宽）�
   coach1920.hash === "#/coach/schedules" && coach1920.w === 1320 && Math.abs((coach1920.x - coach1920.mainX) - (coach1920.mainRight - coach1920.right)) <= 2 && coach1920.cardW < coach1920.w && coach1920.cards === 3 && coach1920.docW <= coach1920.vw,
   JSON.stringify(coach1920));
 
+await send("Page.navigate", { url: BASE + "/#/coach/comments" });
+await sleep(3800);
+const coachComments1920 = await evaluate(`(() => { const r = document.querySelector('.coach-comments'); if (!r) return { noRoot: true, hash: location.hash }; const b = r.getBoundingClientRect(); const main = document.querySelector('.app-main')?.getBoundingClientRect(); return { hash: location.hash, x: Math.round(b.x), w: Math.round(b.width), right: Math.round(b.right), vw: innerWidth, docW: document.documentElement.scrollWidth, mainX: main ? Math.round(main.x) : null, mainRight: main ? Math.round(main.right) : null, cards: document.querySelectorAll('.comment-card').length }; })()`);
+check("教练“课堂评语”1920：内容宽 1320px 居中（左右留白相等）、评语任务卡正常、无横向溢出",
+  coachComments1920.hash === "#/coach/comments" && coachComments1920.w === 1320 && Math.abs((coachComments1920.x - coachComments1920.mainX) - (coachComments1920.mainRight - coachComments1920.right)) <= 2 && coachComments1920.cards >= 1 && coachComments1920.docW <= coachComments1920.vw,
+  JSON.stringify(coachComments1920));
+
 await clearStorage();
 await login("student1", "student123");
 await send("Page.navigate", { url: BASE + "/#/student/bookings" });
@@ -192,6 +199,13 @@ const student1920 = await evaluate(`(() => { const r = document.querySelector('.
 check("学生“我的预约”1920：内容宽 1240px、水平居中（左右留白相等）、5 条卡片正常、无横向溢出",
   student1920.hash === "#/student/bookings" && student1920.w === 1240 && Math.abs((student1920.x - student1920.mainX) - (student1920.mainRight - student1920.right)) <= 2 && student1920.cards === 5 && student1920.docW <= student1920.vw,
   JSON.stringify(student1920));
+
+await send("Page.navigate", { url: BASE + "/#/student/comments" });
+await sleep(3800);
+const studentComments1920 = await evaluate(`(() => { const r = document.querySelector('.student-comments'); if (!r) return { noRoot: true, hash: location.hash }; const b = r.getBoundingClientRect(); const main = document.querySelector('.app-main')?.getBoundingClientRect(); return { hash: location.hash, x: Math.round(b.x), w: Math.round(b.width), right: Math.round(b.right), vw: innerWidth, docW: document.documentElement.scrollWidth, mainX: main ? Math.round(main.x) : null, mainRight: main ? Math.round(main.right) : null, cards: document.querySelectorAll('.stu-comment-card').length }; })()`);
+check("学生“课堂评语”1920：内容宽 1240px 居中（左右留白相等）、评语卡正常、无横向溢出",
+  studentComments1920.hash === "#/student/comments" && studentComments1920.w === 1240 && Math.abs((studentComments1920.x - studentComments1920.mainX) - (studentComments1920.mainRight - studentComments1920.right)) <= 2 && studentComments1920.cards >= 2 && studentComments1920.docW <= studentComments1920.vw,
+  JSON.stringify(studentComments1920));
 
 await clearStorage();
 await login("admin", "admin123");

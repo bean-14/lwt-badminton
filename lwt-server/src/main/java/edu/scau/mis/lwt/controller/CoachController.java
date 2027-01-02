@@ -7,19 +7,25 @@ import edu.scau.mis.lwt.common.result.Result;
 import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.pojo.dto.ScheduleBatchDTO;
 import edu.scau.mis.lwt.pojo.dto.ScheduleDTO;
+import edu.scau.mis.lwt.pojo.dto.CourseCommentDTO;
 import edu.scau.mis.lwt.pojo.entity.Venue;
 import edu.scau.mis.lwt.pojo.vo.BookingVO;
+import edu.scau.mis.lwt.pojo.vo.CoachCommentSummaryVO;
+import edu.scau.mis.lwt.pojo.vo.CoachCommentTaskVO;
 import edu.scau.mis.lwt.pojo.vo.CoachScheduleStudentsVO;
+import edu.scau.mis.lwt.pojo.vo.CourseCommentVO;
 import edu.scau.mis.lwt.pojo.vo.ScheduleBatchResultVO;
 import edu.scau.mis.lwt.pojo.vo.ScheduleVO;
 import edu.scau.mis.lwt.service.BookingService;
 import edu.scau.mis.lwt.service.CoachEnrollmentService;
 import edu.scau.mis.lwt.service.CoachScheduleService;
+import edu.scau.mis.lwt.service.CourseCommentService;
 import edu.scau.mis.lwt.service.VenueService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.validation.annotation.Validated;
@@ -50,6 +56,9 @@ public class CoachController extends BaseController {
 
     @Autowired
     private CoachEnrollmentService coachEnrollmentService;
+
+    @Autowired
+    private CourseCommentService courseCommentService;
 
     /**
      * 教练可读的场地列表（仅启用场地，不分页）
@@ -175,6 +184,53 @@ public class CoachController extends BaseController {
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
             @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
         return Result.ok(bookingService.getCoachBookings(coachId, date, pageNum, pageSize));
+    }
+
+    // ==================== 课后评语（2027-01-02） ====================
+
+    /**
+     * 教练端“课堂评语”任务列表：以已完成预约（一节课·一位学生）为任务。
+     * status=all（默认）/ pending（待写）/ done（已写）；keyword 搜索学生昵称/用户名；待写优先、按课程倒序。
+     *
+     * @param coachId 教练ID（从JWT解析）
+     */
+    @GetMapping("/comments/tasks")
+    @RequirePermission("coach:comment:manage")
+    public Result<PageHelper<CoachCommentTaskVO>> getCommentTasks(
+            @RequestAttribute("userId") Long coachId,
+            @RequestParam(required = false, defaultValue = "all") String status,
+            @RequestParam(required = false) @Size(max = 50, message = "keyword 不能超过 50 个字") String keyword,
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
+            @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
+        return Result.ok(courseCommentService.getCoachTasks(coachId, status, keyword, pageNum, pageSize));
+    }
+
+    /** 教练端“课堂评语”头部统计：已完成课次 / 已写 / 待写 / 评分人数 / 平均评分 */
+    @GetMapping("/comments/summary")
+    @RequirePermission("coach:comment:manage")
+    public Result<CoachCommentSummaryVO> getCommentSummary(@RequestAttribute("userId") Long coachId) {
+        return Result.ok(courseCommentService.getCoachSummary(coachId));
+    }
+
+    /**
+     * 撰写/修改课后评语（按 bookingId upsert）：仅当前教练名下、status=completed 的预约可写。
+     * 评语 1~500 字；rating 1~5 可空；tags 最多 5 个、每个 ≤12 字。保存后可反复修改。
+     */
+    @PutMapping("/comments")
+    @RequirePermission("coach:comment:manage")
+    public Result<CourseCommentVO> saveComment(@RequestAttribute("userId") Long coachId,
+                                               @Valid @RequestBody CourseCommentDTO dto) {
+        return Result.ok(courseCommentService.saveComment(coachId, dto));
+    }
+
+    /** 撤回评语（仅本人名下预约；幂等，评语不存在也返回成功） */
+    @DeleteMapping("/comments/{bookingId}")
+    @RequirePermission("coach:comment:manage")
+    public Result<Void> deleteComment(@RequestAttribute("userId") Long coachId,
+                                      @PathVariable Long bookingId) {
+        courseCommentService.deleteComment(coachId, bookingId);
+        return Result.ok();
     }
 
     /**

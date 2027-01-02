@@ -29,6 +29,11 @@ class PermissionCatalogTest {
         assertFalse(admin.contains("coach:booking:confirm"));
         assertFalse(student.contains(PermissionCatalog.ADMIN_REPORT_EXPORT));
         assertFalse(coach.contains(PermissionCatalog.ADMIN_REPORT_EXPORT));
+        assertTrue(coach.contains(PermissionCatalog.COACH_COMMENT_MANAGE));
+        assertTrue(student.contains(PermissionCatalog.STUDENT_COMMENT_VIEW));
+        assertFalse(student.contains(PermissionCatalog.COACH_COMMENT_MANAGE));
+        assertFalse(admin.contains(PermissionCatalog.COACH_COMMENT_MANAGE));
+        assertFalse(coach.contains(PermissionCatalog.STUDENT_COMMENT_VIEW));
 
         assertEquals(0, PermissionCatalog.forRole("unknown").size());
         assertEquals(0, PermissionCatalog.forRole(null).size());

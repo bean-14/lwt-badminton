@@ -9,11 +9,13 @@ import edu.scau.mis.lwt.common.exception.BusinessException;
 import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.mapper.BookingMapper;
 import edu.scau.mis.lwt.mapper.CoachScheduleMapper;
+import edu.scau.mis.lwt.mapper.CourseCommentMapper;
 import edu.scau.mis.lwt.mapper.SysUserMapper;
 import edu.scau.mis.lwt.mapper.VenueMapper;
 import edu.scau.mis.lwt.mq.BookingMessage;
 import edu.scau.mis.lwt.pojo.entity.Booking;
 import edu.scau.mis.lwt.pojo.entity.CoachSchedule;
+import edu.scau.mis.lwt.pojo.entity.CourseComment;
 import edu.scau.mis.lwt.pojo.entity.SysUser;
 import edu.scau.mis.lwt.pojo.entity.Venue;
 import edu.scau.mis.lwt.pojo.vo.BookingVO;
@@ -22,6 +24,7 @@ import edu.scau.mis.lwt.pojo.vo.StudentStatsVO;
 import edu.scau.mis.lwt.pojo.vo.VenueStatsVO;
 import edu.scau.mis.lwt.service.BookingExpiryService;
 import edu.scau.mis.lwt.service.BookingService;
+import edu.scau.mis.lwt.service.CourseCommentService;
 import edu.scau.mis.lwt.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,6 +90,10 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
 
     @Autowired
     private BookingExpiryService bookingExpiryService;
+
+    /** 评语（2027-01-02）：列表返回时附带 comment 字段，便于教练端/学生端展示写评语状态与内容 */
+    @Autowired
+    private CourseCommentMapper courseCommentMapper;
 
     private final RabbitTemplate rabbitTemplate;
 
@@ -602,7 +609,7 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
         Map<Long, Venue> venueMap = venueIds.isEmpty() ? new HashMap<>()
                 : venueMapper.selectBatchIds(venueIds).stream()
                 .collect(Collectors.toMap(Venue::getId, v -> v));
-        return bookings.stream().map(booking -> {
+        List<BookingVO> result = bookings.stream().map(booking -> {
             BookingVO vo = new BookingVO();
             BeanUtils.copyProperties(booking, vo);
 
@@ -623,6 +630,31 @@ public class BookingServiceImpl extends ServiceImpl<BookingMapper, Booking> impl
 
             return vo;
         }).collect(Collectors.toList());
+
+        // 批量补充评语（仅已完成预约可能已有评语；未写则保持 null）
+        List<Long> bookingIds = bookings.stream().map(Booking::getId)
+                .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        if (!bookingIds.isEmpty()) {
+            List<CourseComment> comments = courseCommentMapper.selectList(
+                    new LambdaQueryWrapper<CourseComment>().in(CourseComment::getBookingId, bookingIds));
+            if (comments != null && !comments.isEmpty()) {
+                Map<Long, CourseComment> commentMap = comments.stream()
+                        .filter(c -> c.getBookingId() != null)
+                        .collect(Collectors.toMap(CourseComment::getBookingId, c -> c, (a, b) -> a));
+                for (BookingVO vo : result) {
+                    CourseComment c = commentMap.get(vo.getId());
+                    if (c == null) {
+                        continue;
+                    }
+                    vo.setCommentId(c.getId());
+                    vo.setCommentRating(c.getRating());
+                    vo.setCommentContent(c.getContent());
+                    vo.setCommentTags(CourseCommentService.splitTags(c.getTags()));
+                    vo.setCommentTime(c.getUpdateTime() != null ? c.getUpdateTime() : c.getCreateTime());
+                }
+            }
+        }
+        return result;
     }
 
     // ==================== 统计 ====================

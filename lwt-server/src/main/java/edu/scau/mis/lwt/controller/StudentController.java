@@ -7,9 +7,11 @@ import edu.scau.mis.lwt.common.result.Result;
 import edu.scau.mis.lwt.common.utils.PageHelper;
 import edu.scau.mis.lwt.pojo.entity.SysUser;
 import edu.scau.mis.lwt.pojo.vo.BookingVO;
+import edu.scau.mis.lwt.pojo.vo.CourseCommentVO;
 import edu.scau.mis.lwt.pojo.vo.ScheduleVO;
 import edu.scau.mis.lwt.service.BookingService;
 import edu.scau.mis.lwt.service.CoachScheduleService;
+import edu.scau.mis.lwt.service.CourseCommentService;
 import edu.scau.mis.lwt.service.SysUserService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -40,6 +42,9 @@ public class StudentController extends BaseController {
 
     @Autowired
     private SysUserService sysUserService;
+
+    @Autowired
+    private CourseCommentService courseCommentService;
 
     /**
      * 查看可用课程安排
@@ -112,6 +117,20 @@ public class StudentController extends BaseController {
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
             @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
         return Result.ok(bookingService.getHistory(studentId, pageNum, pageSize));
+    }
+
+    /**
+     * 学生端“课堂评语”：只返回当前学生自己收到的课后评语（教练/场地/课程日期时间/评分/标签/正文）。
+     * 按上课日期倒序；无评语时返回空分页。
+     */
+    @GetMapping("/comments")
+    @RequirePermission("student:comment:view")
+    public Result<PageHelper<CourseCommentVO>> getMyComments(
+            @RequestAttribute("userId") Long studentId,
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "pageNum 必须大于等于 1") Integer pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "pageSize 必须大于等于 1")
+            @Max(value = 100, message = "pageSize 不能超过 100") Integer pageSize) {
+        return Result.ok(courseCommentService.getStudentComments(studentId, pageNum, pageSize));
     }
 
     /**

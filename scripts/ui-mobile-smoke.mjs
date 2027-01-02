@@ -190,6 +190,7 @@ const ROUTES = {
   coach1: [
     ["#/coach/schedules", "排课管理"],
     ["#/coach/bookings", "预约列表"],
+    ["#/coach/comments", "课堂评语"],
     ["#/coach/info", "个人信息"],
     ["#/notifications", "通知中心"],
     ["#/welcome", "欢迎页"]
@@ -199,6 +200,7 @@ const ROUTES = {
     ["#/student/bookings", "我的预约"],
     ["#/student/slots", "时段班课"],
     ["#/student/history", "上课历史"],
+    ["#/student/comments", "课堂评语"],
     ["#/student/info", "个人信息"],
     ["#/notifications", "通知中心"],
     ["#/welcome", "欢迎页"]

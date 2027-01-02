@@ -6,6 +6,7 @@ import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 
 /**
  * 预约视图对象
@@ -89,4 +90,21 @@ public class BookingVO implements Serializable {
      * 请假时间
      */
     private LocalDateTime leaveTime;
+
+    // ==================== 课后评语（2027-01-02；仅 completed 且已有评语时非空） ====================
+
+    /** 评语ID；未写评语时为 null */
+    private Long commentId;
+
+    /** 课堂表现评分 1~5（可空） */
+    private Integer commentRating;
+
+    /** 评语正文 */
+    private String commentContent;
+
+    /** 评语标签列表 */
+    private List<String> commentTags;
+
+    /** 评语最近更新时间（无评语时为 null） */
+    private LocalDateTime commentTime;
 }
